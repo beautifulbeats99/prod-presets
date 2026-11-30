@@ -72,7 +72,7 @@ interface MidiInputLike {
 }
 
 interface MidiAccessLike {
-  inputs: Map<string, MidiInputLike>;
+  inputs: { forEach: (cb: (input: MidiInputLike) => void) => void };
   onstatechange: (() => void) | null;
 }
 
@@ -2352,7 +2352,7 @@ export default function ProdPresetsMarketplace() {
   const connectHardwareMidi = useCallback(async () => {
     if (typeof navigator === "undefined") return;
     const nav = navigator as Navigator & {
-      requestMIDIAccess?: (options?: { sysex?: boolean }) => Promise<MidiAccessLike>;
+      requestMIDIAccess?: (options?: { sysex?: boolean }) => Promise<unknown>;
     };
     if (typeof nav.requestMIDIAccess !== "function") {
       setMidiSupported(false);
@@ -2362,7 +2362,7 @@ export default function ProdPresetsMarketplace() {
     setMidiSupported(true);
 
     try {
-      const access = await nav.requestMIDIAccess({ sysex: false });
+      const access = (await nav.requestMIDIAccess({ sysex: false })) as unknown as MidiAccessLike;
       midiAccessRef.current = access;
 
       const syncInputs = () => {
