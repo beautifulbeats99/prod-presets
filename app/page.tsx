@@ -59,20 +59,46 @@ interface RollKeyInfo {
   isC: boolean;
 }
 
+// Lightweight Web MIDI interfaces for clean TypeScript builds across all environments
+interface MidiMessageEventLike {
+  data: Uint8Array | null;
+}
+
+interface MidiInputLike {
+  id: string;
+  name?: string | null;
+  state?: string;
+  onmidimessage: ((event: MidiMessageEventLike) => void) | null;
+}
+
+interface MidiAccessLike {
+  inputs: Map<string, MidiInputLike>;
+  onstatechange: (() => void) | null;
+}
+
 const TOTAL_BARS = 8;
 const STEPS_PER_BAR = 16;
 const TOTAL_STEPS = TOTAL_BARS * STEPS_PER_BAR; // 128 steps
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const FAST_CUT_SEC = 0.015; // 15ms perceptually instant fade (prevents clicks)
 
+function midiNumberToNoteName(midiNum: number): string {
+  const name = NOTE_NAMES[midiNum % 12];
+  const octave = Math.floor(midiNum / 12) - 1;
+  return `${name}${octave}`;
+}
+
+function midiNumberToFreq(midiNum: number): number {
+  return 440 * Math.pow(2, (midiNum - 69) / 12);
+}
+
 // 3 Full Octaves: C2 (MIDI 36) through C5 (MIDI 72)
 const ROLL_KEYS_ASC: RollKeyInfo[] = Array.from({ length: 37 }, (_, i) => {
   const midiNum = 36 + i;
   const name = NOTE_NAMES[midiNum % 12];
-  const octave = Math.floor(midiNum / 12) - 1;
-  const note = `${name}${octave}`;
+  const note = midiNumberToNoteName(midiNum);
   const isBlack = name.includes("#");
-  const freq = 440 * Math.pow(2, (midiNum - 69) / 12);
+  const freq = midiNumberToFreq(midiNum);
   return { note, midiNum, freq, isBlack, isC: name === "C" };
 });
 
@@ -1612,6 +1638,14 @@ export default function ProdPresetsMarketplace() {
   const [dockMinimized, setDockMinimized] = useState(false);
   const [homeDeckVisible, setHomeDeckVisible] = useState(false);
 
+  // Hardware USB / Bluetooth Web MIDI State
+  const [midiSupported, setMidiSupported] = useState(false);
+  const [midiDevices, setMidiDevices] = useState<string[]>([]);
+  const midiAccessRef = useRef<MidiAccessLike | null>(null);
+  const sustainPedalDownRef = useRef<boolean>(false);
+  const heldMidiNotesRef = useRef<Set<string>>(new Set());
+  const sustainedNotesRef = useRef<Set<string>>(new Set());
+
   // Interactive 8-Bar MIDI Piano Roll Sequencer State
   const [pianoRollOpen, setPianoRollOpen] = useState(false);
   const [activeMidiCategory, setActiveMidiCategory] = useState<PresetMidiCategory>("bass");
@@ -1714,6 +1748,9 @@ export default function ProdPresetsMarketplace() {
     } catch {
       // Ignore if disposed
     }
+    sustainPedalDownRef.current = false;
+    heldMidiNotesRef.current.clear();
+    sustainedNotesRef.current.clear();
     setActiveNotes([]);
   }, [killFallbackOscs, rampGain]);
 
@@ -2076,7 +2113,7 @@ export default function ProdPresetsMarketplace() {
   };
 
   const triggerFallbackOsc = useCallback(
-    (freq: number, durationSec = 0.65) => {
+    (freq: number, durationSec = 0.65, velocity = 0.85) => {
       try {
         if (!audioCtxRef.current) {
           const AudioCtx =
@@ -2111,9 +2148,10 @@ export default function ProdPresetsMarketplace() {
 
         const attack = 0.015 + (envelope / 100) * 0.18;
         const release = durationSec + (spaceMix / 100) * 0.9;
+        const peakGain = Math.max(0.03, Math.min(0.26, 0.22 * velocity));
 
         gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.2, now + attack);
+        gain.gain.linearRampToValueAtTime(peakGain, now + attack);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + release);
 
         osc1.connect(filter);
@@ -2222,18 +2260,19 @@ export default function ProdPresetsMarketplace() {
   };
 
   const handlePressNote = useCallback(
-    async (noteName: string, freq: number) => {
+    async (noteName: string, freq: number, velocity = 0.9) => {
       stopPreviewAudio();
+      setHomeDeckVisible(true);
       setActiveNotes((prev) => (prev.includes(noteName) ? prev : [...prev, noteName]));
 
       if (activeAsset.previewPath) {
         await Tone.start();
         if (samplerRef.current && isSampleReady) {
           rampGain(samplerGainRef.current, 1, 0.005);
-          samplerRef.current.triggerAttack(noteName);
+          samplerRef.current.triggerAttack(noteName, Tone.now(), velocity);
         }
       } else {
-        triggerFallbackOsc(freq, 0.65);
+        triggerFallbackOsc(freq, 0.65, velocity);
       }
     },
     [activeAsset.previewPath, isSampleReady, rampGain, stopPreviewAudio, triggerFallbackOsc]
@@ -2245,6 +2284,118 @@ export default function ProdPresetsMarketplace() {
       samplerRef.current.triggerRelease(noteName);
     }
   }, []);
+
+  // Keep latest note handlers in refs so hardware MIDI listeners never drop when switching presets
+  const pressNoteRef = useRef(handlePressNote);
+  const releaseNoteRef = useRef(handleReleaseNote);
+  const stopSamplerRef = useRef(stopSamplerAudio);
+
+  useEffect(() => {
+    pressNoteRef.current = handlePressNote;
+    releaseNoteRef.current = handleReleaseNote;
+    stopSamplerRef.current = stopSamplerAudio;
+  }, [handlePressNote, handleReleaseNote, stopSamplerAudio]);
+
+  const handleHardwareMidiMessage = useCallback((event: MidiMessageEventLike) => {
+    const data = event.data;
+    if (!data || data.length < 2) return;
+
+    const status = data[0] & 0xf0;
+    const data1 = data[1];
+    const data2 = data.length > 2 ? data[2] : 0;
+
+    // Note On (0x90 with velocity > 0)
+    if (status === 0x90 && data2 > 0) {
+      const noteName = midiNumberToNoteName(data1);
+      const freq = midiNumberToFreq(data1);
+      const velocity = Math.max(0.15, Math.min(1, data2 / 127));
+      heldMidiNotesRef.current.add(noteName);
+      sustainedNotesRef.current.delete(noteName);
+      pressNoteRef.current(noteName, freq, velocity);
+      return;
+    }
+
+    // Note Off (0x80, or 0x90 with velocity 0)
+    if (status === 0x80 || (status === 0x90 && data2 === 0)) {
+      const noteName = midiNumberToNoteName(data1);
+      heldMidiNotesRef.current.delete(noteName);
+      if (sustainPedalDownRef.current) {
+        sustainedNotesRef.current.add(noteName);
+      } else {
+        releaseNoteRef.current(noteName);
+      }
+      return;
+    }
+
+    // Control Change (0xB0)
+    if (status === 0xb0) {
+      // Sustain Pedal (CC 64)
+      if (data1 === 64) {
+        const isDown = data2 >= 64;
+        sustainPedalDownRef.current = isDown;
+        if (!isDown) {
+          sustainedNotesRef.current.forEach((noteName) => {
+            if (!heldMidiNotesRef.current.has(noteName)) {
+              releaseNoteRef.current(noteName);
+            }
+          });
+          sustainedNotesRef.current.clear();
+        }
+      }
+      // All Notes Off (CC 123) or All Sound Off (CC 120)
+      if (data1 === 123 || data1 === 120) {
+        stopSamplerRef.current();
+      }
+    }
+  }, []);
+
+  const connectHardwareMidi = useCallback(async () => {
+    if (typeof navigator === "undefined") return;
+    const nav = navigator as Navigator & {
+      requestMIDIAccess?: (options?: { sysex?: boolean }) => Promise<MidiAccessLike>;
+    };
+    if (typeof nav.requestMIDIAccess !== "function") {
+      setMidiSupported(false);
+      return;
+    }
+
+    setMidiSupported(true);
+
+    try {
+      const access = await nav.requestMIDIAccess({ sysex: false });
+      midiAccessRef.current = access;
+
+      const syncInputs = () => {
+        const connectedNames: string[] = [];
+        access.inputs.forEach((input) => {
+          input.onmidimessage = handleHardwareMidiMessage;
+          if (!input.state || input.state === "connected") {
+            connectedNames.push(input.name || "USB MIDI Keyboard");
+          }
+        });
+        setMidiDevices(connectedNames);
+      };
+
+      syncInputs();
+      access.onstatechange = syncInputs;
+    } catch {
+      // User dismissed or browser blocked MIDI permission
+      setMidiDevices([]);
+    }
+  }, [handleHardwareMidiMessage]);
+
+  useEffect(() => {
+    connectHardwareMidi();
+    return () => {
+      const access = midiAccessRef.current;
+      if (access) {
+        access.onstatechange = null;
+        access.inputs.forEach((input) => {
+          input.onmidimessage = null;
+        });
+      }
+    };
+  }, [connectHardwareMidi]);
 
   useEffect(() => {
     if (!showSynthDeck) return;
@@ -2266,6 +2417,9 @@ export default function ProdPresetsMarketplace() {
 
     const handleWindowBlur = () => {
       setActiveNotes([]);
+      sustainPedalDownRef.current = false;
+      heldMidiNotesRef.current.clear();
+      sustainedNotesRef.current.clear();
       samplerRef.current?.releaseAll();
     };
 
@@ -2915,8 +3069,9 @@ export default function ProdPresetsMarketplace() {
                       darkMode ? "text-zinc-400" : "text-slate-600"
                     }`}
                   >
-                    Play every Serum 2, Analog Lab, Vital, and Omnisphere preset directly on our
-                    interactive MIDI keyboard and piano roll before spending a single credit.
+                    Play every Serum 2, Analog Lab, Vital, and Omnisphere preset directly on your
+                    USB MIDI keyboard, typing keyboard, or interactive piano roll before spending a
+                    single credit.
                   </p>
 
                   <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -3378,7 +3533,7 @@ export default function ProdPresetsMarketplace() {
                     VP
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-[10px] font-mono uppercase tracking-wider text-blue-400 font-semibold">
                         {activeAsset.engine}
                       </span>
@@ -3399,8 +3554,26 @@ export default function ProdPresetsMarketplace() {
                             : "• Loading..."}
                         </span>
                       )}
+                      {midiSupported && midiDevices.length > 0 && (
+                        <span
+                          title={`Connected MIDI: ${midiDevices.join(", ")}`}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[9px] font-mono font-semibold max-w-[130px] truncate"
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                          <span className="truncate">MIDI: {midiDevices[0]}</span>
+                        </span>
+                      )}
+                      {midiSupported && midiDevices.length === 0 && (
+                        <button
+                          onClick={connectHardwareMidi}
+                          title="Plug in a USB MIDI keyboard and click to scan"
+                          className="text-[9px] font-mono px-1.5 py-0.5 rounded border border-white/10 opacity-50 hover:opacity-100 hover:border-blue-500 transition-opacity"
+                        >
+                          MIDI
+                        </button>
+                      )}
                     </div>
-                    <div className="text-xs font-bold truncate max-w-[185px] mt-0.5">
+                    <div className="text-xs font-bold truncate max-w-[205px] mt-0.5">
                       {activeAsset.filename}
                     </div>
                   </div>
