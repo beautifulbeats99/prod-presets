@@ -3249,31 +3249,31 @@ export default function ProdPresetsMarketplace() {
                     View all packs →
                   </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  {packs.slice(0, 3).map((pack) => (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
+                  {packs.slice(0, 5).map((pack) => (
                     <div
                       key={pack.id}
                       onClick={() => {
                         setSelectedPack(pack);
                         setActiveTab("Presets");
                       }}
-                      className={`group rounded-2xl overflow-hidden cursor-pointer border transition-all hover:-translate-y-0.5 ${
+                      className={`group rounded-xl overflow-hidden cursor-pointer border transition-all hover:-translate-y-0.5 ${
                         darkMode
                           ? "border-white/[0.07] bg-white/[0.02] hover:border-blue-500/60"
                           : "border-slate-200 bg-white hover:border-blue-500 shadow-2xs"
                       }`}
                     >
                       <div
-                        className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} p-4 flex flex-col justify-between`}
+                        className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} p-3 flex flex-col justify-between`}
                       >
-                        <span className="self-start px-2.5 py-0.5 rounded-md bg-black/45 backdrop-blur-md text-[10px] font-mono uppercase tracking-wider text-white">
+                        <span className="self-start px-2 py-0.5 rounded-md bg-black/45 backdrop-blur-md text-[9px] font-mono uppercase tracking-wider text-white">
                           {pack.genre}
                         </span>
                         <div>
-                          <h3 className="font-bold text-base text-white group-hover:translate-x-0.5 transition-transform">
+                          <h3 className="font-bold text-xs sm:text-sm text-white leading-snug group-hover:translate-x-0.5 transition-transform line-clamp-2">
                             {pack.title}
                           </h3>
-                          <p className="text-[11px] font-mono uppercase tracking-wider text-white/75">
+                          <p className="text-[9px] font-mono uppercase tracking-wider text-white/75 mt-0.5 truncate">
                             By {pack.creator}
                           </p>
                         </div>
@@ -3401,30 +3401,30 @@ export default function ProdPresetsMarketplace() {
                   View all packs →
                 </button>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-                {packs.slice(0, 4).map((pack) => (
+              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
+                {packs.slice(0, 6).map((pack) => (
                   <div
                     key={pack.id}
                     onClick={() => setSelectedPack(pack)}
-                    className={`group relative rounded-2xl overflow-hidden cursor-pointer border transition-all hover:-translate-y-0.5 ${
+                    className={`group relative rounded-xl overflow-hidden cursor-pointer border transition-all hover:-translate-y-0.5 ${
                       darkMode
                         ? "border-white/[0.07] bg-zinc-900/60 hover:border-blue-500/60"
                         : "border-slate-200 bg-white hover:border-blue-500 shadow-2xs"
                     }`}
                   >
                     <div
-                      className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} p-3.5 flex flex-col justify-between relative overflow-hidden`}
+                      className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} p-2.5 flex flex-col justify-between relative overflow-hidden`}
                     >
                       <div className="flex items-center justify-between">
-                        <span className="px-2 py-0.5 rounded-md bg-black/40 backdrop-blur-md text-[9px] font-mono uppercase tracking-wider text-white/90">
+                        <span className="px-1.5 py-0.5 rounded bg-black/40 backdrop-blur-md text-[8px] font-mono uppercase tracking-wider text-white/90 truncate max-w-full">
                           {pack.genre}
                         </span>
                       </div>
                       <div>
-                        <h3 className="font-bold text-sm text-white leading-snug drop-shadow-xs group-hover:translate-x-0.5 transition-transform">
+                        <h3 className="font-bold text-xs text-white leading-tight drop-shadow-xs group-hover:translate-x-0.5 transition-transform line-clamp-2">
                           {pack.title}
                         </h3>
-                        <p className="text-[10px] font-mono uppercase tracking-wider text-white/75 mt-0.5">
+                        <p className="text-[9px] font-mono uppercase tracking-wider text-white/75 mt-0.5 truncate">
                           {pack.creator}
                         </p>
                       </div>
@@ -3437,21 +3437,21 @@ export default function ProdPresetsMarketplace() {
 
           {activeTab !== "Home" && selectedPack && (
             <section
-              className={`rounded-2xl border p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 ${
+              className={`rounded-2xl border p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 ${
                 darkMode ? "bg-white/[0.03] border-white/[0.08]" : "bg-blue-50/60 border-blue-100"
               }`}
             >
-              <div className="flex items-center gap-4">
+              <div className="flex items-center gap-3.5">
                 <div
-                  className={`w-16 h-16 rounded-xl bg-gradient-to-br ${selectedPack.coverGradient} flex items-center justify-center text-white shadow-lg shrink-0 font-extrabold text-sm`}
+                  className={`w-12 h-12 rounded-xl bg-gradient-to-br ${selectedPack.coverGradient} flex items-center justify-center text-white shadow-lg shrink-0 font-extrabold text-xs`}
                 >
                   VP
                 </div>
-                <div className="space-y-1">
+                <div className="space-y-0.5">
                   <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-blue-400">
                     {selectedPack.genre}
                   </span>
-                  <h1 className="text-lg font-bold tracking-tight">{selectedPack.title}</h1>
+                  <h1 className="text-base font-bold tracking-tight">{selectedPack.title}</h1>
                   <p className={`text-xs max-w-xl ${darkMode ? "text-zinc-400" : "text-slate-600"}`}>
                     {selectedPack.description}
                   </p>
@@ -3471,31 +3471,31 @@ export default function ProdPresetsMarketplace() {
           )}
 
           {activeTab === "Packs" && !selectedPack && (
-            <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            <section className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
               {packs.map((pack) => (
                 <div
                   key={pack.id}
                   onClick={() => setSelectedPack(pack)}
-                  className={`group rounded-2xl border p-4 cursor-pointer transition-all hover:-translate-y-0.5 ${
+                  className={`group rounded-xl border p-3 cursor-pointer transition-all hover:-translate-y-0.5 ${
                     darkMode
                       ? "bg-white/[0.02] border-white/[0.07] hover:border-blue-500/60"
                       : "bg-white border-slate-200 hover:border-blue-500 shadow-sm"
                   }`}
                 >
                   <div
-                    className={`aspect-square w-full rounded-xl bg-gradient-to-br ${pack.coverGradient} mb-3.5 flex items-center justify-center text-white relative overflow-hidden`}
+                    className={`aspect-square w-full rounded-lg bg-gradient-to-br ${pack.coverGradient} mb-2.5 flex items-center justify-center text-white relative overflow-hidden`}
                   >
-                    <span className="text-3xl font-extrabold tracking-tight opacity-85 group-hover:scale-105 transition-transform">
+                    <span className="text-xl font-extrabold tracking-tight opacity-85 group-hover:scale-105 transition-transform">
                       VP
                     </span>
-                    <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-md bg-black/50 backdrop-blur-md text-[10px] font-mono uppercase tracking-wider font-semibold">
+                    <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/50 backdrop-blur-md text-[9px] font-mono uppercase tracking-wider font-semibold">
                       {pack.genre}
                     </span>
                   </div>
-                  <h3 className="font-bold text-base group-hover:text-blue-400 transition-colors">
+                  <h3 className="font-bold text-sm leading-snug group-hover:text-blue-400 transition-colors line-clamp-1">
                     {pack.title}
                   </h3>
-                  <p className={`text-xs mt-1 line-clamp-2 ${darkMode ? "text-zinc-400" : "text-slate-500"}`}>
+                  <p className={`text-[11px] mt-1 line-clamp-2 ${darkMode ? "text-zinc-400" : "text-slate-500"}`}>
                     {pack.description}
                   </p>
                 </div>
