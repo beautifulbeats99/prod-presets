@@ -1082,6 +1082,19 @@ function LogicPianoRoll({
         darkMode ? "bg-[#111216] border-white/[0.08]" : "bg-slate-50 border-slate-200"
       }`}
     >
+      {/* Top-Right Corner Close Button */}
+      <button
+        onClick={onClose}
+        className={`absolute top-2 right-3 z-30 w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold transition-colors ${
+          darkMode
+            ? "text-zinc-400 hover:text-white hover:bg-white/10"
+            : "text-slate-500 hover:text-slate-900 hover:bg-slate-200"
+        }`}
+        title="Close Piano Roll & Stop Audio"
+      >
+        ✕
+      </button>
+
       <div
         onMouseDown={handleStartPanelResize}
         title="Drag up or down to resize Piano Roll"
@@ -1099,7 +1112,7 @@ function LogicPianoRoll({
       )}
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-3 space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={onTogglePlay}
@@ -1272,14 +1285,6 @@ function LogicPianoRoll({
               }`}
             >
               Clear
-            </button>
-
-            <button
-              onClick={onClose}
-              className="px-2 py-1 rounded-lg text-xs opacity-60 hover:opacity-100"
-              title="Close Piano Roll & Stop Audio"
-            >
-              ✕
             </button>
           </div>
         </div>
@@ -1679,7 +1684,8 @@ export default function ProdPresetsMarketplace() {
   const autoPlayAfterLoadRef = useRef<boolean>(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
 
-  const showSynthDeck = activeTab !== "Home" || homeDeckVisible || pianoRollOpen;
+  const isPianoRollVisible = pianoRollOpen && activeTab !== "Home";
+  const showSynthDeck = activeTab !== "Home" || homeDeckVisible;
   const isSubscribed = subscriptionStatus === "active" || subscriptionStatus === "trialing";
 
   const ensureAudioBuses = useCallback(() => {
@@ -1762,6 +1768,16 @@ export default function ProdPresetsMarketplace() {
     setIsRollPlaying(false);
     setCurrentStep(null);
   }, [stopPreviewAudio, stopSamplerAudio]);
+
+  // Never keep the Piano Roll open when returning to the Home page
+  useEffect(() => {
+    if (activeTab === "Home" && pianoRollOpen) {
+      setPianoRollOpen(false);
+      setIsRollPlaying(false);
+      setCurrentStep(null);
+      stopSamplerAudio();
+    }
+  }, [activeTab, pianoRollOpen, stopSamplerAudio]);
 
   useEffect(() => {
     const detectedCat = detectPresetMidiCategory(activeAsset);
@@ -2255,6 +2271,9 @@ export default function ProdPresetsMarketplace() {
       setRollBpm(detectedBpm);
     }
     setImportedMidiName(filename);
+    if (activeTab === "Home") {
+      setActiveTab("Presets");
+    }
     setPianoRollOpen(true);
     playheadStepRef.current = 0;
     await Tone.start();
@@ -2811,7 +2830,7 @@ export default function ProdPresetsMarketplace() {
   return (
     <div
       className={`min-h-screen flex transition-colors duration-200 ${
-        !showSynthDeck ? "pb-12" : pianoRollOpen ? "pb-[430px]" : "pb-44"
+        !showSynthDeck ? "pb-12" : isPianoRollVisible ? "pb-[430px]" : "pb-44"
       } ${darkMode ? "bg-[#09090b] text-zinc-100" : "bg-slate-50/70 text-slate-900"}`}
     >
       <input
@@ -2833,21 +2852,16 @@ export default function ProdPresetsMarketplace() {
             onClick={() => {
               setSelectedPack(null);
               setHomeDeckVisible(false);
+              setPianoRollOpen(false);
               setActiveTab("Home");
             }}
-            className="flex items-center gap-2.5 px-2 cursor-pointer group"
+            className="px-1.5 cursor-pointer group"
           >
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center text-white shadow-lg shadow-blue-600/25 font-extrabold text-xs tracking-tighter">
-              VP
-            </div>
-            <div className="leading-none">
-              <span className="font-bold text-base tracking-tight block">
-                Virtual<span className="text-blue-500">Presets</span>
-              </span>
-              <span className="text-[10px] font-mono uppercase tracking-widest opacity-45">
-                Sound Studio
-              </span>
-            </div>
+            <img
+              src="/logo-wide.png"
+              alt="VirtualPresets"
+              className="w-full max-w-[175px] h-auto rounded-lg object-contain transition-opacity group-hover:opacity-90"
+            />
           </div>
 
           <nav className="space-y-1">
@@ -2858,7 +2872,10 @@ export default function ProdPresetsMarketplace() {
                   key={item.label}
                   onClick={() => {
                     setSelectedPack(null);
-                    if (item.label === "Home") setHomeDeckVisible(false);
+                    if (item.label === "Home") {
+                      setHomeDeckVisible(false);
+                      setPianoRollOpen(false);
+                    }
                     setActiveTab(item.label);
                   }}
                   className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all ${
@@ -2947,21 +2964,25 @@ export default function ProdPresetsMarketplace() {
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-7 h-16 flex items-center justify-between gap-4">
             <div className="flex md:hidden items-center gap-2">
-              <div
+              <img
+                src="/logo-square.png"
+                alt="VirtualPresets"
                 onClick={() => {
                   setHomeDeckVisible(false);
+                  setPianoRollOpen(false);
                   setActiveTab("Home");
                 }}
-                className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-xs cursor-pointer"
-              >
-                VP
-              </div>
+                className="w-8 h-8 rounded-lg object-cover cursor-pointer shrink-0"
+              />
               <select
                 value={activeTab}
                 onChange={(e) => {
                   const next = e.target.value as TabType;
                   setSelectedPack(null);
-                  if (next === "Home") setHomeDeckVisible(false);
+                  if (next === "Home") {
+                    setHomeDeckVisible(false);
+                    setPianoRollOpen(false);
+                  }
                   setActiveTab(next);
                 }}
                 className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
@@ -3132,7 +3153,8 @@ export default function ProdPresetsMarketplace() {
 
                     <button
                       onClick={() => {
-                        setHomeDeckVisible(true);
+                        setSelectedPack(null);
+                        setActiveTab("Presets");
                         setPianoRollOpen(true);
                       }}
                       className={`px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold transition-colors ${
@@ -3242,7 +3264,7 @@ export default function ProdPresetsMarketplace() {
                       }`}
                     >
                       <div
-                        className={`aspect-[16/9] w-full bg-gradient-to-br ${pack.coverGradient} p-4 flex flex-col justify-between`}
+                        className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} p-4 flex flex-col justify-between`}
                       >
                         <span className="self-start px-2.5 py-0.5 rounded-md bg-black/45 backdrop-blur-md text-[10px] font-mono uppercase tracking-wider text-white">
                           {pack.genre}
@@ -3391,7 +3413,7 @@ export default function ProdPresetsMarketplace() {
                     }`}
                   >
                     <div
-                      className={`aspect-[16/10] w-full bg-gradient-to-br ${pack.coverGradient} p-3.5 flex flex-col justify-between relative overflow-hidden`}
+                      className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} p-3.5 flex flex-col justify-between relative overflow-hidden`}
                     >
                       <div className="flex items-center justify-between">
                         <span className="px-2 py-0.5 rounded-md bg-black/40 backdrop-blur-md text-[9px] font-mono uppercase tracking-wider text-white/90">
@@ -3506,7 +3528,7 @@ export default function ProdPresetsMarketplace() {
               : "bg-white/95 border-slate-200 shadow-[0_-8px_24px_rgba(15,23,42,0.06)]"
           }`}
         >
-          {pianoRollOpen && (
+          {isPianoRollVisible && (
             <LogicPianoRoll
               darkMode={darkMode}
               rollNotes={rollNotes}
@@ -3618,6 +3640,11 @@ export default function ProdPresetsMarketplace() {
                   </button>
                   <button
                     onClick={() => {
+                      if (activeTab === "Home") {
+                        setActiveTab("Presets");
+                        setPianoRollOpen(true);
+                        return;
+                      }
                       if (pianoRollOpen) {
                         stopAllAudio();
                         setPianoRollOpen(false);
@@ -3626,7 +3653,7 @@ export default function ProdPresetsMarketplace() {
                       }
                     }}
                     className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
-                      pianoRollOpen
+                      isPianoRollVisible
                         ? "bg-blue-600/20 border-blue-500 text-blue-400"
                         : darkMode
                         ? "border-white/10 bg-white/[0.04] text-zinc-200 hover:border-blue-500"
