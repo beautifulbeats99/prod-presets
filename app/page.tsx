@@ -1640,6 +1640,7 @@ export default function ProdPresetsMarketplace() {
 
   // Hardware USB / Bluetooth Web MIDI State
   const [midiSupported, setMidiSupported] = useState(false);
+  const [midiAuthorized, setMidiAuthorized] = useState(false);
   const [midiDevices, setMidiDevices] = useState<string[]>([]);
   const midiAccessRef = useRef<MidiAccessLike | null>(null);
   const sustainPedalDownRef = useRef<boolean>(false);
@@ -2384,6 +2385,7 @@ export default function ProdPresetsMarketplace() {
     try {
       const access = (await nav.requestMIDIAccess({ sysex: false })) as unknown as MidiAccessLike;
       midiAccessRef.current = access;
+      setMidiAuthorized(true);
 
       const syncInputs = () => {
         const connectedNames: string[] = [];
@@ -2400,12 +2402,38 @@ export default function ProdPresetsMarketplace() {
       access.onstatechange = syncInputs;
     } catch {
       // User dismissed or browser blocked MIDI permission
+      setMidiAuthorized(false);
       setMidiDevices([]);
     }
   }, [handleHardwareMidiMessage]);
 
+  // Silent auto-reconnect on load ONLY if user already granted MIDI permission previously
   useEffect(() => {
-    connectHardwareMidi();
+    if (typeof navigator === "undefined") return;
+    const nav = navigator as Navigator & {
+      requestMIDIAccess?: (options?: { sysex?: boolean }) => Promise<unknown>;
+    };
+
+    if (typeof nav.requestMIDIAccess !== "function") {
+      setMidiSupported(false);
+      return;
+    }
+
+    setMidiSupported(true);
+
+    if (navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: "midi" as PermissionName })
+        .then((status) => {
+          if (status.state === "granted") {
+            connectHardwareMidi();
+          }
+        })
+        .catch(() => {
+          // Permissions API for "midi" not supported in this browser — wait for Connect MIDI click
+        });
+    }
+
     return () => {
       const access = midiAccessRef.current;
       if (access) {
@@ -3574,32 +3602,14 @@ export default function ProdPresetsMarketplace() {
                             : "• Loading..."}
                         </span>
                       )}
-                      {midiSupported && midiDevices.length > 0 && (
-                        <span
-                          title={`Connected MIDI: ${midiDevices.join(", ")}`}
-                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[9px] font-mono font-semibold max-w-[130px] truncate"
-                        >
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                          <span className="truncate">MIDI: {midiDevices[0]}</span>
-                        </span>
-                      )}
-                      {midiSupported && midiDevices.length === 0 && (
-                        <button
-                          onClick={connectHardwareMidi}
-                          title="Plug in a USB MIDI keyboard and click to scan"
-                          className="text-[9px] font-mono px-1.5 py-0.5 rounded border border-white/10 opacity-50 hover:opacity-100 hover:border-blue-500 transition-opacity"
-                        >
-                          MIDI
-                        </button>
-                      )}
                     </div>
-                    <div className="text-xs font-bold truncate max-w-[205px] mt-0.5">
+                    <div className="text-xs font-bold truncate max-w-[185px] mt-0.5">
                       {activeAsset.filename}
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
                   <button
                     onClick={() => handleTogglePlay(activeAsset)}
                     className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold transition-colors"
@@ -3625,6 +3635,46 @@ export default function ProdPresetsMarketplace() {
                   >
                     🎹 Piano Roll
                   </button>
+
+                  {midiSupported && midiDevices.length > 0 && (
+                    <span
+                      title={`Connected MIDI: ${midiDevices.join(", ")}`}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[11px] font-semibold max-w-[140px] truncate"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                      <span className="truncate">MIDI: {midiDevices[0]}</span>
+                    </span>
+                  )}
+
+                  {midiSupported && midiAuthorized && midiDevices.length === 0 && (
+                    <button
+                      onClick={connectHardwareMidi}
+                      title="MIDI permission active — plug in a USB MIDI keyboard to play"
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-medium transition-colors ${
+                        darkMode
+                          ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300/90 hover:border-emerald-400"
+                          : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:border-emerald-400"
+                      }`}
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400/70 shrink-0" />
+                      <span>MIDI Ready</span>
+                    </button>
+                  )}
+
+                  {midiSupported && !midiAuthorized && (
+                    <button
+                      onClick={connectHardwareMidi}
+                      title="Connect a USB or Bluetooth MIDI keyboard to preview presets"
+                      className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+                        darkMode
+                          ? "border-white/10 bg-white/[0.04] text-zinc-300 hover:border-blue-500 hover:text-white"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-500"
+                      }`}
+                    >
+                      Connect MIDI
+                    </button>
+                  )}
+
                   <button
                     onClick={resetKnobs}
                     title="Reset FX Knobs"
