@@ -5,8 +5,8 @@ import * as Tone from "tone";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase";
 
-type TabType = "Home" | "Presets" | "Samples" | "Packs" | "My Library";
-type SynthEngine = "All" | "Analog Lab" | "Serum" | "Vital" | "Omnisphere" | "WAV";
+type TabType = "Home" | "Presets" | "Packs" | "My Library";
+type SynthEngine = "All" | "Analog Lab" | "Serum" | "Vital" | "Omnisphere";
 type PresetMidiCategory = "arp" | "bass" | "keys" | "pad" | "lead" | "chords";
 type SubscriptionPlan = "monthly" | "annual";
 
@@ -673,15 +673,6 @@ const FALLBACK_PACKS: Pack[] = [
       "Cinematic granular atmospheres, futuristic Vital leads, and tape-saturated songstarters.",
     genre: "Electronic / Ambient",
   },
-  {
-    id: "p3",
-    title: "Velvet Soul & Boom Bap Drums",
-    creator: "Nostalgic Sounds",
-    coverGradient: "from-amber-500 via-orange-600 to-rose-600",
-    description:
-      "Dusty 24-bit acoustic drum breaks, vinyl-cut Rhodes chords, and warm bass loops.",
-    genre: "Hip Hop / Soul",
-  },
 ];
 
 const FALLBACK_ASSETS: AudioAsset[] = [
@@ -753,40 +744,6 @@ const FALLBACK_ASSETS: AudioAsset[] = [
     baseFreq: 261.63,
     waveformBars: "20,30,45,60,75,85,95,100,95,90,85,80,75,70,60,50,40,30,25,15,35,45,30,20",
   },
-  {
-    id: "a5",
-    filename: "PP_90_Vinyl_Soul_Drum_Loop_Emin.wav",
-    packId: "p3",
-    packTitle: "Velvet Soul & Boom Bap Drums",
-    coverGradient: "from-amber-500 via-orange-600 to-rose-600",
-    engine: "WAV",
-    extension: ".wav",
-    category: "Drums",
-    tags: ["drums", "hip hop", "soul", "grooves", "vinyl"],
-    duration: "0:08",
-    musicalKey: "E min",
-    bpm: 90,
-    credits: 2,
-    baseFreq: 164.81,
-    waveformBars: "95,40,75,30,90,45,85,35,95,40,80,30,90,45,75,35,85,40,60,25,80,35,65,30",
-  },
-  {
-    id: "a6",
-    filename: "PP_87_Dusty_Rhodes_Chords_Am.wav",
-    packId: "p3",
-    packTitle: "Velvet Soul & Boom Bap Drums",
-    coverGradient: "from-amber-500 via-orange-600 to-rose-600",
-    engine: "WAV",
-    extension: ".wav",
-    category: "Keys",
-    tags: ["keys", "chords", "lo-fi hip hop", "rnb", "warm"],
-    duration: "0:11",
-    musicalKey: "A min",
-    bpm: 87,
-    credits: 2,
-    baseFreq: 220,
-    waveformBars: "75,85,70,60,80,90,75,65,85,80,70,60,75,85,70,55,45,35,25,20,60,70,50,35",
-  },
 ];
 
 const QUICK_TAGS = [
@@ -797,7 +754,6 @@ const QUICK_TAGS = [
   "chords",
   "pluck",
   "lead",
-  "drums",
   "keys",
   "trap",
   "rnb",
@@ -2337,6 +2293,7 @@ export default function ProdPresetsMarketplace() {
   }, [handlePressNote, handleReleaseNote, stopSamplerAudio]);
 
   const handleHardwareMidiMessage = useCallback((event: MidiMessageEventLike) => {
+    if (typeof document !== "undefined" && !document.hasFocus()) return;
     const data = event.data;
     if (!data || data.length < 2) return;
 
@@ -2651,8 +2608,6 @@ export default function ProdPresetsMarketplace() {
   };
 
   const filteredAssets = assets.filter((item) => {
-    if (activeTab === "Samples" && item.engine !== "WAV") return false;
-    if (activeTab === "Presets" && item.engine === "WAV") return false;
     if (activeTab === "My Library" && !ownedIds.includes(item.id)) return false;
     if (selectedPack && item.packId !== selectedPack.id) return false;
     if (selectedEngine !== "All" && item.engine !== selectedEngine) return false;
@@ -2671,7 +2626,6 @@ export default function ProdPresetsMarketplace() {
   const navItems: { label: TabType; icon: string }[] = [
     { label: "Home", icon: "⌂" },
     { label: "Presets", icon: "🎛" },
-    { label: "Samples", icon: "〰" },
     { label: "Packs", icon: "▤" },
     { label: "My Library", icon: "↓" },
   ];
@@ -3321,7 +3275,6 @@ export default function ProdPresetsMarketplace() {
                     <option value="Analog Lab">Analog Lab</option>
                     <option value="Vital">Vital</option>
                     <option value="Omnisphere">Omnisphere</option>
-                    <option value="WAV">WAV Audio</option>
                   </select>
 
                   <select
@@ -3361,7 +3314,7 @@ export default function ProdPresetsMarketplace() {
                 </div>
 
                 <div className="text-[11px] font-mono uppercase tracking-wider opacity-45">
-                  {filteredAssets.length} Sounds
+                  {filteredAssets.length} Presets
                 </div>
               </div>
 
@@ -3510,8 +3463,8 @@ export default function ProdPresetsMarketplace() {
               {filteredAssets.length === 0 && (
                 <div className="py-16 text-center text-sm opacity-50">
                   {activeTab === "My Library" && !user
-                    ? "Sign in to view your saved presets and samples."
-                    : "No presets or samples match your current filters."}
+                    ? "Sign in to view your saved presets."
+                    : "No presets match your current filters."}
                 </div>
               )}
             </section>
