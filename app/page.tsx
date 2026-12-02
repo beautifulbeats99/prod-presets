@@ -92,9 +92,9 @@ function midiNumberToFreq(midiNum: number): number {
   return 440 * Math.pow(2, (midiNum - 69) / 12);
 }
 
-// 3 Full Octaves: C2 (MIDI 36) through C5 (MIDI 72)
-const ROLL_KEYS_ASC: RollKeyInfo[] = Array.from({ length: 37 }, (_, i) => {
-  const midiNum = 36 + i;
+// 4 Full Octaves: C1 (MIDI 24) through C5 (MIDI 72)
+const ROLL_KEYS_ASC: RollKeyInfo[] = Array.from({ length: 49 }, (_, i) => {
+  const midiNum = 24 + i;
   const name = NOTE_NAMES[midiNum % 12];
   const note = midiNumberToNoteName(midiNum);
   const isBlack = name.includes("#");
@@ -102,7 +102,7 @@ const ROLL_KEYS_ASC: RollKeyInfo[] = Array.from({ length: 37 }, (_, i) => {
   return { note, midiNum, freq, isBlack, isC: name === "C" };
 });
 
-// Top-to-bottom (C5 at top, C2 at bottom)
+// Top-to-bottom (C5 at top, C1 at bottom)
 const ROLL_ROWS: RollKeyInfo[] = [...ROLL_KEYS_ASC].reverse();
 
 function getMidiNoteFreq(noteName: string): number {
@@ -143,7 +143,7 @@ function chordBlock(notes: string[], step: number, durationSteps: number): RawNo
   return notes.map((n) => [n, step, durationSteps]);
 }
 
-// 4 MIDI Variations Per Preset Type (All C2–C5, full 8 bars)
+// 4 MIDI Variations Per Preset Type (All C1–C5, full 8 bars)
 const MIDI_BANKS: Record<PresetMidiCategory, MidiVariation[]> = {
   arp: [
     {
@@ -622,7 +622,7 @@ function parseMidiFile(buffer: ArrayBuffer): {
 
   for (const ev of rawEvents) {
     let folded = ev.noteNum;
-    while (folded < 36) folded += 12;
+    while (folded < 24) folded += 12;
     while (folded > 72) folded -= 12;
 
     const matchedKey = ROLL_KEYS_ASC.find((k) => k.midiNum === folded);
@@ -1265,7 +1265,7 @@ function LogicPianoRoll({
                   darkMode ? "bg-[#1c1e26] border-white/10" : "bg-slate-100 border-slate-300"
                 }`}
               >
-                C2–C5
+                C1–C5
               </div>
 
               <div
