@@ -7,7 +7,15 @@ import { createClient } from "@/lib/supabase";
 
 type TabType = "Home" | "Presets" | "Packs" | "My Library";
 type SynthEngine = "All" | "Analog Lab" | "Serum" | "Vital" | "Omnisphere";
-type PresetMidiCategory = "arp" | "bass" | "keys" | "pad" | "lead" | "chords";
+type PresetMidiCategory =
+  | "arp"
+  | "bass"
+  | "keys"
+  | "pad"
+  | "lead"
+  | "chords"
+  | "vocal"
+  | "texture";
 type SubscriptionPlan = "monthly" | "annual";
 
 interface AudioAsset {
@@ -463,6 +471,85 @@ const MIDI_BANKS: Record<PresetMidiCategory, MidiVariation[]> = {
       ),
     },
   ],
+
+  vocal: [
+    {
+      name: "Vocal Chop",
+      notes: tileTo8Bars(
+        "vc1",
+        [
+          ["C4", 0, 2], ["D#4", 3, 2], ["G4", 6, 3], ["F4", 10, 2], ["D#4", 12, 4],
+          ["G#3", 16, 2], ["C4", 19, 2], ["D#4", 22, 3], ["F4", 26, 2], ["D#4", 28, 4],
+          ["D#4", 32, 2], ["G4", 35, 2], ["A#4", 38, 3], ["G4", 42, 2], ["F4", 44, 4],
+          ["D4", 48, 3], ["D#4", 52, 3], ["F4", 56, 4], ["D#4", 60, 4],
+        ],
+        64
+      ),
+    },
+    {
+      name: "Choir Swell",
+      notes: buildNotes("vc2", [
+        ...chordBlock(["C3", "G3", "D#4", "G4"], 0, 32),
+        ...chordBlock(["G#2", "D#3", "C4", "G4"], 32, 32),
+        ...chordBlock(["D#3", "A#3", "G4", "A#4"], 64, 32),
+        ...chordBlock(["A#2", "F3", "D4", "F4"], 96, 32),
+      ]),
+    },
+    {
+      name: "Ethereal Hook",
+      notes: tileTo8Bars(
+        "vc3",
+        [
+          ["G4", 0, 6], ["F4", 6, 2], ["D#4", 8, 8],
+          ["C4", 16, 6], ["D#4", 22, 2], ["F4", 24, 8],
+          ["A#4", 32, 6], ["G4", 38, 2], ["F4", 40, 8],
+          ["D#4", 48, 6], ["D4", 54, 2], ["C4", 56, 8],
+        ],
+        64
+      ),
+    },
+    {
+      name: "Airy Harmonies",
+      notes: tileTo8Bars(
+        "vc4",
+        [
+          ...chordBlock(["C3", "D#3", "A#3", "D4"], 0, 16),
+          ...chordBlock(["G#2", "C3", "G3", "A#3"], 16, 16),
+          ...chordBlock(["D#3", "G3", "D4", "F4"], 32, 16),
+          ...chordBlock(["A#2", "D3", "G3", "C4"], 48, 16),
+        ],
+        64
+      ),
+    },
+  ],
+
+  texture: [
+    {
+      name: "C3 Drone",
+      notes: buildNotes("tx1", [["C3", 0, 128]]),
+    },
+    {
+      name: "Fifths Wash",
+      notes: buildNotes("tx2", [
+        ...chordBlock(["C3", "G3"], 0, 64),
+        ...chordBlock(["G#2", "D#3"], 64, 64),
+      ]),
+    },
+    {
+      name: "Evolving Octaves",
+      notes: buildNotes("tx3", [
+        ...chordBlock(["C2", "C3", "G3"], 0, 64),
+        ...chordBlock(["A#2", "F3", "C4"], 64, 64),
+      ]),
+    },
+    {
+      name: "Ambient Bed",
+      notes: buildNotes("tx4", [
+        ...chordBlock(["C3", "D#3", "G3", "D4"], 0, 64),
+        ...chordBlock(["F2", "C3", "D#3", "A#3"], 64, 64),
+      ]),
+    },
+  ],
 };
 
 const MIDI_CATEGORY_LABELS: Record<PresetMidiCategory, string> = {
@@ -472,6 +559,8 @@ const MIDI_CATEGORY_LABELS: Record<PresetMidiCategory, string> = {
   pad: "PAD",
   lead: "LEAD",
   chords: "CHORDS",
+  vocal: "VOCAL",
+  texture: "TEXTURE",
 };
 
 function detectPresetMidiCategory(asset: AudioAsset): PresetMidiCategory {
@@ -480,6 +569,22 @@ function detectPresetMidiCategory(asset: AudioAsset): PresetMidiCategory {
   const tags = (asset.tags || []).map((t) => t.toLowerCase());
   const combined = `${cat} ${tags.join(" ")} ${name.toLowerCase()}`;
 
+  if (
+    /^(VC|VOX|VOC)[\s_-]/i.test(name) ||
+    cat.includes("vocal") ||
+    cat.includes("vox") ||
+    tags.includes("vocal") ||
+    tags.includes("vox")
+  ) {
+    return "vocal";
+  }
+  if (
+    /^(TX|TEX|TXT)[\s_-]/i.test(name) ||
+    cat.includes("texture") ||
+    tags.includes("texture")
+  ) {
+    return "texture";
+  }
   if (/^(ARP|SEQ)[\s_-]/i.test(name) || cat.includes("arp") || cat.includes("seq") || tags.includes("arp") || tags.includes("sequencer")) {
     return "arp";
   }
@@ -755,6 +860,8 @@ const QUICK_TAGS = [
   "pluck",
   "lead",
   "keys",
+  "vocal",
+  "texture",
   "trap",
   "rnb",
   "ambient",
@@ -1320,9 +1427,12 @@ function LogicPianoRoll({
                   return (
                     <button
                       key={row.note}
-                      onMouseDown={() => onTriggerNote(row.note, 0.35)}
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        onTriggerNote(row.note, 0.35);
+                      }}
                       style={{ height: `${rowHeight}px` }}
-                      className={`w-full px-1.5 text-[9px] font-mono flex items-center justify-between border-b transition-colors ${
+                      className={`w-full px-1.5 text-[9px] font-mono flex items-center justify-between border-b transition-colors touch-none ${
                         isActive
                           ? "bg-blue-500 text-white font-bold border-blue-400"
                           : row.isBlack
@@ -1644,6 +1754,60 @@ export default function ProdPresetsMarketplace() {
   const showSynthDeck = activeTab !== "Home" || homeDeckVisible;
   const isSubscribed = subscriptionStatus === "active" || subscriptionStatus === "trialing";
 
+  // Mobile-safe synchronous audio unlock (handles iOS Safari silent switch, suspended & interrupted states)
+  const unlockMobileAudio = useCallback(() => {
+    try {
+      const nav = navigator as Navigator & { audioSession?: { type: string } };
+      if (nav.audioSession && nav.audioSession.type !== "playback") {
+        nav.audioSession.type = "playback";
+      }
+    } catch {
+      // Ignore on browsers without AudioSession API
+    }
+
+    try {
+      const rawCtx = Tone.getContext().rawContext;
+      if (rawCtx && rawCtx.state !== "running") {
+        void rawCtx.resume();
+      }
+      void Tone.start();
+    } catch {
+      // Ignore if not yet ready
+    }
+
+    try {
+      if (audioCtxRef.current && audioCtxRef.current.state !== "running") {
+        void audioCtxRef.current.resume();
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  // Unlock mobile audio on first touch/click anywhere & recover when returning to the browser tab
+  useEffect(() => {
+    const handleFirstGesture = () => {
+      unlockMobileAudio();
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        unlockMobileAudio();
+      }
+    };
+
+    window.addEventListener("touchstart", handleFirstGesture, { passive: true });
+    window.addEventListener("pointerdown", handleFirstGesture, { passive: true });
+    window.addEventListener("click", handleFirstGesture, { passive: true });
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener("touchstart", handleFirstGesture);
+      window.removeEventListener("pointerdown", handleFirstGesture);
+      window.removeEventListener("click", handleFirstGesture);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [unlockMobileAudio]);
+
   const ensureAudioBuses = useCallback(() => {
     if (!filterRef.current) {
       filterRef.current = new Tone.Filter({
@@ -1887,6 +2051,7 @@ export default function ProdPresetsMarketplace() {
 
         if (autoPlayAfterLoadRef.current) {
           autoPlayAfterLoadRef.current = false;
+          unlockMobileAudio();
           rampGain(samplerGainRef.current, 0, FAST_CUT_SEC);
           rampGain(previewGainRef.current, 1, 0.005);
           const playDur = Math.min(buffer.duration || 3.5, 3.5);
@@ -1923,7 +2088,7 @@ export default function ProdPresetsMarketplace() {
       buffer.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeAsset.id, activeAsset.previewPath, getPreviewUrl, ensureAudioBuses, rampGain]);
+  }, [activeAsset.id, activeAsset.previewPath, getPreviewUrl, ensureAudioBuses, rampGain, unlockMobileAudio]);
 
   useEffect(() => {
     if (filterRef.current) {
@@ -2109,7 +2274,7 @@ export default function ProdPresetsMarketplace() {
           audioCtxRef.current = new AudioCtx();
         }
         const ctx = audioCtxRef.current;
-        if (ctx.state === "suspended") ctx.resume();
+        if (ctx.state !== "running") void ctx.resume();
 
         const now = ctx.currentTime;
         const osc1 = ctx.createOscillator();
@@ -2164,6 +2329,7 @@ export default function ProdPresetsMarketplace() {
 
   const triggerTimedNote = useCallback(
     async (noteName: string, durationSec: number) => {
+      unlockMobileAudio();
       if (loadedAssetIdRef.current !== activeAsset.id) return;
       if (activeAsset.previewPath) {
         await Tone.start();
@@ -2175,7 +2341,7 @@ export default function ProdPresetsMarketplace() {
         triggerFallbackOsc(getMidiNoteFreq(noteName), durationSec);
       }
     },
-    [activeAsset.id, activeAsset.previewPath, isSampleReady, rampGain, triggerFallbackOsc]
+    [activeAsset.id, activeAsset.previewPath, isSampleReady, rampGain, triggerFallbackOsc, unlockMobileAudio]
   );
 
   useEffect(() => {
@@ -2220,6 +2386,7 @@ export default function ProdPresetsMarketplace() {
       alert("No playable notes found in that MIDI file.");
       return;
     }
+    unlockMobileAudio();
     stopPreviewAudio();
     setRollNotes(notes);
     setIsCustomUserMidi(true);
@@ -2252,6 +2419,7 @@ export default function ProdPresetsMarketplace() {
 
   const handlePressNote = useCallback(
     async (noteName: string, freq: number, velocity = 0.9) => {
+      unlockMobileAudio();
       stopPreviewAudio();
       setIsRollPlaying(false);
       setCurrentStep(null);
@@ -2271,7 +2439,7 @@ export default function ProdPresetsMarketplace() {
         triggerFallbackOsc(freq, 0.65, velocity);
       }
     },
-    [activeAsset.id, activeAsset.previewPath, isSampleReady, rampGain, stopPreviewAudio, triggerFallbackOsc]
+    [activeAsset.id, activeAsset.previewPath, isSampleReady, rampGain, stopPreviewAudio, triggerFallbackOsc, unlockMobileAudio]
   );
 
   const handleReleaseNote = useCallback((noteName: string) => {
@@ -2458,6 +2626,7 @@ export default function ProdPresetsMarketplace() {
   }, [showSynthDeck, handlePressNote, handleReleaseNote]);
 
   const handleTogglePlay = async (asset: AudioAsset) => {
+    unlockMobileAudio();
     const wasPlayingSameAsset = activeAsset.id === asset.id && isPlayingPreview;
 
     stopAllAudio();
@@ -2640,6 +2809,7 @@ export default function ProdPresetsMarketplace() {
       <div
         key={item.id}
         onClick={() => {
+          unlockMobileAudio();
           if (activeAsset.id !== item.id) {
             stopAllAudio();
             setActiveAsset(item);
@@ -3490,6 +3660,7 @@ export default function ProdPresetsMarketplace() {
               setRollBpm={setRollBpm}
               isRollPlaying={isRollPlaying}
               onTogglePlay={async () => {
+                unlockMobileAudio();
                 await Tone.start();
                 if (isRollPlaying) {
                   stopAllAudio();
@@ -3709,16 +3880,20 @@ export default function ProdPresetsMarketplace() {
                   </div>
 
                   <div className="w-full lg:w-[420px] xl:w-[470px] overflow-x-auto select-none">
-                    <div className="relative h-14 min-w-[380px] w-full flex">
+                    <div className="relative h-14 min-w-[380px] w-full flex touch-none">
                       {PIANO_NOTES.filter((n) => !n.isBlack).map((k) => {
                         const isPressed = activeNotes.includes(k.note);
                         return (
                           <button
                             key={k.note}
-                            onMouseDown={() => handlePressNote(k.note, k.freq)}
-                            onMouseUp={() => handleReleaseNote(k.note)}
-                            onMouseLeave={() => handleReleaseNote(k.note)}
-                            className={`flex-1 h-full border rounded-b-md flex flex-col justify-end items-center pb-1 transition-all ${
+                            onPointerDown={(e) => {
+                              e.preventDefault();
+                              handlePressNote(k.note, k.freq);
+                            }}
+                            onPointerUp={() => handleReleaseNote(k.note)}
+                            onPointerLeave={() => handleReleaseNote(k.note)}
+                            onPointerCancel={() => handleReleaseNote(k.note)}
+                            className={`flex-1 h-full border rounded-b-md flex flex-col justify-end items-center pb-1 transition-all touch-none ${
                               isPressed
                                 ? "bg-blue-600 text-white border-blue-500 shadow-[0_0_12px_rgba(37,99,235,0.75)] translate-y-0.5"
                                 : darkMode
@@ -3741,13 +3916,15 @@ export default function ProdPresetsMarketplace() {
                             <button
                               key={k.note}
                               style={{ left: `${leftPercent}%` }}
-                              onMouseDown={(e) => {
+                              onPointerDown={(e) => {
+                                e.preventDefault();
                                 e.stopPropagation();
                                 handlePressNote(k.note, k.freq);
                               }}
-                              onMouseUp={() => handleReleaseNote(k.note)}
-                              onMouseLeave={() => handleReleaseNote(k.note)}
-                              className={`pointer-events-auto absolute top-0 w-[6%] h-[58%] rounded-b z-10 flex flex-col justify-end items-center pb-0.5 text-[8px] font-mono uppercase transition-all ${
+                              onPointerUp={() => handleReleaseNote(k.note)}
+                              onPointerLeave={() => handleReleaseNote(k.note)}
+                              onPointerCancel={() => handleReleaseNote(k.note)}
+                              className={`pointer-events-auto absolute top-0 w-[6%] h-[58%] rounded-b z-10 flex flex-col justify-end items-center pb-0.5 text-[8px] font-mono uppercase transition-all touch-none ${
                                 isPressed
                                   ? "bg-blue-500 text-white shadow-[0_0_12px_rgba(59,130,246,0.9)] translate-y-0.5"
                                   : "bg-slate-900 text-slate-400 hover:bg-slate-800 shadow"
