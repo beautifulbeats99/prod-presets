@@ -85,15 +85,15 @@ interface MidiAccessLike {
 const TOTAL_BARS = 8;
 const STEPS_PER_BAR = 16;
 const TOTAL_STEPS = TOTAL_BARS * STEPS_PER_BAR; // 128 steps
-const SPRITE_LOW_MIDI = 24; // C1
-const SPRITE_HIGH_MIDI = 72; // C5
+const SPRITE_LOW_MIDI = 36; // C1 in Logic / Yamaha standard (MIDI 36)
+const SPRITE_HIGH_MIDI = 84; // C5 in Logic / Yamaha standard (MIDI 84)
 const SPRITE_NOTE_COUNT = 49; // C1 through C5 inclusive
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const FAST_CUT_SEC = 0.015; // 15ms perceptually instant fade (prevents clicks)
 
 function midiNumberToNoteName(midiNum: number): string {
   const name = NOTE_NAMES[midiNum % 12];
-  const octave = Math.floor(midiNum / 12) - 1;
+  const octave = Math.floor(midiNum / 12) - 2;
   return `${name}${octave}`;
 }
 
@@ -101,7 +101,7 @@ function midiNumberToFreq(midiNum: number): number {
   return 440 * Math.pow(2, (midiNum - 69) / 12);
 }
 
-// 4 Full Octaves: C1 (MIDI 24) through C5 (MIDI 72)
+// 4 Full Octaves: C1 (MIDI 36) through C5 (MIDI 84)
 const ROLL_KEYS_ASC: RollKeyInfo[] = Array.from({ length: SPRITE_NOTE_COUNT }, (_, i) => {
   const midiNum = SPRITE_LOW_MIDI + i;
   const name = NOTE_NAMES[midiNum % 12];
@@ -118,11 +118,11 @@ function getMidiNumberForNoteName(noteName: string): number {
   const found = ROLL_KEYS_ASC.find((k) => k.note === noteName);
   if (found) return found.midiNum;
   const match = noteName.match(/^([A-G]#?)(-?\d+)$/);
-  if (!match) return 48;
+  if (!match) return 60;
   const idx = NOTE_NAMES.indexOf(match[1]);
   const oct = parseInt(match[2], 10);
-  if (idx === -1 || Number.isNaN(oct)) return 48;
-  let midi = (oct + 1) * 12 + idx;
+  if (idx === -1 || Number.isNaN(oct)) return 60;
+  let midi = (oct + 2) * 12 + idx;
   while (midi < SPRITE_LOW_MIDI) midi += 12;
   while (midi > SPRITE_HIGH_MIDI) midi -= 12;
   return midi;
@@ -282,23 +282,23 @@ const QUICK_TAGS = [
 ];
 
 const PIANO_NOTES = [
-  { note: "C3", keyBind: "a", freq: 130.81, isBlack: false, midiNum: 48 },
-  { note: "C#3", keyBind: "w", freq: 138.59, isBlack: true, midiNum: 49 },
-  { note: "D3", keyBind: "s", freq: 146.83, isBlack: false, midiNum: 50 },
-  { note: "D#3", keyBind: "e", freq: 155.56, isBlack: true, midiNum: 51 },
-  { note: "E3", keyBind: "d", freq: 164.81, isBlack: false, midiNum: 52 },
-  { note: "F3", keyBind: "f", freq: 174.61, isBlack: false, midiNum: 53 },
-  { note: "F#3", keyBind: "t", freq: 185.0, isBlack: true, midiNum: 54 },
-  { note: "G3", keyBind: "g", freq: 196.0, isBlack: false, midiNum: 55 },
-  { note: "G#3", keyBind: "y", freq: 207.65, isBlack: true, midiNum: 56 },
-  { note: "A3", keyBind: "h", freq: 220.0, isBlack: false, midiNum: 57 },
-  { note: "A#3", keyBind: "u", freq: 233.08, isBlack: true, midiNum: 58 },
-  { note: "B3", keyBind: "j", freq: 246.94, isBlack: false, midiNum: 59 },
-  { note: "C4", keyBind: "k", freq: 261.63, isBlack: false, midiNum: 60 },
-  { note: "C#4", keyBind: "o", freq: 277.18, isBlack: true, midiNum: 61 },
-  { note: "D4", keyBind: "l", freq: 293.66, isBlack: false, midiNum: 62 },
-  { note: "D#4", keyBind: "p", freq: 311.13, isBlack: true, midiNum: 63 },
-  { note: "E4", keyBind: ";", freq: 329.63, isBlack: false, midiNum: 64 },
+  { note: "C3", keyBind: "a", freq: 261.63, isBlack: false, midiNum: 60 },
+  { note: "C#3", keyBind: "w", freq: 277.18, isBlack: true, midiNum: 61 },
+  { note: "D3", keyBind: "s", freq: 293.66, isBlack: false, midiNum: 62 },
+  { note: "D#3", keyBind: "e", freq: 311.13, isBlack: true, midiNum: 63 },
+  { note: "E3", keyBind: "d", freq: 329.63, isBlack: false, midiNum: 64 },
+  { note: "F3", keyBind: "f", freq: 349.23, isBlack: false, midiNum: 65 },
+  { note: "F#3", keyBind: "t", freq: 369.99, isBlack: true, midiNum: 66 },
+  { note: "G3", keyBind: "g", freq: 392.0, isBlack: false, midiNum: 67 },
+  { note: "G#3", keyBind: "y", freq: 415.3, isBlack: true, midiNum: 68 },
+  { note: "A3", keyBind: "h", freq: 440.0, isBlack: false, midiNum: 69 },
+  { note: "A#3", keyBind: "u", freq: 466.16, isBlack: true, midiNum: 70 },
+  { note: "B3", keyBind: "j", freq: 493.88, isBlack: false, midiNum: 71 },
+  { note: "C4", keyBind: "k", freq: 523.25, isBlack: false, midiNum: 72 },
+  { note: "C#4", keyBind: "o", freq: 554.37, isBlack: true, midiNum: 73 },
+  { note: "D4", keyBind: "l", freq: 587.33, isBlack: false, midiNum: 74 },
+  { note: "D#4", keyBind: "p", freq: 622.25, isBlack: true, midiNum: 75 },
+  { note: "E4", keyBind: ";", freq: 659.25, isBlack: false, midiNum: 76 },
 ];
 
 function LogicPianoRoll({
