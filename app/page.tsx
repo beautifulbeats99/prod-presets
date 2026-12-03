@@ -1171,9 +1171,9 @@ export default function ProdPresetsMarketplace() {
   const [spaceMix, setSpaceMix] = useState(15);
   const [macro1, setMacro1] = useState(50);
 
-  // Dual-bus audio graph: reusable Preview Player & Sprite buffer for seamless mobile preset switching
+  // Dual-bus audio graph: fresh Tone.Player per decoded preview + reusable sprite buffer
   const previewPlayerRef = useRef<Tone.Player | null>(null);
-  const previewAudioBufferRef = useRef<AudioBuffer | null>(null);
+  const previewToneBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
   const spriteToneBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
   const activeSpriteVoicesRef = useRef<VoiceMap>(new Map());
   const loadedAssetIdRef = useRef<string | null>(null);
@@ -1202,9 +1202,14 @@ export default function ProdPresetsMarketplace() {
     }
 
     try {
-      const rawCtx = Tone.getContext().rawContext;
+      const rawCtx = Tone.getContext().rawContext as AudioContext & {
+        _nativeAudioContext?: AudioContext;
+      };
       if (rawCtx && rawCtx.state !== "running") {
         void rawCtx.resume();
+      }
+      if (rawCtx?._nativeAudioContext && rawCtx._nativeAudioContext.state !== "running") {
+        void rawCtx._nativeAudioContext.resume();
       }
       void Tone.start();
     } catch {
@@ -1244,11 +1249,6 @@ export default function ProdPresetsMarketplace() {
     }
     if (!previewGainRef.current) {
       previewGainRef.current = new Tone.Gain(1).connect(filterRef.current);
-    }
-    if (!previewPlayerRef.current) {
-      previewPlayerRef.current = new Tone.Player({
-        fadeOut: FAST_CUT_SEC,
-      }).connect(previewGainRef.current);
     }
   }, []);
 
@@ -1452,45 +1452,66 @@ export default function ProdPresetsMarketplace() {
     loadPresetMidi(activeAsset);
   }, [activeAsset?.id, loadPresetMidi]);
 
-  // Fetch & decode AudioBuffer cleanly across desktop and mobile browsers without aborting in-flight requests
-  const fetchAndDecodeAudioBuffer = useCallback(async (url: string) => {
+  // Fetch with a timeout and decode via Tone.getContext().decodeAudioData without awaiting AudioContext.resume()
+  const fetchAndDecodeAudioBuffer = useCallback(async (url: string): Promise<AudioBuffer> => {
+    const timeoutController = new AbortController();
+    const timeoutId = setTimeout(() => timeoutController.abort(), 10000);
+
     try {
-      const rawCtx = Tone.getContext().rawContext as AudioContext;
-      if (rawCtx && rawCtx.state !== "running") {
-        await rawCtx.resume();
+      const res = await fetch(url, {
+        cache: "default",
+        signal: timeoutController.signal,
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
       }
-    } catch {}
+      const arrayBuffer = await res.arrayBuffer();
+      const toneCtx = Tone.getContext() as unknown as {
+        decodeAudioData?: (buf: ArrayBuffer) => Promise<AudioBuffer>;
+        rawContext?: AudioContext & {
+          _nativeAudioContext?: AudioContext;
+        };
+      };
 
-    const res = await fetch(url, { cache: "default" });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
-    const arrayBuffer = await res.arrayBuffer();
-    const rawCtx = Tone.getContext().rawContext as AudioContext;
+      if (typeof toneCtx.decodeAudioData === "function") {
+        return await toneCtx.decodeAudioData(arrayBuffer.slice(0));
+      }
 
-    return await new Promise<AudioBuffer>((resolve, reject) => {
-      try {
-        const maybePromise = rawCtx.decodeAudioData(
-          arrayBuffer.slice(0),
-          (decoded) => resolve(decoded),
-          (err) => reject(err || new Error("Decode error"))
-        );
-        if (maybePromise && typeof (maybePromise as Promise<AudioBuffer>).then === "function") {
-          (maybePromise as Promise<AudioBuffer>).then(resolve).catch(reject);
+      const decodeCtx = toneCtx.rawContext?._nativeAudioContext || toneCtx.rawContext;
+      if (!decodeCtx) {
+        throw new Error("No AudioContext");
+      }
+
+      return await new Promise<AudioBuffer>((resolve, reject) => {
+        try {
+          const maybePromise = decodeCtx.decodeAudioData(
+            arrayBuffer.slice(0),
+            (decoded) => resolve(decoded),
+            (err) => reject(err || new Error("Decode error"))
+          );
+          if (maybePromise && typeof (maybePromise as Promise<AudioBuffer>).then === "function") {
+            (maybePromise as Promise<AudioBuffer>).then(resolve).catch(reject);
+          }
+        } catch (err) {
+          reject(err);
         }
-      } catch (err) {
-        reject(err);
+      });
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        throw new Error("Timeout");
       }
-    });
+      throw err;
+    } finally {
+      clearTimeout(timeoutId);
+    }
   }, []);
 
-  // Load active preset's Audio Preview & 4-Bar Chromatic Sprite using sequence guard & reusable player
+  // Load active preset's Audio Preview & 4-Bar Chromatic Sprite cleanly on mobile Safari
   useEffect(() => {
     if (!activeAsset) return;
     const seq = ++loadSeqRef.current;
     const targetAssetId = activeAsset.id;
 
-    unlockMobileAudio();
     loadedAssetIdRef.current = null;
     sustainPedalDownRef.current = false;
     heldMidiNotesRef.current.clear();
@@ -1502,13 +1523,15 @@ export default function ProdPresetsMarketplace() {
 
     ensureAudioBuses();
 
-    if (previewPlayerRef.current && previewPlayerRef.current.state === "started") {
+    if (previewPlayerRef.current) {
       try {
         previewPlayerRef.current.stop();
+        previewPlayerRef.current.dispose();
       } catch {}
+      previewPlayerRef.current = null;
     }
 
-    previewAudioBufferRef.current = null;
+    previewToneBufferRef.current = null;
     spriteToneBufferRef.current = null;
 
     const previewUrl = getPublicStorageUrl(activeAsset.previewPath);
@@ -1524,24 +1547,33 @@ export default function ProdPresetsMarketplace() {
         .then((decodedBuf) => {
           if (seq !== loadSeqRef.current) return;
           ensureAudioBuses();
-          previewAudioBufferRef.current = decodedBuf;
+
+          const toneBuf = new Tone.ToneAudioBuffer(decodedBuf);
+          previewToneBufferRef.current = toneBuf;
+
           if (previewPlayerRef.current) {
-            previewPlayerRef.current.buffer = new Tone.ToneAudioBuffer(decodedBuf);
+            try {
+              previewPlayerRef.current.dispose();
+            } catch {}
           }
+
+          const player = new Tone.Player({
+            url: toneBuf,
+            fadeOut: FAST_CUT_SEC,
+          }).connect(previewGainRef.current!);
+
+          previewPlayerRef.current = player;
           loadedAssetIdRef.current = targetAssetId;
           setIsSampleReady(true);
           setSampleError(null);
 
-          if (autoPlayAfterLoadRef.current && previewPlayerRef.current) {
+          if (autoPlayAfterLoadRef.current) {
             autoPlayAfterLoadRef.current = false;
             unlockMobileAudio();
             rampGain(samplerGainRef.current, 0, FAST_CUT_SEC);
             rampGain(previewGainRef.current, 1, 0.005);
             const playDur = decodedBuf.duration || 8;
-            try {
-              previewPlayerRef.current.stop();
-            } catch {}
-            previewPlayerRef.current.start(Tone.now(), 0, playDur);
+            player.start(Tone.now(), 0, playDur);
             setIsPlayingPreview(true);
             if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
             previewTimeoutRef.current = setTimeout(() => setIsPlayingPreview(false), playDur * 1000);
@@ -2134,7 +2166,7 @@ export default function ProdPresetsMarketplace() {
         } catch {}
         rampGain(previewGainRef.current, 1, 0.005);
         const playDur =
-          previewAudioBufferRef.current?.duration || player.buffer?.duration || 8;
+          previewToneBufferRef.current?.duration || player.buffer?.duration || 8;
         player.start(Tone.now(), 0, playDur);
         setIsPlayingPreview(true);
         previewTimeoutRef.current = setTimeout(() => setIsPlayingPreview(false), playDur * 1000);
