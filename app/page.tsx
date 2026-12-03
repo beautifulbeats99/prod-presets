@@ -1183,7 +1183,6 @@ export default function ProdPresetsMarketplace() {
   const fallbackTimeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const activeFallbackOscsRef = useRef<Set<OscillatorNode>>(new Set());
   const autoPlayAfterLoadRef = useRef<boolean>(false);
-  const audioCtxRef = useRef<AudioContext | null>(null);
 
   const isPianoRollVisible = pianoRollOpen && activeTab !== "Home" && !!activeAsset;
   const showSynthDeck = !!activeAsset && (activeTab !== "Home" || homeDeckVisible);
@@ -1208,14 +1207,6 @@ export default function ProdPresetsMarketplace() {
       void Tone.start();
     } catch {
       // Ignore if not yet ready
-    }
-
-    try {
-      if (audioCtxRef.current && audioCtxRef.current.state !== "running") {
-        void audioCtxRef.current.resume();
-      }
-    } catch {
-      // Ignore
     }
   }, []);
 
@@ -1351,7 +1342,7 @@ export default function ProdPresetsMarketplace() {
     return `${baseUrl}/storage/v1/object/public/Previews/${encodedPath}`;
   }, []);
 
-  // Load Live Catalog from Supabase (no fallback demo items)
+  // Load Live Catalog from Supabase
   useEffect(() => {
     async function loadCatalog() {
       setLoadingCatalog(true);
@@ -1454,10 +1445,29 @@ export default function ProdPresetsMarketplace() {
     loadPresetMidi(activeAsset);
   }, [activeAsset?.id, loadPresetMidi]);
 
-  // Load active preset's Audio Preview & 4-Bar Chromatic Sprite
+  // Fetch & decode AudioBuffer cleanly across desktop and mobile browsers
+  const fetchAndDecodeBuffer = useCallback(async (url: string, signal: AbortSignal) => {
+    const res = await fetch(url, { signal, cache: "default" });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const arrayBuffer = await res.arrayBuffer();
+    if (signal.aborted) return null;
+
+    const rawCtx = Tone.getContext().rawContext as AudioContext;
+    const decoded = await new Promise<AudioBuffer>((resolve, reject) => {
+      rawCtx.decodeAudioData(arrayBuffer.slice(0), resolve, reject);
+    });
+
+    if (signal.aborted) return null;
+    return new Tone.ToneAudioBuffer(decoded);
+  }, []);
+
+  // Load active preset's Audio Preview & 4-Bar Chromatic Sprite independently
   useEffect(() => {
     if (!activeAsset) return;
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     const targetAssetId = activeAsset.id;
 
     loadedAssetIdRef.current = null;
@@ -1489,67 +1499,77 @@ export default function ProdPresetsMarketplace() {
     const previewUrl = getPublicStorageUrl(activeAsset.previewPath);
     const spriteUrl = getPublicStorageUrl(activeAsset.spritePath);
 
+    if (!previewUrl && !spriteUrl) {
+      setSampleError("No audio files");
+      return () => controller.abort();
+    }
+
     let previewBuf: Tone.ToneAudioBuffer | null = null;
     let spriteBuf: Tone.ToneAudioBuffer | null = null;
 
     if (previewUrl) {
-      previewBuf = new Tone.ToneAudioBuffer(
-        previewUrl,
-        () => {
-          if (cancelled || !previewBuf) {
-            previewBuf?.dispose();
+      fetchAndDecodeBuffer(previewUrl, signal)
+        .then((buf) => {
+          if (signal.aborted || !buf) {
+            buf?.dispose();
             return;
           }
+          previewBuf = buf;
           const player = new Tone.Player({
-            url: previewBuf,
+            url: buf,
             fadeOut: FAST_CUT_SEC,
           }).connect(previewGainRef.current!);
 
           previewPlayerRef.current = player;
           loadedAssetIdRef.current = targetAssetId;
           setIsSampleReady(true);
+          setSampleError(null);
 
           if (autoPlayAfterLoadRef.current) {
             autoPlayAfterLoadRef.current = false;
             unlockMobileAudio();
             rampGain(samplerGainRef.current, 0, FAST_CUT_SEC);
             rampGain(previewGainRef.current, 1, 0.005);
-            const playDur = previewBuf.duration || 8;
+            const playDur = buf.duration || 8;
             player.start(Tone.now(), 0, playDur);
             setIsPlayingPreview(true);
             if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
             previewTimeoutRef.current = setTimeout(() => setIsPlayingPreview(false), playDur * 1000);
           }
-        },
-        (err) => {
-          if (cancelled) return;
+        })
+        .catch((err: unknown) => {
+          if (signal.aborted) return;
+          const msg = err instanceof Error ? err.message : "Preview error";
           console.error("Failed to load preview:", previewUrl, err);
-          setSampleError("Preview not found");
-        }
-      );
+          setIsPlayingPreview(false);
+          setSampleError(`Preview: ${msg}`);
+        });
     }
 
     if (spriteUrl) {
-      spriteBuf = new Tone.ToneAudioBuffer(
-        spriteUrl,
-        () => {
-          if (cancelled || !spriteBuf) {
-            spriteBuf?.dispose();
+      fetchAndDecodeBuffer(spriteUrl, signal)
+        .then((buf) => {
+          if (signal.aborted || !buf) {
+            buf?.dispose();
             return;
           }
-          spriteBufferRef.current = spriteBuf;
+          spriteBuf = buf;
+          spriteBufferRef.current = buf;
           loadedAssetIdRef.current = targetAssetId;
           setIsSpriteReady(true);
-        },
-        (err) => {
-          if (cancelled) return;
+        })
+        .catch((err: unknown) => {
+          if (signal.aborted) return;
+          const msg = err instanceof Error ? err.message : "Sprite error";
           console.error("Failed to load sprite:", spriteUrl, err);
-        }
-      );
+          if (!previewUrl) {
+            setSampleError(`Sprite: ${msg}`);
+          }
+        });
     }
 
     return () => {
-      cancelled = true;
+      controller.abort();
       loadedAssetIdRef.current = null;
       try {
         previewPlayerRef.current?.stop();
@@ -1563,7 +1583,16 @@ export default function ProdPresetsMarketplace() {
       previewBuf?.dispose();
       spriteBuf?.dispose();
     };
-  }, [activeAsset?.id, activeAsset?.previewPath, activeAsset?.spritePath, getPublicStorageUrl, ensureAudioBuses, rampGain, unlockMobileAudio]);
+  }, [
+    activeAsset?.id,
+    activeAsset?.previewPath,
+    activeAsset?.spritePath,
+    getPublicStorageUrl,
+    ensureAudioBuses,
+    fetchAndDecodeBuffer,
+    rampGain,
+    unlockMobileAudio,
+  ]);
 
   useEffect(() => {
     if (filterRef.current) {
@@ -2250,6 +2279,12 @@ export default function ProdPresetsMarketplace() {
     { label: "Packs", icon: "▤" },
     { label: "My Library", icon: "↓" },
   ];
+
+  // Decoupled status: Ready as soon as preview OR sprite loads (and doesn't stall if only one exists)
+  const isAnyAudioReady = isSampleReady || isSpriteReady;
+  const isStillLoadingAny =
+    (Boolean(activeAsset?.previewPath) && !isSampleReady && !sampleError) ||
+    (Boolean(activeAsset?.spritePath) && !isSpriteReady && !sampleError);
 
   const renderAssetRow = (item: AudioAsset) => {
     const isCurrent = activeAsset?.id === item.id;
@@ -3244,16 +3279,20 @@ export default function ProdPresetsMarketplace() {
                         className={`text-[10px] font-mono ${
                           sampleError
                             ? "text-rose-400"
-                            : isSpriteReady && isSampleReady
+                            : isAnyAudioReady
                             ? "text-emerald-400"
-                            : "text-amber-400 animate-pulse"
+                            : isStillLoadingAny
+                            ? "text-amber-400 animate-pulse"
+                            : "text-zinc-400"
                         }`}
                       >
                         {sampleError
                           ? `• ${sampleError}`
-                          : isSpriteReady && isSampleReady
+                          : isAnyAudioReady
                           ? "• Ready"
-                          : "• Loading..."}
+                          : isStillLoadingAny
+                          ? "• Loading..."
+                          : "• No audio"}
                       </span>
                     </div>
                     <div className="text-xs font-bold truncate max-w-[185px] mt-0.5">
