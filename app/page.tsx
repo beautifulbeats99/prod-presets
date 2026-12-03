@@ -1171,11 +1171,13 @@ export default function ProdPresetsMarketplace() {
   const [spaceMix, setSpaceMix] = useState(15);
   const [macro1, setMacro1] = useState(50);
 
-  // Dual-bus audio graph: separate Preview Player & Sprite Slicer gains for instant 15ms cuts and zero overlap
+  // Dual-bus audio graph: reusable Preview Player & Sprite buffer for seamless mobile preset switching
   const previewPlayerRef = useRef<Tone.Player | null>(null);
-  const spriteBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
+  const previewAudioBufferRef = useRef<AudioBuffer | null>(null);
+  const spriteToneBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
   const activeSpriteVoicesRef = useRef<VoiceMap>(new Map());
   const loadedAssetIdRef = useRef<string | null>(null);
+  const loadSeqRef = useRef<number>(0);
   const samplerGainRef = useRef<Tone.Gain | null>(null);
   const previewGainRef = useRef<Tone.Gain | null>(null);
   const filterRef = useRef<Tone.Filter | null>(null);
@@ -1242,6 +1244,11 @@ export default function ProdPresetsMarketplace() {
     }
     if (!previewGainRef.current) {
       previewGainRef.current = new Tone.Gain(1).connect(filterRef.current);
+    }
+    if (!previewPlayerRef.current) {
+      previewPlayerRef.current = new Tone.Player({
+        fadeOut: FAST_CUT_SEC,
+      }).connect(previewGainRef.current);
     }
   }, []);
 
@@ -1445,31 +1452,45 @@ export default function ProdPresetsMarketplace() {
     loadPresetMidi(activeAsset);
   }, [activeAsset?.id, loadPresetMidi]);
 
-  // Fetch & decode AudioBuffer cleanly across desktop and mobile browsers
-  const fetchAndDecodeBuffer = useCallback(async (url: string, signal: AbortSignal) => {
-    const res = await fetch(url, { signal, cache: "default" });
+  // Fetch & decode AudioBuffer cleanly across desktop and mobile browsers without aborting in-flight requests
+  const fetchAndDecodeAudioBuffer = useCallback(async (url: string) => {
+    try {
+      const rawCtx = Tone.getContext().rawContext as AudioContext;
+      if (rawCtx && rawCtx.state !== "running") {
+        await rawCtx.resume();
+      }
+    } catch {}
+
+    const res = await fetch(url, { cache: "default" });
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
     const arrayBuffer = await res.arrayBuffer();
-    if (signal.aborted) return null;
-
     const rawCtx = Tone.getContext().rawContext as AudioContext;
-    const decoded = await new Promise<AudioBuffer>((resolve, reject) => {
-      rawCtx.decodeAudioData(arrayBuffer.slice(0), resolve, reject);
-    });
 
-    if (signal.aborted) return null;
-    return new Tone.ToneAudioBuffer(decoded);
+    return await new Promise<AudioBuffer>((resolve, reject) => {
+      try {
+        const maybePromise = rawCtx.decodeAudioData(
+          arrayBuffer.slice(0),
+          (decoded) => resolve(decoded),
+          (err) => reject(err || new Error("Decode error"))
+        );
+        if (maybePromise && typeof (maybePromise as Promise<AudioBuffer>).then === "function") {
+          (maybePromise as Promise<AudioBuffer>).then(resolve).catch(reject);
+        }
+      } catch (err) {
+        reject(err);
+      }
+    });
   }, []);
 
-  // Load active preset's Audio Preview & 4-Bar Chromatic Sprite independently
+  // Load active preset's Audio Preview & 4-Bar Chromatic Sprite using sequence guard & reusable player
   useEffect(() => {
     if (!activeAsset) return;
-    const controller = new AbortController();
-    const { signal } = controller;
+    const seq = ++loadSeqRef.current;
     const targetAssetId = activeAsset.id;
 
+    unlockMobileAudio();
     loadedAssetIdRef.current = null;
     sustainPedalDownRef.current = false;
     heldMidiNotesRef.current.clear();
@@ -1479,66 +1500,55 @@ export default function ProdPresetsMarketplace() {
     setIsSpriteReady(false);
     setSampleError(null);
 
-    if (previewPlayerRef.current) {
+    ensureAudioBuses();
+
+    if (previewPlayerRef.current && previewPlayerRef.current.state === "started") {
       try {
         previewPlayerRef.current.stop();
-        previewPlayerRef.current.dispose();
       } catch {}
-      previewPlayerRef.current = null;
     }
 
-    if (spriteBufferRef.current) {
-      try {
-        spriteBufferRef.current.dispose();
-      } catch {}
-      spriteBufferRef.current = null;
-    }
-
-    ensureAudioBuses();
+    previewAudioBufferRef.current = null;
+    spriteToneBufferRef.current = null;
 
     const previewUrl = getPublicStorageUrl(activeAsset.previewPath);
     const spriteUrl = getPublicStorageUrl(activeAsset.spritePath);
 
     if (!previewUrl && !spriteUrl) {
       setSampleError("No audio files");
-      return () => controller.abort();
+      return;
     }
 
-    let previewBuf: Tone.ToneAudioBuffer | null = null;
-    let spriteBuf: Tone.ToneAudioBuffer | null = null;
-
     if (previewUrl) {
-      fetchAndDecodeBuffer(previewUrl, signal)
-        .then((buf) => {
-          if (signal.aborted || !buf) {
-            buf?.dispose();
-            return;
+      fetchAndDecodeAudioBuffer(previewUrl)
+        .then((decodedBuf) => {
+          if (seq !== loadSeqRef.current) return;
+          ensureAudioBuses();
+          previewAudioBufferRef.current = decodedBuf;
+          if (previewPlayerRef.current) {
+            previewPlayerRef.current.buffer = new Tone.ToneAudioBuffer(decodedBuf);
           }
-          previewBuf = buf;
-          const player = new Tone.Player({
-            url: buf,
-            fadeOut: FAST_CUT_SEC,
-          }).connect(previewGainRef.current!);
-
-          previewPlayerRef.current = player;
           loadedAssetIdRef.current = targetAssetId;
           setIsSampleReady(true);
           setSampleError(null);
 
-          if (autoPlayAfterLoadRef.current) {
+          if (autoPlayAfterLoadRef.current && previewPlayerRef.current) {
             autoPlayAfterLoadRef.current = false;
             unlockMobileAudio();
             rampGain(samplerGainRef.current, 0, FAST_CUT_SEC);
             rampGain(previewGainRef.current, 1, 0.005);
-            const playDur = buf.duration || 8;
-            player.start(Tone.now(), 0, playDur);
+            const playDur = decodedBuf.duration || 8;
+            try {
+              previewPlayerRef.current.stop();
+            } catch {}
+            previewPlayerRef.current.start(Tone.now(), 0, playDur);
             setIsPlayingPreview(true);
             if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
             previewTimeoutRef.current = setTimeout(() => setIsPlayingPreview(false), playDur * 1000);
           }
         })
         .catch((err: unknown) => {
-          if (signal.aborted) return;
+          if (seq !== loadSeqRef.current) return;
           const msg = err instanceof Error ? err.message : "Preview error";
           console.error("Failed to load preview:", previewUrl, err);
           setIsPlayingPreview(false);
@@ -1547,19 +1557,21 @@ export default function ProdPresetsMarketplace() {
     }
 
     if (spriteUrl) {
-      fetchAndDecodeBuffer(spriteUrl, signal)
-        .then((buf) => {
-          if (signal.aborted || !buf) {
-            buf?.dispose();
-            return;
+      fetchAndDecodeAudioBuffer(spriteUrl)
+        .then((decodedBuf) => {
+          if (seq !== loadSeqRef.current) return;
+          const prevSprite = spriteToneBufferRef.current;
+          spriteToneBufferRef.current = new Tone.ToneAudioBuffer(decodedBuf);
+          if (prevSprite) {
+            try {
+              prevSprite.dispose();
+            } catch {}
           }
-          spriteBuf = buf;
-          spriteBufferRef.current = buf;
           loadedAssetIdRef.current = targetAssetId;
           setIsSpriteReady(true);
         })
         .catch((err: unknown) => {
-          if (signal.aborted) return;
+          if (seq !== loadSeqRef.current) return;
           const msg = err instanceof Error ? err.message : "Sprite error";
           console.error("Failed to load sprite:", spriteUrl, err);
           if (!previewUrl) {
@@ -1567,29 +1579,13 @@ export default function ProdPresetsMarketplace() {
           }
         });
     }
-
-    return () => {
-      controller.abort();
-      loadedAssetIdRef.current = null;
-      try {
-        previewPlayerRef.current?.stop();
-        previewPlayerRef.current?.dispose();
-      } catch {}
-      previewPlayerRef.current = null;
-      try {
-        spriteBufferRef.current?.dispose();
-      } catch {}
-      spriteBufferRef.current = null;
-      previewBuf?.dispose();
-      spriteBuf?.dispose();
-    };
   }, [
     activeAsset?.id,
     activeAsset?.previewPath,
     activeAsset?.spritePath,
     getPublicStorageUrl,
     ensureAudioBuses,
-    fetchAndDecodeBuffer,
+    fetchAndDecodeAudioBuffer,
     rampGain,
     unlockMobileAudio,
   ]);
@@ -1768,7 +1764,7 @@ export default function ProdPresetsMarketplace() {
   // Trigger a sliced note from the 4-bar chromatic sprite (duration / 49)
   const triggerSpriteSlice = useCallback(
     (noteName: string, velocity = 0.9, durationSec?: number) => {
-      const buffer = spriteBufferRef.current;
+      const buffer = spriteToneBufferRef.current;
       if (!buffer || !buffer.loaded || !samplerGainRef.current) return;
 
       const midiNum = getMidiNumberForNoteName(noteName);
@@ -1831,7 +1827,7 @@ export default function ProdPresetsMarketplace() {
       unlockMobileAudio();
       if (!activeAsset || loadedAssetIdRef.current !== activeAsset.id) return;
       await Tone.start();
-      if (spriteBufferRef.current && isSpriteReady) {
+      if (spriteToneBufferRef.current && isSpriteReady) {
         rampGain(samplerGainRef.current, 1, 0.005);
         triggerSpriteSlice(noteName, 0.9, durationSec);
       }
@@ -1926,7 +1922,7 @@ export default function ProdPresetsMarketplace() {
       if (!activeAsset || loadedAssetIdRef.current !== activeAsset.id) return;
 
       await Tone.start();
-      if (spriteBufferRef.current && isSpriteReady) {
+      if (spriteToneBufferRef.current && isSpriteReady) {
         rampGain(samplerGainRef.current, 1, 0.005);
         triggerSpriteSlice(noteName, velocity);
       }
@@ -2119,6 +2115,7 @@ export default function ProdPresetsMarketplace() {
 
   const handleTogglePlay = async (asset: AudioAsset) => {
     unlockMobileAudio();
+    ensureAudioBuses();
     const wasPlayingSameAsset = activeAsset?.id === asset.id && isPlayingPreview;
 
     stopAllAudio();
@@ -2130,13 +2127,15 @@ export default function ProdPresetsMarketplace() {
 
     if (asset.previewPath) {
       await Tone.start();
-      if (activeAsset?.id === asset.id && previewPlayerRef.current && isSampleReady) {
+      const player = previewPlayerRef.current;
+      if (activeAsset?.id === asset.id && player && isSampleReady && player.buffer?.loaded) {
         try {
-          previewPlayerRef.current.stop();
+          player.stop();
         } catch {}
         rampGain(previewGainRef.current, 1, 0.005);
-        const playDur = previewPlayerRef.current.buffer?.duration || 8;
-        previewPlayerRef.current.start(Tone.now(), 0, playDur);
+        const playDur =
+          previewAudioBufferRef.current?.duration || player.buffer?.duration || 8;
+        player.start(Tone.now(), 0, playDur);
         setIsPlayingPreview(true);
         previewTimeoutRef.current = setTimeout(() => setIsPlayingPreview(false), playDur * 1000);
       } else {
@@ -2280,7 +2279,7 @@ export default function ProdPresetsMarketplace() {
     { label: "My Library", icon: "↓" },
   ];
 
-  // Decoupled status: Ready as soon as preview OR sprite loads (and doesn't stall if only one exists)
+  // Decoupled status: Ready as soon as preview OR sprite loads
   const isAnyAudioReady = isSampleReady || isSpriteReady;
   const isStillLoadingAny =
     (Boolean(activeAsset?.previewPath) && !isSampleReady && !sampleError) ||
