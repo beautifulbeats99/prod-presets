@@ -1185,7 +1185,6 @@ export default function ProdPresetsMarketplace() {
   const fallbackTimeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const activeFallbackOscsRef = useRef<Set<OscillatorNode>>(new Set());
   const autoPlayAfterLoadRef = useRef<boolean>(false);
-  const pendingPreviewAssetIdRef = useRef<string | null>(null);
 
   const isPianoRollVisible = pianoRollOpen && activeTab !== "Home" && !!activeAsset;
   const showSynthDeck = !!activeAsset && (activeTab !== "Home" || homeDeckVisible);
@@ -1277,7 +1276,6 @@ export default function ProdPresetsMarketplace() {
 
   const stopPreviewAudio = useCallback(() => {
     autoPlayAfterLoadRef.current = false;
-    pendingPreviewAssetIdRef.current = null;
 
     if (previewTimeoutRef.current) {
       clearTimeout(previewTimeoutRef.current);
@@ -1454,35 +1452,53 @@ export default function ProdPresetsMarketplace() {
     loadPresetMidi(activeAsset);
   }, [activeAsset?.id, loadPresetMidi]);
 
-  // Fetch and decode each preview using the underlying Web Audio context.
-  // Safari is more reliable when decodeAudioData receives a fresh ArrayBuffer copy.
+  // Fetch with a timeout and decode via Tone.getContext().decodeAudioData without awaiting AudioContext.resume()
   const fetchAndDecodeAudioBuffer = useCallback(async (url: string): Promise<AudioBuffer> => {
     const timeoutController = new AbortController();
-    const timeoutId = setTimeout(() => timeoutController.abort(), 15000);
+    const timeoutId = setTimeout(() => timeoutController.abort(), 10000);
 
     try {
       const res = await fetch(url, {
-        cache: "no-store",
+        cache: "default",
         signal: timeoutController.signal,
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
       const arrayBuffer = await res.arrayBuffer();
-      if (!arrayBuffer.byteLength) throw new Error("Audio file is empty");
-
-      const toneContext = Tone.getContext() as unknown as {
-        rawContext?: AudioContext & { _nativeAudioContext?: AudioContext };
+      const toneCtx = Tone.getContext() as unknown as {
+        decodeAudioData?: (buf: ArrayBuffer) => Promise<AudioBuffer>;
+        rawContext?: AudioContext & {
+          _nativeAudioContext?: AudioContext;
+        };
       };
-      const rawContext = toneContext.rawContext;
-      const decodeContext = rawContext?._nativeAudioContext || rawContext;
-      if (!decodeContext || decodeContext.state === "closed") {
-        throw new Error("Audio context is unavailable");
+
+      if (typeof toneCtx.decodeAudioData === "function") {
+        return await toneCtx.decodeAudioData(arrayBuffer.slice(0));
       }
 
-      return await decodeContext.decodeAudioData(arrayBuffer.slice(0));
+      const decodeCtx = toneCtx.rawContext?._nativeAudioContext || toneCtx.rawContext;
+      if (!decodeCtx) {
+        throw new Error("No AudioContext");
+      }
+
+      return await new Promise<AudioBuffer>((resolve, reject) => {
+        try {
+          const maybePromise = decodeCtx.decodeAudioData(
+            arrayBuffer.slice(0),
+            (decoded) => resolve(decoded),
+            (err) => reject(err || new Error("Decode error"))
+          );
+          if (maybePromise && typeof (maybePromise as Promise<AudioBuffer>).then === "function") {
+            (maybePromise as Promise<AudioBuffer>).then(resolve).catch(reject);
+          }
+        } catch (err) {
+          reject(err);
+        }
+      });
     } catch (err: unknown) {
       if (err instanceof DOMException && err.name === "AbortError") {
-        throw new Error("Preview request timed out");
+        throw new Error("Timeout");
       }
       throw err;
     } finally {
@@ -1532,65 +1548,42 @@ export default function ProdPresetsMarketplace() {
           if (seq !== loadSeqRef.current) return;
           ensureAudioBuses();
 
-          // The file is already decoded. Give the AudioBuffer directly to Tone.Player
-          // instead of wrapping it and asking Player to perform another load step.
-          const player = new Tone.Player({
-            url: decodedBuf,
-            fadeOut: FAST_CUT_SEC,
-          }).connect(previewGainRef.current!);
-
-          if (!player.buffer.loaded) {
-            player.dispose();
-            throw new Error("Tone player did not accept the decoded audio buffer");
-          }
+          const toneBuf = new Tone.ToneAudioBuffer(decodedBuf);
+          previewToneBufferRef.current = toneBuf;
 
           if (previewPlayerRef.current) {
             try {
-              previewPlayerRef.current.stop();
               previewPlayerRef.current.dispose();
             } catch {}
           }
 
+          const player = new Tone.Player({
+            url: toneBuf,
+            fadeOut: FAST_CUT_SEC,
+          }).connect(previewGainRef.current!);
+
           previewPlayerRef.current = player;
-          previewToneBufferRef.current = player.buffer;
           loadedAssetIdRef.current = targetAssetId;
           setIsSampleReady(true);
           setSampleError(null);
 
-          const shouldAutoplay =
-            pendingPreviewAssetIdRef.current === targetAssetId ||
-            autoPlayAfterLoadRef.current;
-
-          if (shouldAutoplay) {
-            pendingPreviewAssetIdRef.current = null;
+          if (autoPlayAfterLoadRef.current) {
             autoPlayAfterLoadRef.current = false;
+            unlockMobileAudio();
             rampGain(samplerGainRef.current, 0, FAST_CUT_SEC);
             rampGain(previewGainRef.current, 1, 0.005);
-
             const playDur = decodedBuf.duration || 8;
-            try {
-              player.start(Tone.now(), 0, playDur);
-              setIsPlayingPreview(true);
-              if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
-              previewTimeoutRef.current = setTimeout(() => {
-                setIsPlayingPreview(false);
-                previewTimeoutRef.current = null;
-              }, playDur * 1000);
-            } catch (playError) {
-              console.error("Unable to start decoded preview:", playError);
-              setIsPlayingPreview(false);
-              setSampleError("Preview could not start — tap Play again");
-            }
+            player.start(Tone.now(), 0, playDur);
+            setIsPlayingPreview(true);
+            if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
+            previewTimeoutRef.current = setTimeout(() => setIsPlayingPreview(false), playDur * 1000);
           }
         })
         .catch((err: unknown) => {
           if (seq !== loadSeqRef.current) return;
           const msg = err instanceof Error ? err.message : "Preview error";
           console.error("Failed to load preview:", previewUrl, err);
-          pendingPreviewAssetIdRef.current = null;
-          autoPlayAfterLoadRef.current = false;
           setIsPlayingPreview(false);
-          setIsSampleReady(false);
           setSampleError(`Preview: ${msg}`);
         });
     }
@@ -2153,60 +2146,35 @@ export default function ProdPresetsMarketplace() {
   }, [showSynthDeck, handlePressNote, handleReleaseNote, stopSamplerAudio]);
 
   const handleTogglePlay = async (asset: AudioAsset) => {
-    // Start/resume the Web Audio context directly from the user's tap.
     unlockMobileAudio();
     ensureAudioBuses();
-
     const wasPlayingSameAsset = activeAsset?.id === asset.id && isPlayingPreview;
+
     stopAllAudio();
     setHomeDeckVisible(true);
 
-    if (wasPlayingSameAsset) return;
-    if (!asset.previewPath) return;
-
-    try {
-      await Tone.start();
-    } catch (err) {
-      console.error("Unable to resume audio context:", err);
-    }
-
-    // If this preset is already selected and its decoded player is ready, play it.
-    const player = activeAsset?.id === asset.id ? previewPlayerRef.current : null;
-    if (
-      activeAsset?.id === asset.id &&
-      player &&
-      isSampleReady &&
-      player.buffer.loaded
-    ) {
-      pendingPreviewAssetIdRef.current = null;
-      autoPlayAfterLoadRef.current = false;
-      try {
-        if (player.state === "started") player.stop();
-        rampGain(samplerGainRef.current, 0, FAST_CUT_SEC);
-        rampGain(previewGainRef.current, 1, 0.005);
-        const playDur = previewToneBufferRef.current?.duration || player.buffer.duration || 8;
-        player.start(Tone.now(), 0, playDur);
-        setIsPlayingPreview(true);
-        if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
-        previewTimeoutRef.current = setTimeout(() => {
-          setIsPlayingPreview(false);
-          previewTimeoutRef.current = null;
-        }, playDur * 1000);
-      } catch (err) {
-        console.error("Unable to play preview:", err);
-        setIsPlayingPreview(false);
-        setSampleError("Preview could not start — tap Play again");
-      }
+    if (wasPlayingSameAsset) {
       return;
     }
 
-    // Tie the pending autoplay request to this exact preset so an old request
-    // cannot accidentally start when another preset finishes loading.
-    pendingPreviewAssetIdRef.current = asset.id;
-    autoPlayAfterLoadRef.current = true;
-    setIsPlayingPreview(false);
-    if (activeAsset?.id !== asset.id) {
-      setActiveAsset(asset);
+    if (asset.previewPath) {
+      await Tone.start();
+      const player = previewPlayerRef.current;
+      if (activeAsset?.id === asset.id && player && isSampleReady && player.buffer?.loaded) {
+        try {
+          player.stop();
+        } catch {}
+        rampGain(previewGainRef.current, 1, 0.005);
+        const playDur =
+          previewToneBufferRef.current?.duration || player.buffer?.duration || 8;
+        player.start(Tone.now(), 0, playDur);
+        setIsPlayingPreview(true);
+        previewTimeoutRef.current = setTimeout(() => setIsPlayingPreview(false), playDur * 1000);
+      } else {
+        autoPlayAfterLoadRef.current = true;
+        setActiveAsset(asset);
+        setIsPlayingPreview(true);
+      }
     }
   };
 
