@@ -65,7 +65,6 @@ interface SpriteVoice {
 
 type VoiceMap = Map<string, SpriteVoice[]>;
 
-// Lightweight Web MIDI interfaces for clean TypeScript builds across all environments
 interface MidiMessageEventLike {
   data: Uint8Array | null;
 }
@@ -84,12 +83,12 @@ interface MidiAccessLike {
 
 const TOTAL_BARS = 8;
 const STEPS_PER_BAR = 16;
-const TOTAL_STEPS = TOTAL_BARS * STEPS_PER_BAR; // 128 steps
+const TOTAL_STEPS = TOTAL_BARS * STEPS_PER_BAR;
 const SPRITE_LOW_MIDI = 36; // C1 in Logic / Yamaha standard (MIDI 36)
 const SPRITE_HIGH_MIDI = 84; // C5 in Logic / Yamaha standard (MIDI 84)
-const SPRITE_NOTE_COUNT = 49; // C1 through C5 inclusive
+const SPRITE_NOTE_COUNT = 49;
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-const FAST_CUT_SEC = 0.015; // 15ms perceptually instant fade (prevents clicks)
+const FAST_CUT_SEC = 0.015;
 
 function midiNumberToNoteName(midiNum: number): string {
   const name = NOTE_NAMES[midiNum % 12];
@@ -101,7 +100,6 @@ function midiNumberToFreq(midiNum: number): number {
   return 440 * Math.pow(2, (midiNum - 69) / 12);
 }
 
-// 4 Full Octaves: C1 (MIDI 36) through C5 (MIDI 84)
 const ROLL_KEYS_ASC: RollKeyInfo[] = Array.from({ length: SPRITE_NOTE_COUNT }, (_, i) => {
   const midiNum = SPRITE_LOW_MIDI + i;
   const name = NOTE_NAMES[midiNum % 12];
@@ -111,7 +109,6 @@ const ROLL_KEYS_ASC: RollKeyInfo[] = Array.from({ length: SPRITE_NOTE_COUNT }, (
   return { note, midiNum, freq, isBlack, isC: name === "C" };
 });
 
-// Top-to-bottom (C5 at top, C1 at bottom)
 const ROLL_ROWS: RollKeyInfo[] = [...ROLL_KEYS_ASC].reverse();
 
 function getMidiNumberForNoteName(noteName: string): number {
@@ -373,7 +370,6 @@ function LogicPianoRoll({
     }
   }, [rowHeight]);
 
-  // Catch-Playhead Horizontal Auto-Scroll during playback
   useEffect(() => {
     if (!isRollPlaying || !autoScroll || currentStep === null) return;
     const container = scrollContainerRef.current;
@@ -565,7 +561,6 @@ function LogicPianoRoll({
         darkMode ? "bg-[#111216] border-white/[0.08]" : "bg-slate-50 border-slate-200"
       }`}
     >
-      {/* Top-Right Corner Close Button */}
       <button
         onClick={onClose}
         className={`absolute top-2 right-3 z-30 w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold transition-colors ${
@@ -768,7 +763,6 @@ function LogicPianoRoll({
           </div>
         </div>
 
-        {/* Semi-Locked BPM Disclaimer Banner */}
         {bpmDisclaimer && (
           <div className="px-3 py-2 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-200 text-xs flex flex-wrap items-center justify-between gap-2">
             <span>{bpmDisclaimer}</span>
@@ -1133,7 +1127,7 @@ export default function ProdPresetsMarketplace() {
   const [checkoutBanner, setCheckoutBanner] = useState<"success" | "canceled" | null>(null);
   const [creditHistory, setCreditHistory] = useState<{ label: string; delta: number; date: string }[]>([]);
 
-  // Synth Deck, 4-Bar Sprite Slicer & Polyphonic Multi-Key State
+  // Shared & Desktop Synth State
   const [activeAsset, setActiveAsset] = useState<AudioAsset | null>(null);
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
   const [isSampleReady, setIsSampleReady] = useState(false);
@@ -1143,7 +1137,10 @@ export default function ProdPresetsMarketplace() {
   const [dockMinimized, setDockMinimized] = useState(false);
   const [homeDeckVisible, setHomeDeckVisible] = useState(false);
 
-  // Hardware USB / Bluetooth Web MIDI State
+  // Mobile native HTML5 <audio> element for reliable Safari preview playback
+  const mobileAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  // Hardware USB / Bluetooth Web MIDI State (Desktop)
   const [midiSupported, setMidiSupported] = useState(false);
   const [midiAuthorized, setMidiAuthorized] = useState(false);
   const [midiDevices, setMidiDevices] = useState<string[]>([]);
@@ -1152,7 +1149,7 @@ export default function ProdPresetsMarketplace() {
   const heldMidiNotesRef = useRef<Set<string>>(new Set());
   const sustainedNotesRef = useRef<Set<string>>(new Set());
 
-  // Interactive 8-Bar MIDI Piano Roll Sequencer State
+  // Interactive 8-Bar MIDI Piano Roll Sequencer State (Desktop)
   const [pianoRollOpen, setPianoRollOpen] = useState(false);
   const [isCustomUserMidi, setIsCustomUserMidi] = useState<boolean>(false);
   const [isPresetMidiLocked, setIsPresetMidiLocked] = useState<boolean>(false);
@@ -1171,13 +1168,11 @@ export default function ProdPresetsMarketplace() {
   const [spaceMix, setSpaceMix] = useState(15);
   const [macro1, setMacro1] = useState(50);
 
-  // Dual-bus audio graph: fresh Tone.Player per decoded preview + reusable sprite buffer
+  // Desktop Tone.js audio graph
   const previewPlayerRef = useRef<Tone.Player | null>(null);
-  const previewToneBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
-  const spriteToneBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
+  const spriteBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
   const activeSpriteVoicesRef = useRef<VoiceMap>(new Map());
   const loadedAssetIdRef = useRef<string | null>(null);
-  const loadSeqRef = useRef<number>(0);
   const samplerGainRef = useRef<Tone.Gain | null>(null);
   const previewGainRef = useRef<Tone.Gain | null>(null);
   const filterRef = useRef<Tone.Filter | null>(null);
@@ -1186,55 +1181,35 @@ export default function ProdPresetsMarketplace() {
   const activeFallbackOscsRef = useRef<Set<OscillatorNode>>(new Set());
   const autoPlayAfterLoadRef = useRef<boolean>(false);
 
+  const isMobileViewport = useCallback(() => {
+    if (typeof window === "undefined") return false;
+    return window.innerWidth < 768;
+  }, []);
+
   const isPianoRollVisible = pianoRollOpen && activeTab !== "Home" && !!activeAsset;
   const showSynthDeck = !!activeAsset && (activeTab !== "Home" || homeDeckVisible);
   const isSubscribed = subscriptionStatus === "active" || subscriptionStatus === "trialing";
 
-  // Mobile-safe synchronous audio unlock
-  const unlockMobileAudio = useCallback(() => {
-    try {
-      const nav = navigator as Navigator & { audioSession?: { type: string } };
-      if (nav.audioSession && nav.audioSession.type !== "playback") {
-        nav.audioSession.type = "playback";
-      }
-    } catch {
-      // Ignore on browsers without AudioSession API
-    }
-
-    try {
-      const rawCtx = Tone.getContext().rawContext as AudioContext & {
-        _nativeAudioContext?: AudioContext;
-      };
-      if (rawCtx && rawCtx.state !== "running") {
-        void rawCtx.resume();
-      }
-      if (rawCtx?._nativeAudioContext && rawCtx._nativeAudioContext.state !== "running") {
-        void rawCtx._nativeAudioContext.resume();
-      }
-      void Tone.start();
-    } catch {
-      // Ignore if not yet ready
-    }
+  const getPublicStorageUrl = useCallback((path?: string | null) => {
+    if (!path) return null;
+    if (path.startsWith("http")) return path;
+    const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    if (!baseUrl) return null;
+    const encodedPath = path
+      .split("/")
+      .map(encodeURIComponent)
+      .join("/");
+    return `${baseUrl}/storage/v1/object/public/Previews/${encodedPath}`;
   }, []);
 
-  useEffect(() => {
-    const handleFirstGesture = () => unlockMobileAudio();
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") unlockMobileAudio();
-    };
-
-    window.addEventListener("touchstart", handleFirstGesture, { passive: true });
-    window.addEventListener("pointerdown", handleFirstGesture, { passive: true });
-    window.addEventListener("click", handleFirstGesture, { passive: true });
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    return () => {
-      window.removeEventListener("touchstart", handleFirstGesture);
-      window.removeEventListener("pointerdown", handleFirstGesture);
-      window.removeEventListener("click", handleFirstGesture);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, [unlockMobileAudio]);
+  const stopMobileHtmlAudio = useCallback(() => {
+    const el = mobileAudioRef.current;
+    if (!el) return;
+    try {
+      el.pause();
+      el.currentTime = 0;
+    } catch {}
+  }, []);
 
   const ensureAudioBuses = useCallback(() => {
     if (!filterRef.current) {
@@ -1267,15 +1242,14 @@ export default function ProdPresetsMarketplace() {
     activeFallbackOscsRef.current.forEach((osc) => {
       try {
         osc.stop();
-      } catch {
-        // Already stopped
-      }
+      } catch {}
     });
     activeFallbackOscsRef.current.clear();
   }, []);
 
   const stopPreviewAudio = useCallback(() => {
     autoPlayAfterLoadRef.current = false;
+    stopMobileHtmlAudio();
 
     if (previewTimeoutRef.current) {
       clearTimeout(previewTimeoutRef.current);
@@ -1288,13 +1262,11 @@ export default function ProdPresetsMarketplace() {
     if (previewPlayerRef.current && previewPlayerRef.current.state === "started") {
       try {
         previewPlayerRef.current.stop(Tone.now() + FAST_CUT_SEC);
-      } catch {
-        // Ignore if already stopped
-      }
+      } catch {}
     }
 
     setIsPlayingPreview(false);
-  }, [killFallbackOscs, rampGain]);
+  }, [killFallbackOscs, rampGain, stopMobileHtmlAudio]);
 
   const stopSamplerAudio = useCallback(() => {
     killFallbackOscs();
@@ -1307,9 +1279,7 @@ export default function ProdPresetsMarketplace() {
           gain.gain.cancelScheduledValues(now);
           gain.gain.linearRampToValueAtTime(0, now + FAST_CUT_SEC);
           source.stop(now + FAST_CUT_SEC);
-        } catch {
-          // Already stopped
-        }
+        } catch {}
       });
     });
     activeSpriteVoicesRef.current.clear();
@@ -1327,7 +1297,6 @@ export default function ProdPresetsMarketplace() {
     setCurrentStep(null);
   }, [stopPreviewAudio, stopSamplerAudio]);
 
-  // Never keep the Piano Roll open when returning to the Home page
   useEffect(() => {
     if (activeTab === "Home" && pianoRollOpen) {
       setPianoRollOpen(false);
@@ -1336,18 +1305,6 @@ export default function ProdPresetsMarketplace() {
       stopSamplerAudio();
     }
   }, [activeTab, pianoRollOpen, stopSamplerAudio]);
-
-  const getPublicStorageUrl = useCallback((path?: string | null) => {
-    if (!path) return null;
-    if (path.startsWith("http")) return path;
-    const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    if (!baseUrl) return null;
-    const encodedPath = path
-      .split("/")
-      .map(encodeURIComponent)
-      .join("/");
-    return `${baseUrl}/storage/v1/object/public/Previews/${encodedPath}`;
-  }, []);
 
   // Load Live Catalog from Supabase
   useEffect(() => {
@@ -1452,64 +1409,32 @@ export default function ProdPresetsMarketplace() {
     loadPresetMidi(activeAsset);
   }, [activeAsset?.id, loadPresetMidi]);
 
-  // Fetch with a timeout and decode via Tone.getContext().decodeAudioData without awaiting AudioContext.resume()
-  const fetchAndDecodeAudioBuffer = useCallback(async (url: string): Promise<AudioBuffer> => {
-    const timeoutController = new AbortController();
-    const timeoutId = setTimeout(() => timeoutController.abort(), 10000);
-
-    try {
-      const res = await fetch(url, {
-        cache: "default",
-        signal: timeoutController.signal,
-      });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-      const arrayBuffer = await res.arrayBuffer();
-      const toneCtx = Tone.getContext() as unknown as {
-        decodeAudioData?: (buf: ArrayBuffer) => Promise<AudioBuffer>;
-        rawContext?: AudioContext & {
-          _nativeAudioContext?: AudioContext;
-        };
-      };
-
-      if (typeof toneCtx.decodeAudioData === "function") {
-        return await toneCtx.decodeAudioData(arrayBuffer.slice(0));
-      }
-
-      const decodeCtx = toneCtx.rawContext?._nativeAudioContext || toneCtx.rawContext;
-      if (!decodeCtx) {
-        throw new Error("No AudioContext");
-      }
-
-      return await new Promise<AudioBuffer>((resolve, reject) => {
-        try {
-          const maybePromise = decodeCtx.decodeAudioData(
-            arrayBuffer.slice(0),
-            (decoded) => resolve(decoded),
-            (err) => reject(err || new Error("Decode error"))
-          );
-          if (maybePromise && typeof (maybePromise as Promise<AudioBuffer>).then === "function") {
-            (maybePromise as Promise<AudioBuffer>).then(resolve).catch(reject);
-          }
-        } catch (err) {
-          reject(err);
-        }
-      });
-    } catch (err: unknown) {
-      if (err instanceof DOMException && err.name === "AbortError") {
-        throw new Error("Timeout");
-      }
-      throw err;
-    } finally {
-      clearTimeout(timeoutId);
+  // Sync mobile HTML5 <audio> src when activeAsset changes
+  useEffect(() => {
+    const el = mobileAudioRef.current;
+    if (!el || !activeAsset) return;
+    const previewUrl = getPublicStorageUrl(activeAsset.previewPath);
+    if (!previewUrl) {
+      el.removeAttribute("src");
+      return;
     }
-  }, []);
+    if (el.src !== previewUrl) {
+      el.src = previewUrl;
+      el.load();
+    }
+  }, [activeAsset, getPublicStorageUrl]);
 
-  // Load active preset's Audio Preview & 4-Bar Chromatic Sprite cleanly on mobile Safari
+  // Desktop Tone.js buffer loading (skipped on mobile viewports so Safari uses instant HTML5 <audio>)
   useEffect(() => {
     if (!activeAsset) return;
-    const seq = ++loadSeqRef.current;
+    if (isMobileViewport()) {
+      setIsSampleReady(Boolean(activeAsset.previewPath));
+      setIsSpriteReady(false);
+      setSampleError(null);
+      return;
+    }
+
+    let cancelled = false;
     const targetAssetId = activeAsset.id;
 
     loadedAssetIdRef.current = null;
@@ -1521,8 +1446,6 @@ export default function ProdPresetsMarketplace() {
     setIsSpriteReady(false);
     setSampleError(null);
 
-    ensureAudioBuses();
-
     if (previewPlayerRef.current) {
       try {
         previewPlayerRef.current.stop();
@@ -1531,95 +1454,99 @@ export default function ProdPresetsMarketplace() {
       previewPlayerRef.current = null;
     }
 
-    previewToneBufferRef.current = null;
-    spriteToneBufferRef.current = null;
+    if (spriteBufferRef.current) {
+      try {
+        spriteBufferRef.current.dispose();
+      } catch {}
+      spriteBufferRef.current = null;
+    }
+
+    ensureAudioBuses();
 
     const previewUrl = getPublicStorageUrl(activeAsset.previewPath);
     const spriteUrl = getPublicStorageUrl(activeAsset.spritePath);
 
-    if (!previewUrl && !spriteUrl) {
-      setSampleError("No audio files");
-      return;
-    }
+    let previewBuf: Tone.ToneAudioBuffer | null = null;
+    let spriteBuf: Tone.ToneAudioBuffer | null = null;
 
     if (previewUrl) {
-      fetchAndDecodeAudioBuffer(previewUrl)
-        .then((decodedBuf) => {
-          if (seq !== loadSeqRef.current) return;
-          ensureAudioBuses();
-
-          const toneBuf = new Tone.ToneAudioBuffer(decodedBuf);
-          previewToneBufferRef.current = toneBuf;
-
-          if (previewPlayerRef.current) {
-            try {
-              previewPlayerRef.current.dispose();
-            } catch {}
+      previewBuf = new Tone.ToneAudioBuffer(
+        previewUrl,
+        () => {
+          if (cancelled || !previewBuf) {
+            previewBuf?.dispose();
+            return;
           }
-
           const player = new Tone.Player({
-            url: toneBuf,
+            url: previewBuf,
             fadeOut: FAST_CUT_SEC,
           }).connect(previewGainRef.current!);
 
           previewPlayerRef.current = player;
           loadedAssetIdRef.current = targetAssetId;
           setIsSampleReady(true);
-          setSampleError(null);
 
           if (autoPlayAfterLoadRef.current) {
             autoPlayAfterLoadRef.current = false;
-            unlockMobileAudio();
             rampGain(samplerGainRef.current, 0, FAST_CUT_SEC);
             rampGain(previewGainRef.current, 1, 0.005);
-            const playDur = decodedBuf.duration || 8;
+            const playDur = previewBuf.duration || 8;
             player.start(Tone.now(), 0, playDur);
             setIsPlayingPreview(true);
             if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
             previewTimeoutRef.current = setTimeout(() => setIsPlayingPreview(false), playDur * 1000);
           }
-        })
-        .catch((err: unknown) => {
-          if (seq !== loadSeqRef.current) return;
-          const msg = err instanceof Error ? err.message : "Preview error";
+        },
+        (err) => {
+          if (cancelled) return;
           console.error("Failed to load preview:", previewUrl, err);
-          setIsPlayingPreview(false);
-          setSampleError(`Preview: ${msg}`);
-        });
+          setSampleError("Preview not found");
+        }
+      );
     }
 
     if (spriteUrl) {
-      fetchAndDecodeAudioBuffer(spriteUrl)
-        .then((decodedBuf) => {
-          if (seq !== loadSeqRef.current) return;
-          const prevSprite = spriteToneBufferRef.current;
-          spriteToneBufferRef.current = new Tone.ToneAudioBuffer(decodedBuf);
-          if (prevSprite) {
-            try {
-              prevSprite.dispose();
-            } catch {}
+      spriteBuf = new Tone.ToneAudioBuffer(
+        spriteUrl,
+        () => {
+          if (cancelled || !spriteBuf) {
+            spriteBuf?.dispose();
+            return;
           }
+          spriteBufferRef.current = spriteBuf;
           loadedAssetIdRef.current = targetAssetId;
           setIsSpriteReady(true);
-        })
-        .catch((err: unknown) => {
-          if (seq !== loadSeqRef.current) return;
-          const msg = err instanceof Error ? err.message : "Sprite error";
+        },
+        (err) => {
+          if (cancelled) return;
           console.error("Failed to load sprite:", spriteUrl, err);
-          if (!previewUrl) {
-            setSampleError(`Sprite: ${msg}`);
-          }
-        });
+        }
+      );
     }
+
+    return () => {
+      cancelled = true;
+      loadedAssetIdRef.current = null;
+      try {
+        previewPlayerRef.current?.stop();
+        previewPlayerRef.current?.dispose();
+      } catch {}
+      previewPlayerRef.current = null;
+      try {
+        spriteBufferRef.current?.dispose();
+      } catch {}
+      spriteBufferRef.current = null;
+      previewBuf?.dispose();
+      spriteBuf?.dispose();
+    };
   }, [
     activeAsset?.id,
     activeAsset?.previewPath,
     activeAsset?.spritePath,
     getPublicStorageUrl,
     ensureAudioBuses,
-    fetchAndDecodeAudioBuffer,
+    isMobileViewport,
     rampGain,
-    unlockMobileAudio,
   ]);
 
   useEffect(() => {
@@ -1793,10 +1720,45 @@ export default function ProdPresetsMarketplace() {
     setMacro1(50);
   };
 
-  // Trigger a sliced note from the 4-bar chromatic sprite (duration / 49)
+  // Play preset preview on mobile using native HTML5 <audio>
+  const playMobilePreview = useCallback(
+    async (asset: AudioAsset) => {
+      const previewUrl = getPublicStorageUrl(asset.previewPath);
+      if (!previewUrl) return;
+      const el = mobileAudioRef.current;
+      if (!el) return;
+
+      try {
+        el.pause();
+        el.src = previewUrl;
+        el.currentTime = 0;
+        setIsPlayingPreview(true);
+        await el.play();
+      } catch (err) {
+        console.error("Mobile audio play failed:", err);
+        setIsPlayingPreview(false);
+      }
+    },
+    [getPublicStorageUrl]
+  );
+
+  // Mobile touch-piano key tap: plays the active preset preview cleanly
+  const handleMobilePianoTap = useCallback(
+    async (noteName: string, asset: AudioAsset | null) => {
+      if (!asset) return;
+      setActiveNotes([noteName]);
+      setTimeout(() => {
+        setActiveNotes((prev) => prev.filter((n) => n !== noteName));
+      }, 220);
+      await playMobilePreview(asset);
+    },
+    [playMobilePreview]
+  );
+
+  // Desktop 4-bar sprite slice trigger
   const triggerSpriteSlice = useCallback(
     (noteName: string, velocity = 0.9, durationSec?: number) => {
-      const buffer = spriteToneBufferRef.current;
+      const buffer = spriteBufferRef.current;
       if (!buffer || !buffer.loaded || !samplerGainRef.current) return;
 
       const midiNum = getMidiNumberForNoteName(noteName);
@@ -1856,15 +1818,14 @@ export default function ProdPresetsMarketplace() {
 
   const triggerTimedNote = useCallback(
     async (noteName: string, durationSec: number) => {
-      unlockMobileAudio();
       if (!activeAsset || loadedAssetIdRef.current !== activeAsset.id) return;
       await Tone.start();
-      if (spriteToneBufferRef.current && isSpriteReady) {
+      if (spriteBufferRef.current && isSpriteReady) {
         rampGain(samplerGainRef.current, 1, 0.005);
         triggerSpriteSlice(noteName, 0.9, durationSec);
       }
     },
-    [activeAsset, isSpriteReady, rampGain, triggerSpriteSlice, unlockMobileAudio]
+    [activeAsset, isSpriteReady, rampGain, triggerSpriteSlice]
   );
 
   useEffect(() => {
@@ -1909,7 +1870,6 @@ export default function ProdPresetsMarketplace() {
       alert("No playable notes found in that MIDI file.");
       return;
     }
-    unlockMobileAudio();
     stopPreviewAudio();
     setRollNotes(notes);
     setIsCustomUserMidi(true);
@@ -1944,7 +1904,11 @@ export default function ProdPresetsMarketplace() {
 
   const handlePressNote = useCallback(
     async (noteName: string, _freq: number, velocity = 0.9) => {
-      unlockMobileAudio();
+      if (isMobileViewport()) {
+        await handleMobilePianoTap(noteName, activeAsset);
+        return;
+      }
+
       stopPreviewAudio();
       setIsRollPlaying(false);
       setCurrentStep(null);
@@ -1954,12 +1918,20 @@ export default function ProdPresetsMarketplace() {
       if (!activeAsset || loadedAssetIdRef.current !== activeAsset.id) return;
 
       await Tone.start();
-      if (spriteToneBufferRef.current && isSpriteReady) {
+      if (spriteBufferRef.current && isSpriteReady) {
         rampGain(samplerGainRef.current, 1, 0.005);
         triggerSpriteSlice(noteName, velocity);
       }
     },
-    [activeAsset, isSpriteReady, rampGain, stopPreviewAudio, triggerSpriteSlice, unlockMobileAudio]
+    [
+      activeAsset,
+      handleMobilePianoTap,
+      isMobileViewport,
+      isSpriteReady,
+      rampGain,
+      stopPreviewAudio,
+      triggerSpriteSlice,
+    ]
   );
 
   const handleReleaseNote = useCallback(
@@ -2146,33 +2118,33 @@ export default function ProdPresetsMarketplace() {
   }, [showSynthDeck, handlePressNote, handleReleaseNote, stopSamplerAudio]);
 
   const handleTogglePlay = async (asset: AudioAsset) => {
-    unlockMobileAudio();
-    ensureAudioBuses();
     const wasPlayingSameAsset = activeAsset?.id === asset.id && isPlayingPreview;
-
     stopAllAudio();
     setHomeDeckVisible(true);
+    setActiveAsset(asset);
 
     if (wasPlayingSameAsset) {
       return;
     }
 
+    if (isMobileViewport()) {
+      await playMobilePreview(asset);
+      return;
+    }
+
     if (asset.previewPath) {
       await Tone.start();
-      const player = previewPlayerRef.current;
-      if (activeAsset?.id === asset.id && player && isSampleReady && player.buffer?.loaded) {
+      if (activeAsset?.id === asset.id && previewPlayerRef.current && isSampleReady) {
         try {
-          player.stop();
+          previewPlayerRef.current.stop();
         } catch {}
         rampGain(previewGainRef.current, 1, 0.005);
-        const playDur =
-          previewToneBufferRef.current?.duration || player.buffer?.duration || 8;
-        player.start(Tone.now(), 0, playDur);
+        const playDur = previewPlayerRef.current.buffer?.duration || 8;
+        previewPlayerRef.current.start(Tone.now(), 0, playDur);
         setIsPlayingPreview(true);
         previewTimeoutRef.current = setTimeout(() => setIsPlayingPreview(false), playDur * 1000);
       } else {
         autoPlayAfterLoadRef.current = true;
-        setActiveAsset(asset);
         setIsPlayingPreview(true);
       }
     }
@@ -2311,12 +2283,6 @@ export default function ProdPresetsMarketplace() {
     { label: "My Library", icon: "↓" },
   ];
 
-  // Decoupled status: Ready as soon as preview OR sprite loads
-  const isAnyAudioReady = isSampleReady || isSpriteReady;
-  const isStillLoadingAny =
-    (Boolean(activeAsset?.previewPath) && !isSampleReady && !sampleError) ||
-    (Boolean(activeAsset?.spritePath) && !isSpriteReady && !sampleError);
-
   const renderAssetRow = (item: AudioAsset) => {
     const isCurrent = activeAsset?.id === item.id;
     const isRowPlaying = isCurrent && isPlayingPreview;
@@ -2328,7 +2294,6 @@ export default function ProdPresetsMarketplace() {
       <div
         key={item.id}
         onClick={() => {
-          unlockMobileAudio();
           if (activeAsset?.id !== item.id) {
             stopAllAudio();
             setActiveAsset(item);
@@ -2388,7 +2353,7 @@ export default function ProdPresetsMarketplace() {
               </span>
               {item.previewPath && (
                 <span
-                  title="Audio preview loaded"
+                  title="Audio preview available"
                   className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"
                 />
               )}
@@ -2480,9 +2445,18 @@ export default function ProdPresetsMarketplace() {
   return (
     <div
       className={`min-h-screen flex transition-colors duration-200 ${
-        !showSynthDeck ? "pb-12" : isPianoRollVisible ? "pb-[430px]" : "pb-44"
+        !showSynthDeck ? "pb-12" : isPianoRollVisible ? "pb-[430px]" : "pb-48"
       } ${darkMode ? "bg-[#09090b] text-zinc-100" : "bg-slate-50/70 text-slate-900"}`}
     >
+      <audio
+        ref={mobileAudioRef}
+        playsInline
+        preload="metadata"
+        onEnded={() => setIsPlayingPreview(false)}
+        onPause={() => setIsPlayingPreview(false)}
+        className="hidden"
+      />
+
       <input
         ref={midiFileInputRef}
         type="file"
@@ -2757,7 +2731,6 @@ export default function ProdPresetsMarketplace() {
             </div>
           )}
 
-          {/* DEDICATED HOME PAGE */}
           {activeTab === "Home" && (
             <div className="space-y-9">
               <section
@@ -2967,7 +2940,6 @@ export default function ProdPresetsMarketplace() {
             </div>
           )}
 
-          {/* CATALOG FILTER BAR */}
           {activeTab !== "Home" && activeTab !== "Packs" && (
             <section className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -3213,7 +3185,7 @@ export default function ProdPresetsMarketplace() {
         </main>
       </div>
 
-      {/* BOTTOM DOCKED SYNTH DECK */}
+      {/* BOTTOM BAR: SIMPLIFIED MOBILE TOUCH PIANO + FULL DESKTOP SYNTH DECK */}
       {showSynthDeck && activeAsset && (
         <footer
           className={`fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-2xl transition-colors ${
@@ -3222,300 +3194,400 @@ export default function ProdPresetsMarketplace() {
               : "bg-white/95 border-slate-200 shadow-[0_-8px_24px_rgba(15,23,42,0.06)]"
           }`}
         >
-          {isPianoRollVisible && (
-            <LogicPianoRoll
-              darkMode={darkMode}
-              rollNotes={rollNotes}
-              setRollNotes={setRollNotes}
-              rollBpm={rollBpm}
-              setRollBpm={setRollBpm}
-              isPresetMidiLocked={isPresetMidiLocked}
-              bpmDisclaimer={bpmDisclaimer}
-              onAttemptLockedBpm={() =>
-                setBpmDisclaimer(
-                  "Preset preview will sound best at this BPM. If you'd like to change it, try clearing current MIDI."
-                )
-              }
-              isRollPlaying={isRollPlaying}
-              onTogglePlay={async () => {
-                unlockMobileAudio();
-                await Tone.start();
-                if (isRollPlaying) {
-                  stopAllAudio();
-                } else {
-                  stopPreviewAudio();
-                  rampGain(samplerGainRef.current, 1, 0.005);
-                  playheadStepRef.current = currentStep ?? 0;
-                  setIsRollPlaying(true);
-                }
-              }}
-              currentStep={currentStep}
-              onSeekStep={(step) => {
-                playheadStepRef.current = step;
-                setCurrentStep(step);
-              }}
-              activeNotes={activeNotes}
-              onTriggerNote={(noteName, dur) => {
-                stopPreviewAudio();
-                triggerTimedNote(noteName, dur);
-              }}
-              importedMidiName={importedMidiName}
-              onImportMidiBuffer={handleImportMidiBuffer}
-              onClickImportButton={() => midiFileInputRef.current?.click()}
-              isCustomUserMidi={isCustomUserMidi}
-              hasPresetMidi={!!activeAsset.midiPath}
-              onResetToPresetMidi={() => {
-                stopAllAudio();
-                loadPresetMidi(activeAsset);
-              }}
-              onUserEditedNotes={() => setIsCustomUserMidi(true)}
-              onClearNotes={() => {
-                stopAllAudio();
-                setRollNotes([]);
-                setImportedMidiName(null);
-                setIsCustomUserMidi(true);
-                setIsPresetMidiLocked(false);
-                setBpmDisclaimer(null);
-              }}
-              onClose={() => {
-                stopAllAudio();
-                setPianoRollOpen(false);
-              }}
-            />
-          )}
-
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5">
-            <div className="flex flex-col lg:flex-row items-center justify-between gap-3">
-              <div className="flex items-center justify-between w-full lg:w-auto gap-3 min-w-[265px]">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div
-                    className={`relative w-9 h-9 rounded-lg overflow-hidden bg-gradient-to-br ${activeAsset.coverGradient} flex items-center justify-center text-white text-[10px] font-extrabold shrink-0`}
-                  >
-                    {activeAsset.coverImage ? (
-                      <img
-                        src={getPublicStorageUrl(activeAsset.coverImage) || ""}
-                        alt={activeAsset.packTitle}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      "VP"
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[10px] font-mono uppercase tracking-wider text-blue-400 font-semibold">
-                        {activeAsset.engine}
-                      </span>
-                      <span
-                        className={`text-[10px] font-mono ${
-                          sampleError
-                            ? "text-rose-400"
-                            : isAnyAudioReady
-                            ? "text-emerald-400"
-                            : isStillLoadingAny
-                            ? "text-amber-400 animate-pulse"
-                            : "text-zinc-400"
-                        }`}
-                      >
-                        {sampleError
-                          ? `• ${sampleError}`
-                          : isAnyAudioReady
-                          ? "• Ready"
-                          : isStillLoadingAny
-                          ? "• Loading..."
-                          : "• No audio"}
-                      </span>
-                    </div>
-                    <div className="text-xs font-bold truncate max-w-[185px] mt-0.5">
-                      {activeAsset.filename}
-                    </div>
-                  </div>
+          {/* MOBILE (<768px): Touch-Screen Piano + Play/Stop + Desktop Hint */}
+          <div className="md:hidden px-3.5 py-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className={`relative w-8 h-8 rounded-lg overflow-hidden bg-gradient-to-br ${activeAsset.coverGradient} flex items-center justify-center text-white text-[10px] font-extrabold shrink-0`}
+                >
+                  {activeAsset.coverImage ? (
+                    <img
+                      src={getPublicStorageUrl(activeAsset.coverImage) || ""}
+                      alt={activeAsset.packTitle}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    "VP"
+                  )}
                 </div>
-
-                <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-                  <button
-                    onClick={() => handleTogglePlay(activeAsset)}
-                    className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold transition-colors"
-                  >
-                    {isPlayingPreview ? "■ Stop" : "▶ Play"}
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (activeTab === "Home") {
-                        setActiveTab("Presets");
-                        setPianoRollOpen(true);
-                        return;
-                      }
-                      if (pianoRollOpen) {
-                        stopAllAudio();
-                        setPianoRollOpen(false);
-                      } else {
-                        setPianoRollOpen(true);
-                      }
-                    }}
-                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
-                      isPianoRollVisible
-                        ? "bg-blue-600/20 border-blue-500 text-blue-400"
-                        : darkMode
-                        ? "border-white/10 bg-white/[0.04] text-zinc-200 hover:border-blue-500"
-                        : "border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-500"
-                    }`}
-                  >
-                    🎹 Piano Roll
-                  </button>
-
-                  {midiSupported && midiDevices.length > 0 && (
-                    <span
-                      title={`Connected MIDI: ${midiDevices.join(", ")}`}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[11px] font-semibold max-w-[140px] truncate"
-                    >
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                      <span className="truncate">MIDI: {midiDevices[0]}</span>
-                    </span>
-                  )}
-
-                  {midiSupported && midiAuthorized && midiDevices.length === 0 && (
-                    <button
-                      onClick={connectHardwareMidi}
-                      title="MIDI permission active — plug in a USB MIDI keyboard to play"
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-medium transition-colors ${
-                        darkMode
-                          ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300/90 hover:border-emerald-400"
-                          : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:border-emerald-400"
-                      }`}
-                    >
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400/70 shrink-0" />
-                      <span>MIDI Ready</span>
-                    </button>
-                  )}
-
-                  {midiSupported && !midiAuthorized && (
-                    <button
-                      onClick={connectHardwareMidi}
-                      title="Connect a USB or Bluetooth MIDI keyboard to preview presets"
-                      className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
-                        darkMode
-                          ? "border-white/10 bg-white/[0.04] text-zinc-300 hover:border-blue-500 hover:text-white"
-                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-500"
-                      }`}
-                    >
-                      Connect MIDI
-                    </button>
-                  )}
-
-                  <button
-                    onClick={resetKnobs}
-                    title="Reset FX Knobs"
-                    className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium transition-colors ${
-                      darkMode
-                        ? "border-white/10 text-zinc-400 hover:text-white hover:bg-white/[0.05]"
-                        : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
-                    }`}
-                  >
-                    ↺
-                  </button>
-                  {activeTab === "Home" && (
-                    <button
-                      onClick={() => {
-                        stopAllAudio();
-                        setPianoRollOpen(false);
-                        setHomeDeckVisible(false);
-                      }}
-                      title="Close Synth Deck"
-                      className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium ${
-                        darkMode
-                          ? "border-white/10 text-zinc-400 hover:text-white"
-                          : "border-slate-200 text-slate-600"
-                      }`}
-                    >
-                      ✕
-                    </button>
-                  )}
-                  <button
-                    onClick={() => setDockMinimized(!dockMinimized)}
-                    className={`lg:hidden px-2 py-1.5 rounded-lg border text-[11px] font-medium ${
-                      darkMode ? "border-white/10 text-zinc-300" : "border-slate-200 text-slate-600"
-                    }`}
-                  >
-                    {dockMinimized ? "Show" : "Hide"}
-                  </button>
+                <div className="min-w-0">
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-blue-400 font-semibold truncate">
+                    {activeAsset.engine}
+                  </div>
+                  <div className="text-xs font-bold truncate">{activeAsset.filename}</div>
                 </div>
               </div>
 
-              {!dockMinimized && (
-                <>
-                  <div
-                    className={`flex items-center justify-center gap-3.5 sm:gap-4 px-3.5 py-1.5 rounded-xl border ${
-                      darkMode ? "bg-white/[0.025] border-white/[0.07]" : "bg-slate-50 border-slate-200"
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => handleTogglePlay(activeAsset)}
+                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold transition-colors"
+                >
+                  {isPlayingPreview ? "■ Stop" : "▶ Play"}
+                </button>
+                <button
+                  onClick={() => {
+                    stopAllAudio();
+                    setPianoRollOpen(false);
+                    setHomeDeckVisible(false);
+                  }}
+                  title="Close Player"
+                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium ${
+                    darkMode
+                      ? "border-white/10 text-zinc-400 hover:text-white"
+                      : "border-slate-200 text-slate-600"
+                  }`}
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <div className="relative h-12 w-full flex touch-none select-none overflow-hidden rounded-b-md">
+              {PIANO_NOTES.filter((n) => !n.isBlack).map((k) => {
+                const isPressed = activeNotes.includes(k.note);
+                return (
+                  <button
+                    key={k.note}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      void handleMobilePianoTap(k.note, activeAsset);
+                    }}
+                    className={`flex-1 h-full border flex flex-col justify-end items-center pb-0.5 transition-all touch-none ${
+                      isPressed
+                        ? "bg-blue-600 text-white border-blue-500"
+                        : darkMode
+                        ? "bg-zinc-100 text-zinc-800 border-zinc-400 active:bg-blue-200"
+                        : "bg-white text-slate-500 border-slate-300 active:bg-blue-100"
                     }`}
                   >
-                    <RotaryKnob label="Cutoff" value={cutoff} onChange={setCutoff} darkMode={darkMode} />
-                    <RotaryKnob label="Res" value={resonance} onChange={setResonance} darkMode={darkMode} />
-                    <RotaryKnob label="Env" value={envelope} onChange={setEnvelope} darkMode={darkMode} />
-                    <RotaryKnob label="Space" value={spaceMix} onChange={setSpaceMix} darkMode={darkMode} />
-                    <RotaryKnob label="Macro" value={macro1} onChange={setMacro1} darkMode={darkMode} />
+                    <span className="text-[8px] font-mono opacity-75">{k.note}</span>
+                  </button>
+                );
+              })}
+
+              <div className="pointer-events-none absolute inset-0 flex">
+                {PIANO_NOTES.map((k, idx) => {
+                  if (!k.isBlack) return null;
+                  const whiteKeysBefore = PIANO_NOTES.slice(0, idx).filter((n) => !n.isBlack).length;
+                  const leftPercent = (whiteKeysBefore / 10) * 100 - 3;
+                  const isPressed = activeNotes.includes(k.note);
+                  return (
+                    <button
+                      key={k.note}
+                      style={{ left: `${leftPercent}%` }}
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        void handleMobilePianoTap(k.note, activeAsset);
+                      }}
+                      className={`pointer-events-auto absolute top-0 w-[6%] h-[58%] rounded-b z-10 transition-all touch-none ${
+                        isPressed ? "bg-blue-500" : "bg-slate-900 active:bg-slate-700"
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
+            <p className="text-[11px] text-center opacity-60 leading-snug">
+              Preview these presets with your midi controller and a piano roll on desktop!
+            </p>
+          </div>
+
+          {/* DESKTOP (>=768px): Full Piano Roll + Knobs + Keyboard */}
+          <div className="hidden md:block">
+            {isPianoRollVisible && (
+              <LogicPianoRoll
+                darkMode={darkMode}
+                rollNotes={rollNotes}
+                setRollNotes={setRollNotes}
+                rollBpm={rollBpm}
+                setRollBpm={setRollBpm}
+                isPresetMidiLocked={isPresetMidiLocked}
+                bpmDisclaimer={bpmDisclaimer}
+                onAttemptLockedBpm={() =>
+                  setBpmDisclaimer(
+                    "Preset preview will sound best at this BPM. If you'd like to change it, try clearing current MIDI."
+                  )
+                }
+                isRollPlaying={isRollPlaying}
+                onTogglePlay={async () => {
+                  await Tone.start();
+                  if (isRollPlaying) {
+                    stopAllAudio();
+                  } else {
+                    stopPreviewAudio();
+                    rampGain(samplerGainRef.current, 1, 0.005);
+                    playheadStepRef.current = currentStep ?? 0;
+                    setIsRollPlaying(true);
+                  }
+                }}
+                currentStep={currentStep}
+                onSeekStep={(step) => {
+                  playheadStepRef.current = step;
+                  setCurrentStep(step);
+                }}
+                activeNotes={activeNotes}
+                onTriggerNote={(noteName, dur) => {
+                  stopPreviewAudio();
+                  triggerTimedNote(noteName, dur);
+                }}
+                importedMidiName={importedMidiName}
+                onImportMidiBuffer={handleImportMidiBuffer}
+                onClickImportButton={() => midiFileInputRef.current?.click()}
+                isCustomUserMidi={isCustomUserMidi}
+                hasPresetMidi={!!activeAsset.midiPath}
+                onResetToPresetMidi={() => {
+                  stopAllAudio();
+                  loadPresetMidi(activeAsset);
+                }}
+                onUserEditedNotes={() => setIsCustomUserMidi(true)}
+                onClearNotes={() => {
+                  stopAllAudio();
+                  setRollNotes([]);
+                  setImportedMidiName(null);
+                  setIsCustomUserMidi(true);
+                  setIsPresetMidiLocked(false);
+                  setBpmDisclaimer(null);
+                }}
+                onClose={() => {
+                  stopAllAudio();
+                  setPianoRollOpen(false);
+                }}
+              />
+            )}
+
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5">
+              <div className="flex flex-col lg:flex-row items-center justify-between gap-3">
+                <div className="flex items-center justify-between w-full lg:w-auto gap-3 min-w-[265px]">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className={`relative w-9 h-9 rounded-lg overflow-hidden bg-gradient-to-br ${activeAsset.coverGradient} flex items-center justify-center text-white text-[10px] font-extrabold shrink-0`}
+                    >
+                      {activeAsset.coverImage ? (
+                        <img
+                          src={getPublicStorageUrl(activeAsset.coverImage) || ""}
+                          alt={activeAsset.packTitle}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        "VP"
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-blue-400 font-semibold">
+                          {activeAsset.engine}
+                        </span>
+                        <span
+                          className={`text-[10px] font-mono ${
+                            sampleError
+                              ? "text-rose-400"
+                              : isSpriteReady && isSampleReady
+                              ? "text-emerald-400"
+                              : "text-amber-400 animate-pulse"
+                          }`}
+                        >
+                          {sampleError
+                            ? `• ${sampleError}`
+                            : isSpriteReady && isSampleReady
+                            ? "• Ready"
+                            : "• Loading..."}
+                        </span>
+                      </div>
+                      <div className="text-xs font-bold truncate max-w-[185px] mt-0.5">
+                        {activeAsset.filename}
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="w-full lg:w-[420px] xl:w-[470px] overflow-x-auto select-none">
-                    <div className="relative h-14 min-w-[380px] w-full flex touch-none">
-                      {PIANO_NOTES.filter((n) => !n.isBlack).map((k) => {
-                        const isPressed = activeNotes.includes(k.note);
-                        return (
-                          <button
-                            key={k.note}
-                            onPointerDown={(e) => {
-                              e.preventDefault();
-                              handlePressNote(k.note, k.freq);
-                            }}
-                            onPointerUp={() => handleReleaseNote(k.note)}
-                            onPointerLeave={() => handleReleaseNote(k.note)}
-                            onPointerCancel={() => handleReleaseNote(k.note)}
-                            className={`flex-1 h-full border rounded-b-md flex flex-col justify-end items-center pb-1 transition-all touch-none ${
-                              isPressed
-                                ? "bg-blue-600 text-white border-blue-500 shadow-[0_0_12px_rgba(37,99,235,0.75)] translate-y-0.5"
-                                : darkMode
-                                ? "bg-zinc-100 text-zinc-800 border-zinc-400 hover:bg-blue-50"
-                                : "bg-white text-slate-500 border-slate-300 hover:bg-blue-50/70"
-                            }`}
-                          >
-                            <span className="text-[9px] font-mono uppercase opacity-75">{k.keyBind}</span>
-                          </button>
-                        );
-                      })}
+                  <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                    <button
+                      onClick={() => handleTogglePlay(activeAsset)}
+                      className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold transition-colors"
+                    >
+                      {isPlayingPreview ? "■ Stop" : "▶ Play"}
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (activeTab === "Home") {
+                          setActiveTab("Presets");
+                          setPianoRollOpen(true);
+                          return;
+                        }
+                        if (pianoRollOpen) {
+                          stopAllAudio();
+                          setPianoRollOpen(false);
+                        } else {
+                          setPianoRollOpen(true);
+                        }
+                      }}
+                      className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+                        isPianoRollVisible
+                          ? "bg-blue-600/20 border-blue-500 text-blue-400"
+                          : darkMode
+                          ? "border-white/10 bg-white/[0.04] text-zinc-200 hover:border-blue-500"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-500"
+                      }`}
+                    >
+                      🎹 Piano Roll
+                    </button>
 
-                      <div className="pointer-events-none absolute inset-0 flex">
-                        {PIANO_NOTES.map((k, idx) => {
-                          if (!k.isBlack) return null;
-                          const whiteKeysBefore = PIANO_NOTES.slice(0, idx).filter((n) => !n.isBlack).length;
-                          const leftPercent = (whiteKeysBefore / 10) * 100 - 3;
+                    {midiSupported && midiDevices.length > 0 && (
+                      <span
+                        title={`Connected MIDI: ${midiDevices.join(", ")}`}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[11px] font-semibold max-w-[140px] truncate"
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                        <span className="truncate">MIDI: {midiDevices[0]}</span>
+                      </span>
+                    )}
+
+                    {midiSupported && midiAuthorized && midiDevices.length === 0 && (
+                      <button
+                        onClick={connectHardwareMidi}
+                        title="MIDI permission active — plug in a USB MIDI keyboard to play"
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-medium transition-colors ${
+                          darkMode
+                            ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300/90 hover:border-emerald-400"
+                            : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:border-emerald-400"
+                        }`}
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400/70 shrink-0" />
+                        <span>MIDI Ready</span>
+                      </button>
+                    )}
+
+                    {midiSupported && !midiAuthorized && (
+                      <button
+                        onClick={connectHardwareMidi}
+                        title="Connect a USB or Bluetooth MIDI keyboard to preview presets"
+                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+                          darkMode
+                            ? "border-white/10 bg-white/[0.04] text-zinc-300 hover:border-blue-500 hover:text-white"
+                            : "border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-500"
+                        }`}
+                      >
+                        Connect MIDI
+                      </button>
+                    )}
+
+                    <button
+                      onClick={resetKnobs}
+                      title="Reset FX Knobs"
+                      className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium transition-colors ${
+                        darkMode
+                          ? "border-white/10 text-zinc-400 hover:text-white hover:bg-white/[0.05]"
+                          : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      ↺
+                    </button>
+                    {activeTab === "Home" && (
+                      <button
+                        onClick={() => {
+                          stopAllAudio();
+                          setPianoRollOpen(false);
+                          setHomeDeckVisible(false);
+                        }}
+                        title="Close Synth Deck"
+                        className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium ${
+                          darkMode
+                            ? "border-white/10 text-zinc-400 hover:text-white"
+                            : "border-slate-200 text-slate-600"
+                        }`}
+                      >
+                        ✕
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setDockMinimized(!dockMinimized)}
+                      className={`lg:hidden px-2 py-1.5 rounded-lg border text-[11px] font-medium ${
+                        darkMode ? "border-white/10 text-zinc-300" : "border-slate-200 text-slate-600"
+                      }`}
+                    >
+                      {dockMinimized ? "Show" : "Hide"}
+                    </button>
+                  </div>
+                </div>
+
+                {!dockMinimized && (
+                  <>
+                    <div
+                      className={`flex items-center justify-center gap-3.5 sm:gap-4 px-3.5 py-1.5 rounded-xl border ${
+                        darkMode ? "bg-white/[0.025] border-white/[0.07]" : "bg-slate-50 border-slate-200"
+                      }`}
+                    >
+                      <RotaryKnob label="Cutoff" value={cutoff} onChange={setCutoff} darkMode={darkMode} />
+                      <RotaryKnob label="Res" value={resonance} onChange={setResonance} darkMode={darkMode} />
+                      <RotaryKnob label="Env" value={envelope} onChange={setEnvelope} darkMode={darkMode} />
+                      <RotaryKnob label="Space" value={spaceMix} onChange={setSpaceMix} darkMode={darkMode} />
+                      <RotaryKnob label="Macro" value={macro1} onChange={setMacro1} darkMode={darkMode} />
+                    </div>
+
+                    <div className="w-full lg:w-[420px] xl:w-[470px] overflow-x-auto select-none">
+                      <div className="relative h-14 min-w-[380px] w-full flex touch-none">
+                        {PIANO_NOTES.filter((n) => !n.isBlack).map((k) => {
                           const isPressed = activeNotes.includes(k.note);
                           return (
                             <button
                               key={k.note}
-                              style={{ left: `${leftPercent}%` }}
                               onPointerDown={(e) => {
                                 e.preventDefault();
-                                e.stopPropagation();
                                 handlePressNote(k.note, k.freq);
                               }}
                               onPointerUp={() => handleReleaseNote(k.note)}
                               onPointerLeave={() => handleReleaseNote(k.note)}
                               onPointerCancel={() => handleReleaseNote(k.note)}
-                              className={`pointer-events-auto absolute top-0 w-[6%] h-[58%] rounded-b z-10 flex flex-col justify-end items-center pb-0.5 text-[8px] font-mono uppercase transition-all touch-none ${
+                              className={`flex-1 h-full border rounded-b-md flex flex-col justify-end items-center pb-1 transition-all touch-none ${
                                 isPressed
-                                  ? "bg-blue-500 text-white shadow-[0_0_12px_rgba(59,130,246,0.9)] translate-y-0.5"
-                                  : "bg-slate-900 text-slate-400 hover:bg-slate-800 shadow"
+                                  ? "bg-blue-600 text-white border-blue-500 shadow-[0_0_12px_rgba(37,99,235,0.75)] translate-y-0.5"
+                                  : darkMode
+                                  ? "bg-zinc-100 text-zinc-800 border-zinc-400 hover:bg-blue-50"
+                                  : "bg-white text-slate-500 border-slate-300 hover:bg-blue-50/70"
                               }`}
                             >
-                              {k.keyBind}
+                              <span className="text-[9px] font-mono uppercase opacity-75">{k.keyBind}</span>
                             </button>
                           );
                         })}
+
+                        <div className="pointer-events-none absolute inset-0 flex">
+                          {PIANO_NOTES.map((k, idx) => {
+                            if (!k.isBlack) return null;
+                            const whiteKeysBefore = PIANO_NOTES.slice(0, idx).filter((n) => !n.isBlack).length;
+                            const leftPercent = (whiteKeysBefore / 10) * 100 - 3;
+                            const isPressed = activeNotes.includes(k.note);
+                            return (
+                              <button
+                                key={k.note}
+                                style={{ left: `${leftPercent}%` }}
+                                onPointerDown={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  handlePressNote(k.note, k.freq);
+                                }}
+                                onPointerUp={() => handleReleaseNote(k.note)}
+                                onPointerLeave={() => handleReleaseNote(k.note)}
+                                onPointerCancel={() => handleReleaseNote(k.note)}
+                                className={`pointer-events-auto absolute top-0 w-[6%] h-[58%] rounded-b z-10 flex flex-col justify-end items-center pb-0.5 text-[8px] font-mono uppercase transition-all touch-none ${
+                                  isPressed
+                                    ? "bg-blue-500 text-white shadow-[0_0_12px_rgba(59,130,246,0.9)] translate-y-0.5"
+                                    : "bg-slate-900 text-slate-400 hover:bg-slate-800 shadow"
+                                }`}
+                              >
+                                {k.keyBind}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </>
-              )}
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </footer>
