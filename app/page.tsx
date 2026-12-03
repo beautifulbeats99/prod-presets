@@ -112,11 +112,6 @@ const ROLL_KEYS_ASC: RollKeyInfo[] = Array.from({ length: SPRITE_NOTE_COUNT }, (
 // Top-to-bottom (C5 at top, C1 at bottom)
 const ROLL_ROWS: RollKeyInfo[] = [...ROLL_KEYS_ASC].reverse();
 
-function getMidiNoteFreq(noteName: string): number {
-  const found = ROLL_KEYS_ASC.find((k) => k.note === noteName);
-  return found ? found.freq : 261.63;
-}
-
 function getMidiNumberForNoteName(noteName: string): number {
   const found = ROLL_KEYS_ASC.find((k) => k.note === noteName);
   if (found) return found.midiNum;
