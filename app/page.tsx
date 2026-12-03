@@ -63,6 +63,8 @@ interface SpriteVoice {
   gain: Tone.Gain;
 }
 
+type VoiceMap = Map<string, SpriteVoice[]>;
+
 // Lightweight Web MIDI interfaces for clean TypeScript builds across all environments
 interface MidiMessageEventLike {
   data: Uint8Array | null;
@@ -1172,7 +1174,7 @@ export default function ProdPresetsMarketplace() {
   // Dual-bus audio graph: separate Preview Player & Sprite Slicer gains for instant 15ms cuts and zero overlap
   const previewPlayerRef = useRef<Tone.Player | null>(null);
   const spriteBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
-  const activeSpriteVoicesRef = useRef>(new Map());
+  const activeSpriteVoicesRef = useRef<VoiceMap>(new Map());
   const loadedAssetIdRef = useRef<string | null>(null);
   const samplerGainRef = useRef<Tone.Gain | null>(null);
   const previewGainRef = useRef<Tone.Gain | null>(null);
