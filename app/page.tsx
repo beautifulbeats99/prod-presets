@@ -7,15 +7,6 @@ import { createClient } from "@/lib/supabase";
 
 type TabType = "Home" | "Presets" | "Packs" | "My Library";
 type SynthEngine = "All" | "Analog Lab" | "Serum" | "Vital" | "Omnisphere";
-type PresetMidiCategory =
-  | "arp"
-  | "bass"
-  | "keys"
-  | "pad"
-  | "lead"
-  | "chords"
-  | "vocal"
-  | "texture";
 type SubscriptionPlan = "monthly" | "annual";
 
 interface AudioAsset {
@@ -23,9 +14,13 @@ interface AudioAsset {
   filename: string;
   storagePath?: string;
   previewPath?: string | null;
+  spritePath?: string | null;
+  midiPath?: string | null;
+  spriteBars: number;
   packId: string;
   packTitle: string;
   coverGradient: string;
+  coverImage?: string | null;
   engine: Exclude<SynthEngine, "All">;
   extension: string;
   category: string;
@@ -43,6 +38,7 @@ interface Pack {
   title: string;
   creator: string;
   coverGradient: string;
+  coverImage?: string | null;
   description: string;
   genre: string;
 }
@@ -54,17 +50,17 @@ interface MidiRollNote {
   durationSteps: number; // 1 to 128
 }
 
-interface MidiVariation {
-  name: string;
-  notes: MidiRollNote[];
-}
-
 interface RollKeyInfo {
   note: string;
   midiNum: number;
   freq: number;
   isBlack: boolean;
   isC: boolean;
+}
+
+interface SpriteVoice {
+  source: Tone.ToneBufferSource;
+  gain: Tone.Gain;
 }
 
 // Lightweight Web MIDI interfaces for clean TypeScript builds across all environments
@@ -87,6 +83,9 @@ interface MidiAccessLike {
 const TOTAL_BARS = 8;
 const STEPS_PER_BAR = 16;
 const TOTAL_STEPS = TOTAL_BARS * STEPS_PER_BAR; // 128 steps
+const SPRITE_LOW_MIDI = 24; // C1
+const SPRITE_HIGH_MIDI = 72; // C5
+const SPRITE_NOTE_COUNT = 49; // C1 through C5 inclusive
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const FAST_CUT_SEC = 0.015; // 15ms perceptually instant fade (prevents clicks)
 
@@ -101,8 +100,8 @@ function midiNumberToFreq(midiNum: number): number {
 }
 
 // 4 Full Octaves: C1 (MIDI 24) through C5 (MIDI 72)
-const ROLL_KEYS_ASC: RollKeyInfo[] = Array.from({ length: 49 }, (_, i) => {
-  const midiNum = 24 + i;
+const ROLL_KEYS_ASC: RollKeyInfo[] = Array.from({ length: SPRITE_NOTE_COUNT }, (_, i) => {
+  const midiNum = SPRITE_LOW_MIDI + i;
   const name = NOTE_NAMES[midiNum % 12];
   const note = midiNumberToNoteName(midiNum);
   const isBlack = name.includes("#");
@@ -118,504 +117,18 @@ function getMidiNoteFreq(noteName: string): number {
   return found ? found.freq : 261.63;
 }
 
-type RawNoteTuple = [string, number, number]; // [noteName, step, durationSteps]
-
-function buildNotes(prefix: string, tuples: RawNoteTuple[]): MidiRollNote[] {
-  return tuples.map(([note, step, durationSteps], idx) => ({
-    id: `${prefix}-${idx}-${step}-${note}`,
-    note,
-    step,
-    durationSteps,
-  }));
-}
-
-function tileTo8Bars(prefix: string, motif: RawNoteTuple[], motifSteps: number): MidiRollNote[] {
-  const out: MidiRollNote[] = [];
-  let count = 0;
-  for (let offset = 0; offset < TOTAL_STEPS; offset += motifSteps) {
-    for (const [note, step, dur] of motif) {
-      const absStep = offset + step;
-      if (absStep >= TOTAL_STEPS) continue;
-      out.push({
-        id: `${prefix}-${count++}-${absStep}-${note}`,
-        note,
-        step: absStep,
-        durationSteps: Math.min(dur, TOTAL_STEPS - absStep),
-      });
-    }
-  }
-  return out;
-}
-
-function chordBlock(notes: string[], step: number, durationSteps: number): RawNoteTuple[] {
-  return notes.map((n) => [n, step, durationSteps]);
-}
-
-// 4 MIDI Variations Per Preset Type (All C1–C5, full 8 bars)
-const MIDI_BANKS: Record<PresetMidiCategory, MidiVariation[]> = {
-  arp: [
-    {
-      name: "C3 Hold",
-      notes: buildNotes("arp1", [["C3", 0, 128]]),
-    },
-    {
-      name: "C3 2-Bar",
-      notes: tileTo8Bars("arp2", [["C3", 0, 32]], 32),
-    },
-    {
-      name: "C3 1-Bar",
-      notes: tileTo8Bars("arp3", [["C3", 0, 16]], 16),
-    },
-    {
-      name: "Root Holds",
-      notes: buildNotes("arp4", [
-        ["C3", 0, 32],
-        ["G#2", 32, 32],
-        ["D#3", 64, 32],
-        ["A#2", 96, 32],
-      ]),
-    },
-  ],
-
-  bass: [
-    {
-      name: "EDM Drive",
-      notes: tileTo8Bars(
-        "bs1",
-        [
-          ["C2", 0, 2], ["C2", 2, 2], ["C2", 4, 2], ["C2", 6, 2],
-          ["C2", 8, 2], ["C2", 10, 2], ["D#2", 12, 2], ["F2", 14, 2],
-          ["G#2", 16, 2], ["G#2", 18, 2], ["G#2", 20, 2], ["G#2", 22, 2],
-          ["G#2", 24, 2], ["G#2", 26, 2], ["G2", 28, 2], ["F2", 30, 2],
-          ["D#2", 32, 2], ["D#2", 34, 2], ["D#2", 36, 2], ["D#2", 38, 2],
-          ["D#2", 40, 2], ["D#2", 42, 2], ["F2", 44, 2], ["G2", 46, 2],
-          ["A#2", 48, 2], ["A#2", 50, 2], ["A#2", 52, 2], ["A#2", 54, 2],
-          ["G2", 56, 2], ["G2", 58, 2], ["F2", 60, 2], ["D#2", 62, 2],
-        ],
-        64
-      ),
-    },
-    {
-      name: "Sub Bounce",
-      notes: tileTo8Bars(
-        "bs2",
-        [
-          ["C2", 0, 3], ["C3", 4, 2], ["C2", 6, 2], ["G2", 10, 3], ["F2", 14, 2],
-          ["D#2", 16, 3], ["D#3", 20, 2], ["D#2", 22, 2], ["A#2", 26, 3], ["G2", 30, 2],
-          ["G#2", 32, 3], ["G#2", 36, 2], ["G2", 38, 2], ["F2", 42, 3], ["D#2", 46, 2],
-          ["G2", 48, 4], ["F2", 54, 2], ["D#2", 56, 3], ["D2", 60, 4],
-        ],
-        64
-      ),
-    },
-    {
-      name: "Deep Rolling",
-      notes: tileTo8Bars(
-        "bs3",
-        [
-          ["C2", 0, 3], ["C2", 3, 3], ["D#2", 6, 2], ["F2", 8, 3], ["G2", 11, 3], ["F2", 14, 2],
-          ["G#2", 16, 3], ["G#2", 19, 3], ["G2", 22, 2], ["F2", 24, 3], ["D#2", 27, 3], ["D2", 30, 2],
-        ],
-        32
-      ),
-    },
-    {
-      name: "Trap 808",
-      notes: tileTo8Bars(
-        "bs4",
-        [
-          ["C2", 0, 6], ["C2", 6, 4], ["C2", 10, 4], ["D#2", 14, 2],
-          ["G#2", 16, 6], ["G#2", 22, 4], ["G2", 26, 6],
-          ["F2", 32, 6], ["F2", 38, 4], ["G2", 42, 4], ["G#2", 46, 2],
-          ["G2", 48, 6], ["F2", 54, 4], ["D#2", 58, 6],
-        ],
-        64
-      ),
-    },
-  ],
-
-  pad: [
-    {
-      name: "Blissful Cm9",
-      notes: buildNotes("pd1", [
-        ...chordBlock(["C3", "D#3", "G3", "A#3", "D4"], 0, 32),
-        ...chordBlock(["G#2", "C3", "D#3", "G3", "A#3"], 32, 32),
-        ...chordBlock(["D#3", "G3", "A#3", "D4", "F4"], 64, 32),
-        ...chordBlock(["A#2", "D3", "F3", "G3", "C4"], 96, 32),
-      ]),
-    },
-    {
-      name: "Dreamy Am9",
-      notes: buildNotes("pd2", [
-        ...chordBlock(["A2", "C3", "E3", "G3", "B3"], 0, 32),
-        ...chordBlock(["F2", "A2", "C3", "E3", "G3"], 32, 32),
-        ...chordBlock(["C3", "E3", "G3", "B3", "D4"], 64, 32),
-        ...chordBlock(["G2", "B2", "D3", "E3", "A3"], 96, 32),
-      ]),
-    },
-    {
-      name: "Velvet R&B",
-      notes: buildNotes("pd3", [
-        ...chordBlock(["D3", "F3", "A3", "C4", "E4"], 0, 32),
-        ...chordBlock(["A#2", "D3", "F3", "A3", "D4"], 32, 32),
-        ...chordBlock(["G2", "A#2", "D3", "F3", "A3"], 64, 32),
-        ...chordBlock(["A2", "C#3", "G3", "C4", "E4"], 96, 32),
-      ]),
-    },
-    {
-      name: "Cinema Lush",
-      notes: buildNotes("pd4", [
-        ...chordBlock(["F2", "G#2", "C3", "D#3", "G3"], 0, 32),
-        ...chordBlock(["C#3", "F3", "G#3", "C4", "D#4"], 32, 32),
-        ...chordBlock(["G#2", "C3", "D#3", "G3", "C4"], 64, 32),
-        ...chordBlock(["D#3", "G3", "A#3", "D4", "F4"], 96, 32),
-      ]),
-    },
-  ],
-
-  chords: [
-    {
-      name: "Future Chords",
-      notes: tileTo8Bars(
-        "ch1",
-        [
-          ...chordBlock(["C3", "D#3", "G3", "A#3"], 0, 6),
-          ...chordBlock(["C3", "D#3", "G3", "A#3"], 8, 6),
-          ...chordBlock(["G#2", "C3", "D#3", "G3"], 16, 6),
-          ...chordBlock(["G#2", "C3", "D#3", "G3"], 24, 6),
-          ...chordBlock(["D#3", "G3", "A#3", "D4"], 32, 6),
-          ...chordBlock(["D#3", "G3", "A#3", "D4"], 40, 6),
-          ...chordBlock(["A#2", "D3", "F3", "A#3"], 48, 6),
-          ...chordBlock(["A#2", "D3", "F3", "A#3"], 56, 6),
-        ],
-        64
-      ),
-    },
-    {
-      name: "House Stabs",
-      notes: tileTo8Bars(
-        "ch2",
-        [
-          ...chordBlock(["A2", "C3", "E3", "G3"], 0, 3),
-          ...chordBlock(["A2", "C3", "E3", "G3"], 6, 3),
-          ...chordBlock(["A2", "C3", "E3", "G3"], 12, 3),
-          ...chordBlock(["F2", "A2", "C3", "E3"], 16, 3),
-          ...chordBlock(["F2", "A2", "C3", "E3"], 22, 3),
-          ...chordBlock(["F2", "A2", "C3", "E3"], 28, 3),
-          ...chordBlock(["C3", "E3", "G3", "B3"], 32, 3),
-          ...chordBlock(["C3", "E3", "G3", "B3"], 38, 3),
-          ...chordBlock(["C3", "E3", "G3", "B3"], 44, 3),
-          ...chordBlock(["G2", "B2", "D3", "G3"], 48, 3),
-          ...chordBlock(["G2", "B2", "D3", "G3"], 54, 3),
-          ...chordBlock(["G2", "B2", "D3", "G3"], 60, 3),
-        ],
-        64
-      ),
-    },
-    {
-      name: "Soulful 7ths",
-      notes: tileTo8Bars(
-        "ch3",
-        [
-          ...chordBlock(["F2", "G#2", "C3", "D#3", "G3"], 0, 14),
-          ...chordBlock(["D#2", "G2", "A#2", "C3", "F3"], 16, 14),
-          ...chordBlock(["C#3", "F3", "G#3", "C4"], 32, 14),
-          ...chordBlock(["C3", "E3", "G3", "A#3"], 48, 14),
-        ],
-        64
-      ),
-    },
-    {
-      name: "Anthem 4-Bar",
-      notes: tileTo8Bars(
-        "ch4",
-        [
-          ...chordBlock(["C3", "G3", "C4", "D#4"], 0, 16),
-          ...chordBlock(["G#2", "D#3", "G#3", "C4"], 16, 16),
-          ...chordBlock(["D#3", "A#3", "D#4", "G4"], 32, 16),
-          ...chordBlock(["A#2", "F3", "A#3", "D4"], 48, 16),
-        ],
-        64
-      ),
-    },
-  ],
-
-  keys: [
-    {
-      name: "Euphoric Top",
-      notes: tileTo8Bars(
-        "ky1",
-        [
-          ...chordBlock(["C3", "D#3", "G3"], 0, 16),
-          ["G4", 0, 4], ["A#4", 4, 4], ["G4", 8, 4], ["F4", 12, 4],
-          ...chordBlock(["G#2", "C3", "D#3"], 16, 16),
-          ["D#4", 16, 6], ["F4", 22, 2], ["G4", 24, 4], ["D#4", 28, 4],
-          ...chordBlock(["D#3", "G3", "A#3"], 32, 16),
-          ["A#4", 32, 4], ["C5", 36, 4], ["A#4", 40, 4], ["G4", 44, 4],
-          ...chordBlock(["A#2", "D3", "F3"], 48, 16),
-          ["F4", 48, 6], ["G4", 54, 2], ["D4", 56, 8],
-        ],
-        64
-      ),
-    },
-    {
-      name: "Midnight Keys",
-      notes: tileTo8Bars(
-        "ky2",
-        [
-          ...chordBlock(["A2", "C3", "E3"], 0, 16),
-          ["E4", 0, 4], ["G4", 4, 2], ["A4", 6, 4], ["G4", 10, 2], ["E4", 12, 4],
-          ...chordBlock(["F2", "A2", "C3"], 16, 16),
-          ["C4", 16, 4], ["E4", 20, 4], ["G4", 24, 4], ["A4", 28, 4],
-          ...chordBlock(["C3", "E3", "G3"], 32, 16),
-          ["B4", 32, 4], ["C5", 36, 4], ["G4", 40, 4], ["E4", 44, 4],
-          ...chordBlock(["G2", "B2", "D3"], 48, 16),
-          ["D4", 48, 6], ["E4", 54, 2], ["G4", 56, 8],
-        ],
-        64
-      ),
-    },
-    {
-      name: "Sunset Pluck",
-      notes: tileTo8Bars(
-        "ky3",
-        [
-          ...chordBlock(["C3", "D#3", "G3"], 0, 6),
-          ...chordBlock(["C3", "D#3", "G3"], 8, 6),
-          ["C4", 0, 2], ["D#4", 2, 2], ["G4", 4, 2], ["F4", 6, 2],
-          ["D#4", 8, 2], ["G4", 10, 2], ["A#4", 12, 4],
-          ...chordBlock(["G#2", "C3", "D#3"], 16, 6),
-          ...chordBlock(["G#2", "C3", "D#3"], 24, 6),
-          ["G#4", 16, 2], ["G4", 18, 2], ["F4", 20, 2], ["D#4", 22, 2],
-          ["C4", 24, 4], ["D#4", 28, 4],
-          ...chordBlock(["D#3", "G3", "A#3"], 32, 6),
-          ...chordBlock(["D#3", "G3", "A#3"], 40, 6),
-          ["G4", 32, 2], ["A#4", 34, 2], ["C5", 36, 4], ["A#4", 40, 4], ["G4", 44, 4],
-          ...chordBlock(["A#2", "D3", "F3"], 48, 6),
-          ...chordBlock(["A#2", "D3", "F3"], 56, 6),
-          ["F4", 48, 2], ["G4", 50, 2], ["F4", 52, 4], ["D4", 56, 4], ["C4", 60, 4],
-        ],
-        64
-      ),
-    },
-    {
-      name: "Velvet Hook",
-      notes: tileTo8Bars(
-        "ky4",
-        [
-          ...chordBlock(["D3", "F3", "A3", "C4"], 0, 14),
-          ["A4", 2, 4], ["G4", 6, 2], ["F4", 8, 4], ["E4", 12, 4],
-          ...chordBlock(["A#2", "D3", "F3", "A3"], 16, 14),
-          ["F4", 18, 4], ["G4", 22, 2], ["A4", 24, 4], ["C5", 28, 4],
-          ...chordBlock(["G2", "A#2", "D3", "F3"], 32, 14),
-          ["A#4", 34, 4], ["A4", 38, 2], ["G4", 40, 4], ["F4", 44, 4],
-          ...chordBlock(["A2", "C#3", "E3", "G3"], 48, 14),
-          ["E4", 50, 4], ["F4", 54, 2], ["G4", 56, 4], ["E4", 60, 4],
-        ],
-        64
-      ),
-    },
-  ],
-
-  lead: [
-    {
-      name: "Festival Anthem",
-      notes: tileTo8Bars(
-        "ld1",
-        [
-          ["C4", 0, 3], ["D#4", 3, 3], ["G4", 6, 4], ["F4", 10, 2], ["D#4", 12, 4],
-          ["D4", 16, 3], ["D#4", 19, 3], ["F4", 22, 4], ["D#4", 26, 2], ["C4", 28, 4],
-          ["G4", 32, 3], ["A#4", 35, 3], ["C5", 38, 4], ["A#4", 42, 2], ["G4", 44, 4],
-          ["F4", 48, 4], ["G4", 52, 4], ["D#4", 56, 4], ["D4", 60, 4],
-        ],
-        64
-      ),
-    },
-    {
-      name: "Hyper Hook",
-      notes: tileTo8Bars(
-        "ld2",
-        [
-          ["G4", 0, 2], ["A#4", 2, 2], ["C5", 4, 3], ["A#4", 8, 2], ["G4", 10, 2], ["F4", 12, 4],
-          ["D#4", 16, 2], ["F4", 18, 2], ["G4", 20, 3], ["F4", 24, 2], ["D#4", 26, 2], ["C4", 28, 4],
-          ["C5", 32, 2], ["A#4", 34, 2], ["G4", 36, 3], ["F4", 40, 2], ["G4", 42, 2], ["A#4", 44, 4],
-          ["G4", 48, 3], ["F4", 51, 3], ["D#4", 54, 4], ["D4", 58, 6],
-        ],
-        64
-      ),
-    },
-    {
-      name: "Melodic Drift",
-      notes: tileTo8Bars(
-        "ld3",
-        [
-          ["D#4", 0, 6], ["F4", 6, 2], ["G4", 8, 8],
-          ["A#4", 16, 6], ["G4", 22, 2], ["F4", 24, 8],
-          ["C5", 32, 6], ["A#4", 38, 2], ["G4", 40, 6], ["F4", 46, 2],
-          ["D#4", 48, 6], ["D4", 54, 2], ["C4", 56, 8],
-        ],
-        64
-      ),
-    },
-    {
-      name: "Neon Riff",
-      notes: tileTo8Bars(
-        "ld4",
-        [
-          ["C4", 0, 2], ["G4", 2, 2], ["F4", 4, 2], ["D#4", 6, 2],
-          ["D4", 8, 2], ["D#4", 10, 2], ["G4", 12, 4],
-          ["G#4", 16, 2], ["G4", 18, 2], ["F4", 20, 2], ["D#4", 22, 2],
-          ["C4", 24, 4], ["A#3", 28, 4],
-        ],
-        32
-      ),
-    },
-  ],
-
-  vocal: [
-    {
-      name: "Vocal Chop",
-      notes: tileTo8Bars(
-        "vc1",
-        [
-          ["C4", 0, 2], ["D#4", 3, 2], ["G4", 6, 3], ["F4", 10, 2], ["D#4", 12, 4],
-          ["G#3", 16, 2], ["C4", 19, 2], ["D#4", 22, 3], ["F4", 26, 2], ["D#4", 28, 4],
-          ["D#4", 32, 2], ["G4", 35, 2], ["A#4", 38, 3], ["G4", 42, 2], ["F4", 44, 4],
-          ["D4", 48, 3], ["D#4", 52, 3], ["F4", 56, 4], ["D#4", 60, 4],
-        ],
-        64
-      ),
-    },
-    {
-      name: "Choir Swell",
-      notes: buildNotes("vc2", [
-        ...chordBlock(["C3", "G3", "D#4", "G4"], 0, 32),
-        ...chordBlock(["G#2", "D#3", "C4", "G4"], 32, 32),
-        ...chordBlock(["D#3", "A#3", "G4", "A#4"], 64, 32),
-        ...chordBlock(["A#2", "F3", "D4", "F4"], 96, 32),
-      ]),
-    },
-    {
-      name: "Ethereal Hook",
-      notes: tileTo8Bars(
-        "vc3",
-        [
-          ["G4", 0, 6], ["F4", 6, 2], ["D#4", 8, 8],
-          ["C4", 16, 6], ["D#4", 22, 2], ["F4", 24, 8],
-          ["A#4", 32, 6], ["G4", 38, 2], ["F4", 40, 8],
-          ["D#4", 48, 6], ["D4", 54, 2], ["C4", 56, 8],
-        ],
-        64
-      ),
-    },
-    {
-      name: "Airy Harmonies",
-      notes: tileTo8Bars(
-        "vc4",
-        [
-          ...chordBlock(["C3", "D#3", "A#3", "D4"], 0, 16),
-          ...chordBlock(["G#2", "C3", "G3", "A#3"], 16, 16),
-          ...chordBlock(["D#3", "G3", "D4", "F4"], 32, 16),
-          ...chordBlock(["A#2", "D3", "G3", "C4"], 48, 16),
-        ],
-        64
-      ),
-    },
-  ],
-
-  texture: [
-    {
-      name: "C3 Drone",
-      notes: buildNotes("tx1", [["C3", 0, 128]]),
-    },
-    {
-      name: "Fifths Wash",
-      notes: buildNotes("tx2", [
-        ...chordBlock(["C3", "G3"], 0, 64),
-        ...chordBlock(["G#2", "D#3"], 64, 64),
-      ]),
-    },
-    {
-      name: "Evolving Octaves",
-      notes: buildNotes("tx3", [
-        ...chordBlock(["C2", "C3", "G3"], 0, 64),
-        ...chordBlock(["A#2", "F3", "C4"], 64, 64),
-      ]),
-    },
-    {
-      name: "Ambient Bed",
-      notes: buildNotes("tx4", [
-        ...chordBlock(["C3", "D#3", "G3", "D4"], 0, 64),
-        ...chordBlock(["F2", "C3", "D#3", "A#3"], 64, 64),
-      ]),
-    },
-  ],
-};
-
-const MIDI_CATEGORY_LABELS: Record<PresetMidiCategory, string> = {
-  arp: "ARP / SEQ",
-  bass: "BASS",
-  keys: "KEYS / PLUCK",
-  pad: "PAD",
-  lead: "LEAD",
-  chords: "CHORDS",
-  vocal: "VOCAL",
-  texture: "TEXTURE",
-};
-
-function detectPresetMidiCategory(asset: AudioAsset): PresetMidiCategory {
-  const name = asset.filename.toUpperCase();
-  const cat = (asset.category || "").toLowerCase();
-  const tags = (asset.tags || []).map((t) => t.toLowerCase());
-  const combined = `${cat} ${tags.join(" ")} ${name.toLowerCase()}`;
-
-  if (
-    /^(VC|VOX|VOC)[\s_-]/i.test(name) ||
-    cat.includes("vocal") ||
-    cat.includes("vox") ||
-    tags.includes("vocal") ||
-    tags.includes("vox")
-  ) {
-    return "vocal";
-  }
-  if (
-    /^(TX|TEX|TXT)[\s_-]/i.test(name) ||
-    cat.includes("texture") ||
-    tags.includes("texture")
-  ) {
-    return "texture";
-  }
-  if (/^(ARP|SEQ)[\s_-]/i.test(name) || cat.includes("arp") || cat.includes("seq") || tags.includes("arp") || tags.includes("sequencer")) {
-    return "arp";
-  }
-  if (/^(CH|CHD)[\s_-]/i.test(name) || cat === "chord" || cat === "chords") {
-    return "chords";
-  }
-  if (/^(BA|BS|SUB|808)[\s_-]/i.test(name) || cat.includes("bass") || tags.includes("bass") || tags.includes("sub") || tags.includes("808")) {
-    return "bass";
-  }
-  if (/^(PD|PAD|AT|ATM)[\s_-]/i.test(name) || cat.includes("pad") || cat.includes("atmos") || tags.includes("pad") || tags.includes("ambient") || tags.includes("atmosphere")) {
-    return "pad";
-  }
-  if (/^(LD|LEAD)[\s_-]/i.test(name) || cat.includes("lead") || tags.includes("lead")) {
-    return "lead";
-  }
-  if (/^(KY|KEY|PL|PLK|PLUCK|PIANO|SYN)[\s_-]/i.test(name) || cat.includes("key") || cat.includes("pluck") || tags.includes("keys") || tags.includes("pluck")) {
-    return "keys";
-  }
-  if (combined.includes("chord")) {
-    return "chords";
-  }
-  return "keys";
-}
-
-function getDefaultVariationIndex(assetId: string, category: PresetMidiCategory): number {
-  if (category === "arp") return 0;
-  let hash = 0;
-  for (let i = 0; i < assetId.length; i++) {
-    hash = (hash * 31 + assetId.charCodeAt(i)) >>> 0;
-  }
-  return hash % MIDI_BANKS[category].length;
+function getMidiNumberForNoteName(noteName: string): number {
+  const found = ROLL_KEYS_ASC.find((k) => k.note === noteName);
+  if (found) return found.midiNum;
+  const match = noteName.match(/^([A-G]#?)(-?\d+)$/);
+  if (!match) return 48;
+  const idx = NOTE_NAMES.indexOf(match[1]);
+  const oct = parseInt(match[2], 10);
+  if (idx === -1 || Number.isNaN(oct)) return 48;
+  let midi = (oct + 1) * 12 + idx;
+  while (midi < SPRITE_LOW_MIDI) midi += 12;
+  while (midi > SPRITE_HIGH_MIDI) midi -= 12;
+  return midi;
 }
 
 function parseMidiFile(buffer: ArrayBuffer): {
@@ -727,8 +240,8 @@ function parseMidiFile(buffer: ArrayBuffer): {
 
   for (const ev of rawEvents) {
     let folded = ev.noteNum;
-    while (folded < 24) folded += 12;
-    while (folded > 72) folded -= 12;
+    while (folded < SPRITE_LOW_MIDI) folded += 12;
+    while (folded > SPRITE_HIGH_MIDI) folded -= 12;
 
     const matchedKey = ROLL_KEYS_ASC.find((k) => k.midiNum === folded);
     if (!matchedKey) continue;
@@ -745,7 +258,7 @@ function parseMidiFile(buffer: ArrayBuffer): {
       if (startStep >= TOTAL_STEPS) continue;
 
       const rawSteps = Math.max(1, Math.round((ev.tick - startTick) / ticksPer16th));
-      const durationSteps = Math.min(TOTAL_STEPS - startStep, Math.min(32, rawSteps));
+      const durationSteps = Math.min(TOTAL_STEPS - startStep, Math.min(64, rawSteps));
 
       parsed.push({
         id: `imp-${parsed.length}-${startStep}-${matchedKey.note}`,
@@ -759,112 +272,16 @@ function parseMidiFile(buffer: ArrayBuffer): {
   return { notes: parsed.slice(0, 512), detectedBpm };
 }
 
-const FALLBACK_PACKS: Pack[] = [
-  {
-    id: "p1",
-    title: "Midnight Serum & Analog Vol. 1",
-    creator: "ProdPresets Sound Lab",
-    coverGradient: "from-blue-600 via-indigo-600 to-cyan-500",
-    description:
-      "Lush analog-modeled pads, warm sub basses, and crisp modern plucks engineered for Serum and Analog Lab.",
-    genre: "Melodic Trap / R&B",
-  },
-  {
-    id: "p2",
-    title: "Hyper-Vital & Omnisphere Textures",
-    creator: "Kairo Audio",
-    coverGradient: "from-sky-500 via-blue-700 to-slate-900",
-    description:
-      "Cinematic granular atmospheres, futuristic Vital leads, and tape-saturated songstarters.",
-    genre: "Electronic / Ambient",
-  },
-];
-
-const FALLBACK_ASSETS: AudioAsset[] = [
-  {
-    id: "a1",
-    filename: "PP_Midnight_Warm_Sub_Bass.fxp",
-    packId: "p1",
-    packTitle: "Midnight Serum & Analog Vol. 1",
-    coverGradient: "from-blue-600 via-indigo-600 to-cyan-500",
-    engine: "Serum",
-    extension: ".fxp",
-    category: "Bass",
-    tags: ["bass", "sub", "trap", "analog", "warm"],
-    duration: "0:06",
-    musicalKey: "F min",
-    bpm: 140,
-    credits: 2,
-    baseFreq: 110,
-    waveformBars: "35,60,85,95,70,50,90,100,80,65,45,75,90,60,40,70,85,55,35,25,65,80,55,40",
-  },
-  {
-    id: "a2",
-    filename: "PP_Velvet_Juno_Pad_Lush.labx",
-    packId: "p1",
-    packTitle: "Midnight Serum & Analog Vol. 1",
-    coverGradient: "from-blue-600 via-indigo-600 to-cyan-500",
-    engine: "Analog Lab",
-    extension: ".labx",
-    category: "Pad",
-    tags: ["pad", "chords", "rnb", "vintage", "lush"],
-    duration: "0:08",
-    musicalKey: "C# min",
-    bpm: 95,
-    credits: 2,
-    baseFreq: 220,
-    waveformBars: "25,40,55,70,85,95,90,85,80,75,85,90,80,70,60,50,45,35,30,20,40,55,45,30",
-  },
-  {
-    id: "a3",
-    filename: "PP_Glass_Arp_Sequence.vital",
-    packId: "p2",
-    packTitle: "Hyper-Vital & Omnisphere Textures",
-    coverGradient: "from-sky-500 via-blue-700 to-slate-900",
-    engine: "Vital",
-    extension: ".vital",
-    category: "Arp",
-    tags: ["pluck", "arp", "melody", "electronic", "bright"],
-    duration: "0:08",
-    musicalKey: "A min",
-    bpm: 128,
-    credits: 2,
-    baseFreq: 330,
-    waveformBars: "90,45,85,40,95,50,80,35,90,45,85,40,75,35,80,40,65,30,50,25,75,40,60,30",
-  },
-  {
-    id: "a4",
-    filename: "PP_Celestial_Choir_Atmos.prt_omn",
-    packId: "p2",
-    packTitle: "Hyper-Vital & Omnisphere Textures",
-    coverGradient: "from-sky-500 via-blue-700 to-slate-900",
-    engine: "Omnisphere",
-    extension: ".prt_omn",
-    category: "Atmosphere",
-    tags: ["ambient", "texture", "vocal", "cinematic", "pad"],
-    duration: "0:12",
-    musicalKey: "D# min",
-    bpm: null,
-    credits: 2,
-    baseFreq: 261.63,
-    waveformBars: "20,30,45,60,75,85,95,100,95,90,85,80,75,70,60,50,40,30,25,15,35,45,30,20",
-  },
-];
-
 const QUICK_TAGS = [
-  "edm",
-  "blissful",
-  "bass",
-  "pad",
-  "chords",
-  "pluck",
-  "lead",
+  "nostalgic",
+  "analog lab",
   "keys",
+  "bass",
+  "pads",
+  "lead",
+  "drums",
   "vocal",
   "texture",
-  "trap",
-  "rnb",
-  "ambient",
 ];
 
 const PIANO_NOTES = [
@@ -893,6 +310,9 @@ function LogicPianoRoll({
   setRollNotes,
   rollBpm,
   setRollBpm,
+  isPresetMidiLocked,
+  bpmDisclaimer,
+  onAttemptLockedBpm,
   isRollPlaying,
   onTogglePlay,
   currentStep,
@@ -902,10 +322,8 @@ function LogicPianoRoll({
   importedMidiName,
   onImportMidiBuffer,
   onClickImportButton,
-  activeMidiCategory,
-  activeVariationIdx,
   isCustomUserMidi,
-  onSelectVariation,
+  hasPresetMidi,
   onResetToPresetMidi,
   onUserEditedNotes,
   onClearNotes,
@@ -916,6 +334,9 @@ function LogicPianoRoll({
   setRollNotes: React.Dispatch<React.SetStateAction<MidiRollNote[]>>;
   rollBpm: number;
   setRollBpm: (bpm: number) => void;
+  isPresetMidiLocked: boolean;
+  bpmDisclaimer: string | null;
+  onAttemptLockedBpm: () => void;
   isRollPlaying: boolean;
   onTogglePlay: () => void;
   currentStep: number | null;
@@ -925,10 +346,8 @@ function LogicPianoRoll({
   importedMidiName: string | null;
   onImportMidiBuffer: (buffer: ArrayBuffer, filename: string) => void;
   onClickImportButton: () => void;
-  activeMidiCategory: PresetMidiCategory;
-  activeVariationIdx: number;
   isCustomUserMidi: boolean;
-  onSelectVariation: (idx: number) => void;
+  hasPresetMidi: boolean;
   onResetToPresetMidi: () => void;
   onUserEditedNotes: () => void;
   onClearNotes: () => void;
@@ -996,6 +415,11 @@ function LogicPianoRoll({
   }, [selectedNoteId, setRollNotes, onUserEditedNotes]);
 
   const commitBpm = () => {
+    if (isPresetMidiLocked) {
+      onAttemptLockedBpm();
+      setBpmInput(String(rollBpm));
+      return;
+    }
     const parsed = parseInt(bpmInput, 10);
     if (Number.isNaN(parsed)) {
       setBpmInput(String(rollBpm));
@@ -1127,7 +551,6 @@ function LogicPianoRoll({
 
   const gridWidth = TOTAL_STEPS * stepWidth;
   const gridHeight = ROLL_ROWS.length * rowHeight;
-  const currentBank = MIDI_BANKS[activeMidiCategory];
 
   return (
     <div
@@ -1188,13 +611,25 @@ function LogicPianoRoll({
               {isRollPlaying ? "■ Stop" : "▶ Play 8 Bars"}
             </button>
 
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className="opacity-50 font-mono text-[11px]">BPM</span>
+            <div
+              onClick={() => {
+                if (isPresetMidiLocked) onAttemptLockedBpm();
+              }}
+              className="flex items-center gap-1.5 text-xs"
+            >
+              <span className="opacity-50 font-mono text-[11px]">
+                {isPresetMidiLocked ? "🔒 BPM" : "BPM"}
+              </span>
               <input
                 type="text"
                 inputMode="numeric"
                 value={bpmInput}
+                readOnly={isPresetMidiLocked}
                 onChange={(e) => {
+                  if (isPresetMidiLocked) {
+                    onAttemptLockedBpm();
+                    return;
+                  }
                   const cleaned = e.target.value.replace(/[^0-9]/g, "").slice(0, 3);
                   setBpmInput(cleaned);
                 }}
@@ -1205,9 +640,17 @@ function LogicPianoRoll({
                     (e.target as HTMLInputElement).blur();
                   }
                 }}
-                title="Type BPM (40–240) and press Enter"
+                title={
+                  isPresetMidiLocked
+                    ? "Preset preview will sound best at this BPM. Clear current MIDI to change BPM."
+                    : "Type BPM (40–240) and press Enter"
+                }
                 className={`w-14 px-2 py-1 rounded-md border text-xs font-mono text-center outline-none focus:border-blue-500 ${
-                  darkMode ? "bg-zinc-900 border-white/15 text-zinc-100" : "bg-white border-slate-300"
+                  isPresetMidiLocked
+                    ? "bg-amber-500/10 border-amber-500/40 text-amber-300 cursor-pointer"
+                    : darkMode
+                    ? "bg-zinc-900 border-white/15 text-zinc-100"
+                    : "bg-white border-slate-300"
                 }`}
               />
             </div>
@@ -1236,39 +679,15 @@ function LogicPianoRoll({
               ))}
             </div>
 
-            <div className="flex items-center gap-1 pl-1 flex-wrap">
-              <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 font-bold">
-                {MIDI_CATEGORY_LABELS[activeMidiCategory]}
-              </span>
-              {currentBank.map((variation, idx) => {
-                const isActive = !isCustomUserMidi && activeVariationIdx === idx;
-                return (
-                  <button
-                    key={variation.name}
-                    onClick={() => onSelectVariation(idx)}
-                    className={`px-2 py-1 rounded-md text-[11px] font-medium border transition-colors ${
-                      isActive
-                        ? "bg-blue-600/25 border-blue-500 text-blue-300 font-semibold"
-                        : darkMode
-                        ? "bg-white/[0.03] border-white/[0.08] text-zinc-400 hover:text-white hover:border-blue-500/60"
-                        : "bg-white border-slate-200 text-slate-700 hover:border-blue-500"
-                    }`}
-                  >
-                    {idx + 1}. {variation.name}
-                  </button>
-                );
-              })}
-
-              {isCustomUserMidi && (
-                <button
-                  onClick={onResetToPresetMidi}
-                  title="Switch back to automatic preset-matched MIDI"
-                  className="px-2 py-1 rounded-md text-[11px] font-semibold bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25 transition-colors"
-                >
-                  ↺ Auto MIDI
-                </button>
-              )}
-            </div>
+            {isCustomUserMidi && hasPresetMidi && (
+              <button
+                onClick={onResetToPresetMidi}
+                title="Reload this preset's original MIDI file"
+                className="px-2 py-1 rounded-md text-[11px] font-semibold bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25 transition-colors"
+              >
+                ↺ Preset MIDI
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
@@ -1351,6 +770,22 @@ function LogicPianoRoll({
             </button>
           </div>
         </div>
+
+        {/* Semi-Locked BPM Disclaimer Banner */}
+        {bpmDisclaimer && (
+          <div className="px-3 py-2 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-200 text-xs flex flex-wrap items-center justify-between gap-2">
+            <span>{bpmDisclaimer}</span>
+            <button
+              onClick={() => {
+                onClearNotes();
+                setSelectedNoteId(null);
+              }}
+              className="px-2.5 py-1 rounded-md bg-amber-500/25 hover:bg-amber-500/40 text-amber-100 font-semibold text-[11px] transition-colors"
+            >
+              Clear MIDI &amp; Unlock BPM
+            </button>
+          </div>
+        )}
 
         <div
           ref={scrollContainerRef}
@@ -1667,8 +1102,9 @@ export default function ProdPresetsMarketplace() {
   const [activeTab, setActiveTab] = useState<TabType>("Home");
   const [selectedPack, setSelectedPack] = useState<Pack | null>(null);
 
-  const [packs, setPacks] = useState<Pack[]>(FALLBACK_PACKS);
-  const [assets, setAssets] = useState<AudioAsset[]>(FALLBACK_ASSETS);
+  const [packs, setPacks] = useState<Pack[]>([]);
+  const [assets, setAssets] = useState<AudioAsset[]>([]);
+  const [loadingCatalog, setLoadingCatalog] = useState(true);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedEngine, setSelectedEngine] = useState<SynthEngine>("All");
@@ -1700,10 +1136,11 @@ export default function ProdPresetsMarketplace() {
   const [checkoutBanner, setCheckoutBanner] = useState<"success" | "canceled" | null>(null);
   const [creditHistory, setCreditHistory] = useState<{ label: string; delta: number; date: string }[]>([]);
 
-  // Synth Deck, Tone.Sampler & Polyphonic Multi-Key State
-  const [activeAsset, setActiveAsset] = useState<AudioAsset>(FALLBACK_ASSETS[0]);
+  // Synth Deck, 4-Bar Sprite Slicer & Polyphonic Multi-Key State
+  const [activeAsset, setActiveAsset] = useState<AudioAsset | null>(null);
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
   const [isSampleReady, setIsSampleReady] = useState(false);
+  const [isSpriteReady, setIsSpriteReady] = useState(false);
   const [sampleError, setSampleError] = useState<string | null>(null);
   const [activeNotes, setActiveNotes] = useState<string[]>([]);
   const [dockMinimized, setDockMinimized] = useState(false);
@@ -1720,11 +1157,11 @@ export default function ProdPresetsMarketplace() {
 
   // Interactive 8-Bar MIDI Piano Roll Sequencer State
   const [pianoRollOpen, setPianoRollOpen] = useState(false);
-  const [activeMidiCategory, setActiveMidiCategory] = useState<PresetMidiCategory>("bass");
-  const [activeVariationIdx, setActiveVariationIdx] = useState<number>(0);
   const [isCustomUserMidi, setIsCustomUserMidi] = useState<boolean>(false);
-  const [rollNotes, setRollNotes] = useState<MidiRollNote[]>(MIDI_BANKS.bass[0].notes);
-  const [rollBpm, setRollBpm] = useState<number>(128);
+  const [isPresetMidiLocked, setIsPresetMidiLocked] = useState<boolean>(false);
+  const [bpmDisclaimer, setBpmDisclaimer] = useState<string | null>(null);
+  const [rollNotes, setRollNotes] = useState<MidiRollNote[]>([]);
+  const [rollBpm, setRollBpm] = useState<number>(90);
   const [isRollPlaying, setIsRollPlaying] = useState(false);
   const [currentStep, setCurrentStep] = useState<number | null>(null);
   const playheadStepRef = useRef<number>(0);
@@ -1737,9 +1174,10 @@ export default function ProdPresetsMarketplace() {
   const [spaceMix, setSpaceMix] = useState(15);
   const [macro1, setMacro1] = useState(50);
 
-  // Dual-bus audio graph: separate Preview Player & Sampler gains for instant 15ms cuts and zero overlap
-  const samplerRef = useRef<Tone.Sampler | null>(null);
+  // Dual-bus audio graph: separate Preview Player & Sprite Slicer gains for instant 15ms cuts and zero overlap
   const previewPlayerRef = useRef<Tone.Player | null>(null);
+  const spriteBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
+  const activeSpriteVoicesRef = useRef>(new Map());
   const loadedAssetIdRef = useRef<string | null>(null);
   const samplerGainRef = useRef<Tone.Gain | null>(null);
   const previewGainRef = useRef<Tone.Gain | null>(null);
@@ -1750,11 +1188,11 @@ export default function ProdPresetsMarketplace() {
   const autoPlayAfterLoadRef = useRef<boolean>(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
 
-  const isPianoRollVisible = pianoRollOpen && activeTab !== "Home";
-  const showSynthDeck = activeTab !== "Home" || homeDeckVisible;
+  const isPianoRollVisible = pianoRollOpen && activeTab !== "Home" && !!activeAsset;
+  const showSynthDeck = !!activeAsset && (activeTab !== "Home" || homeDeckVisible);
   const isSubscribed = subscriptionStatus === "active" || subscriptionStatus === "trialing";
 
-  // Mobile-safe synchronous audio unlock (handles iOS Safari silent switch, suspended & interrupted states)
+  // Mobile-safe synchronous audio unlock
   const unlockMobileAudio = useCallback(() => {
     try {
       const nav = navigator as Navigator & { audioSession?: { type: string } };
@@ -1784,15 +1222,10 @@ export default function ProdPresetsMarketplace() {
     }
   }, []);
 
-  // Unlock mobile audio on first touch/click anywhere & recover when returning to the browser tab
   useEffect(() => {
-    const handleFirstGesture = () => {
-      unlockMobileAudio();
-    };
+    const handleFirstGesture = () => unlockMobileAudio();
     const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        unlockMobileAudio();
-      }
+      if (document.visibilityState === "visible") unlockMobileAudio();
     };
 
     window.addEventListener("touchstart", handleFirstGesture, { passive: true });
@@ -1871,11 +1304,21 @@ export default function ProdPresetsMarketplace() {
   const stopSamplerAudio = useCallback(() => {
     killFallbackOscs();
     rampGain(samplerGainRef.current, 0, FAST_CUT_SEC);
-    try {
-      samplerRef.current?.releaseAll(Tone.now());
-    } catch {
-      // Ignore if disposed
-    }
+
+    const now = Tone.now();
+    activeSpriteVoicesRef.current.forEach((voices) => {
+      voices.forEach(({ source, gain }) => {
+        try {
+          gain.gain.cancelScheduledValues(now);
+          gain.gain.linearRampToValueAtTime(0, now + FAST_CUT_SEC);
+          source.stop(now + FAST_CUT_SEC);
+        } catch {
+          // Already stopped
+        }
+      });
+    });
+    activeSpriteVoicesRef.current.clear();
+
     sustainPedalDownRef.current = false;
     heldMidiNotesRef.current.clear();
     sustainedNotesRef.current.clear();
@@ -1899,50 +1342,39 @@ export default function ProdPresetsMarketplace() {
     }
   }, [activeTab, pianoRollOpen, stopSamplerAudio]);
 
-  useEffect(() => {
-    const detectedCat = detectPresetMidiCategory(activeAsset);
-    setActiveMidiCategory(detectedCat);
-
-    if (!isCustomUserMidi) {
-      const varIdx = getDefaultVariationIndex(activeAsset.id, detectedCat);
-      setActiveVariationIdx(varIdx);
-      setRollNotes(MIDI_BANKS[detectedCat][varIdx].notes);
-      playheadStepRef.current = 0;
-    }
-  }, [activeAsset, isCustomUserMidi]);
-
-  const getPreviewUrl = useCallback((previewPath?: string | null) => {
-    if (!previewPath) return null;
+  const getPublicStorageUrl = useCallback((path?: string | null) => {
+    if (!path) return null;
+    if (path.startsWith("http")) return path;
     const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     if (!baseUrl) return null;
-    const encodedPath = previewPath
+    const encodedPath = path
       .split("/")
       .map(encodeURIComponent)
       .join("/");
     return `${baseUrl}/storage/v1/object/public/Previews/${encodedPath}`;
   }, []);
 
+  // Load Live Catalog from Supabase (no fallback demo items)
   useEffect(() => {
     async function loadCatalog() {
+      setLoadingCatalog(true);
       const [{ data: dbPacks }, { data: dbAssets }] = await Promise.all([
         supabase.from("packs").select("*").order("created_at", { ascending: false }),
         supabase.from("assets").select("*").order("filename", { ascending: true }),
       ]);
 
-      const mergedPacks: Pack[] = [
-        ...(dbPacks ?? []).map((p) => ({
-          id: p.id,
-          title: p.title,
-          creator: p.creator,
-          coverGradient: p.cover_gradient,
-          description: p.description,
-          genre: p.genre,
-        })),
-        ...FALLBACK_PACKS,
-      ];
-      setPacks(mergedPacks);
+      const mappedPacks: Pack[] = (dbPacks ?? []).map((p) => ({
+        id: p.id,
+        title: p.title,
+        creator: p.creator || "VirtualPresets",
+        coverGradient: p.cover_gradient || "from-indigo-600 via-blue-600 to-cyan-500",
+        coverImage: p.cover_image ?? null,
+        description: p.description || "",
+        genre: p.genre || "Electronic",
+      }));
+      setPacks(mappedPacks);
 
-      const packMap = new Map(mergedPacks.map((p) => [p.id, p]));
+      const packMap = new Map(mappedPacks.map((p) => [p.id, p]));
 
       const mappedDbAssets: AudioAsset[] = (dbAssets ?? []).map((row) => {
         const parentPack = packMap.get(row.pack_id);
@@ -1951,16 +1383,20 @@ export default function ProdPresetsMarketplace() {
           filename: row.filename,
           storagePath: row.storage_path,
           previewPath: row.preview_path ?? null,
-          packId: row.pack_id ?? "blissful-edm-sounds",
-          packTitle: parentPack?.title ?? "Blissful EDM Sounds",
-          coverGradient: parentPack?.coverGradient ?? "from-cyan-500 via-blue-600 to-indigo-700",
-          engine: (row.engine as Exclude<SynthEngine, "All">) || "Serum",
-          extension: row.extension || ".SerumPreset",
-          category: row.category || "Synth",
-          tags: Array.isArray(row.tags) ? row.tags : ["serum"],
-          duration: row.duration || "0:04",
-          musicalKey: row.musical_key || "C min",
-          bpm: row.bpm ?? 128,
+          spritePath: row.sprite_path ?? null,
+          midiPath: row.midi_path ?? null,
+          spriteBars: row.sprite_bars ?? 4,
+          packId: row.pack_id ?? "",
+          packTitle: parentPack?.title ?? "Nostalgic Sounds",
+          coverGradient: parentPack?.coverGradient ?? "from-indigo-600 via-blue-600 to-cyan-500",
+          coverImage: parentPack?.coverImage ?? null,
+          engine: (row.engine as Exclude<SynthEngine, "All">) || "Analog Lab",
+          extension: row.extension || ".labx",
+          category: row.category || "Keys",
+          tags: Array.isArray(row.tags) ? row.tags : ["nostalgic"],
+          duration: row.duration || "0:08",
+          musicalKey: row.musical_key || "",
+          bpm: row.bpm ?? null,
           credits: row.credits ?? 2,
           baseFreq: Number(row.base_freq) || 220,
           waveformBars:
@@ -1969,104 +1405,151 @@ export default function ProdPresetsMarketplace() {
         };
       });
 
-      const combinedAssets = [...mappedDbAssets, ...FALLBACK_ASSETS];
-      setAssets(combinedAssets);
+      setAssets(mappedDbAssets);
       if (mappedDbAssets.length > 0) {
         setActiveAsset(mappedDbAssets[0]);
       }
+      setLoadingCatalog(false);
     }
 
     loadCatalog();
   }, [supabase]);
 
-  useEffect(() => {
-    if (activeAsset.bpm && activeAsset.bpm >= 40 && activeAsset.bpm <= 240 && !importedMidiName) {
-      setRollBpm(activeAsset.bpm);
-    }
-  }, [activeAsset.id, activeAsset.bpm, importedMidiName]);
+  // Auto-load preset's .mid file whenever activeAsset changes
+  const loadPresetMidi = useCallback(
+    async (asset: AudioAsset) => {
+      setBpmDisclaimer(null);
+      setImportedMidiName(null);
+      playheadStepRef.current = 0;
+
+      const midiUrl = getPublicStorageUrl(asset.midiPath);
+      if (!midiUrl) {
+        setRollNotes([]);
+        setIsPresetMidiLocked(false);
+        setIsCustomUserMidi(false);
+        return;
+      }
+
+      try {
+        const res = await fetch(midiUrl);
+        if (!res.ok) throw new Error("MIDI fetch failed");
+        const buffer = await res.arrayBuffer();
+        const { notes, detectedBpm } = parseMidiFile(buffer);
+        setRollNotes(notes);
+        if (detectedBpm) {
+          setRollBpm(detectedBpm);
+        } else if (asset.bpm) {
+          setRollBpm(asset.bpm);
+        }
+        setIsPresetMidiLocked(notes.length > 0);
+        setIsCustomUserMidi(false);
+      } catch {
+        setRollNotes([]);
+        setIsPresetMidiLocked(false);
+        setIsCustomUserMidi(false);
+      }
+    },
+    [getPublicStorageUrl]
+  );
 
   useEffect(() => {
+    if (!activeAsset) return;
+    loadPresetMidi(activeAsset);
+  }, [activeAsset?.id, loadPresetMidi]);
+
+  // Load active preset's Audio Preview & 4-Bar Chromatic Sprite
+  useEffect(() => {
+    if (!activeAsset) return;
     let cancelled = false;
     const targetAssetId = activeAsset.id;
 
-    // Immediately silence and clear any previous preset state so only the selected preset can sound
     loadedAssetIdRef.current = null;
     sustainPedalDownRef.current = false;
     heldMidiNotesRef.current.clear();
     sustainedNotesRef.current.clear();
     setActiveNotes([]);
     setIsSampleReady(false);
+    setIsSpriteReady(false);
     setSampleError(null);
 
     if (previewPlayerRef.current) {
       try {
         previewPlayerRef.current.stop();
         previewPlayerRef.current.dispose();
-      } catch {
-        // Already disposed
-      }
+      } catch {}
       previewPlayerRef.current = null;
     }
 
-    if (samplerRef.current) {
+    if (spriteBufferRef.current) {
       try {
-        samplerRef.current.releaseAll();
-        samplerRef.current.dispose();
-      } catch {
-        // Already disposed
-      }
-      samplerRef.current = null;
-    }
-
-    const previewUrl = getPreviewUrl(activeAsset.previewPath);
-    if (!previewUrl) {
-      loadedAssetIdRef.current = targetAssetId;
-      return;
+        spriteBufferRef.current.dispose();
+      } catch {}
+      spriteBufferRef.current = null;
     }
 
     ensureAudioBuses();
 
-    const buffer = new Tone.ToneAudioBuffer(
-      previewUrl,
-      () => {
-        if (cancelled) {
-          buffer.dispose();
-          return;
+    const previewUrl = getPublicStorageUrl(activeAsset.previewPath);
+    const spriteUrl = getPublicStorageUrl(activeAsset.spritePath);
+
+    let previewBuf: Tone.ToneAudioBuffer | null = null;
+    let spriteBuf: Tone.ToneAudioBuffer | null = null;
+
+    if (previewUrl) {
+      previewBuf = new Tone.ToneAudioBuffer(
+        previewUrl,
+        () => {
+          if (cancelled || !previewBuf) {
+            previewBuf?.dispose();
+            return;
+          }
+          const player = new Tone.Player({
+            url: previewBuf,
+            fadeOut: FAST_CUT_SEC,
+          }).connect(previewGainRef.current!);
+
+          previewPlayerRef.current = player;
+          loadedAssetIdRef.current = targetAssetId;
+          setIsSampleReady(true);
+
+          if (autoPlayAfterLoadRef.current) {
+            autoPlayAfterLoadRef.current = false;
+            unlockMobileAudio();
+            rampGain(samplerGainRef.current, 0, FAST_CUT_SEC);
+            rampGain(previewGainRef.current, 1, 0.005);
+            const playDur = previewBuf.duration || 8;
+            player.start(Tone.now(), 0, playDur);
+            setIsPlayingPreview(true);
+            if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
+            previewTimeoutRef.current = setTimeout(() => setIsPlayingPreview(false), playDur * 1000);
+          }
+        },
+        (err) => {
+          if (cancelled) return;
+          console.error("Failed to load preview:", previewUrl, err);
+          setSampleError("Preview not found");
         }
+      );
+    }
 
-        const player = new Tone.Player({
-          url: buffer,
-          fadeOut: FAST_CUT_SEC,
-        }).connect(previewGainRef.current!);
-
-        const sampler = new Tone.Sampler({
-          urls: { C3: buffer },
-          release: 0.12 + (envelope / 100) * 0.65,
-        }).connect(samplerGainRef.current!);
-
-        previewPlayerRef.current = player;
-        samplerRef.current = sampler;
-        loadedAssetIdRef.current = targetAssetId;
-        setIsSampleReady(true);
-
-        if (autoPlayAfterLoadRef.current) {
-          autoPlayAfterLoadRef.current = false;
-          unlockMobileAudio();
-          rampGain(samplerGainRef.current, 0, FAST_CUT_SEC);
-          rampGain(previewGainRef.current, 1, 0.005);
-          const playDur = Math.min(buffer.duration || 3.5, 3.5);
-          player.start(Tone.now(), 0, playDur);
-          setIsPlayingPreview(true);
-          if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
-          previewTimeoutRef.current = setTimeout(() => setIsPlayingPreview(false), playDur * 1000);
+    if (spriteUrl) {
+      spriteBuf = new Tone.ToneAudioBuffer(
+        spriteUrl,
+        () => {
+          if (cancelled || !spriteBuf) {
+            spriteBuf?.dispose();
+            return;
+          }
+          spriteBufferRef.current = spriteBuf;
+          loadedAssetIdRef.current = targetAssetId;
+          setIsSpriteReady(true);
+        },
+        (err) => {
+          if (cancelled) return;
+          console.error("Failed to load sprite:", spriteUrl, err);
         }
-      },
-      (err) => {
-        if (cancelled) return;
-        console.error("Failed to load preview:", previewUrl, err);
-        setSampleError("File not found in Storage");
-      }
-    );
+      );
+    }
 
     return () => {
       cancelled = true;
@@ -2074,21 +1557,16 @@ export default function ProdPresetsMarketplace() {
       try {
         previewPlayerRef.current?.stop();
         previewPlayerRef.current?.dispose();
-      } catch {
-        // Ignore
-      }
+      } catch {}
       previewPlayerRef.current = null;
       try {
-        samplerRef.current?.releaseAll();
-        samplerRef.current?.dispose();
-      } catch {
-        // Ignore
-      }
-      samplerRef.current = null;
-      buffer.dispose();
+        spriteBufferRef.current?.dispose();
+      } catch {}
+      spriteBufferRef.current = null;
+      previewBuf?.dispose();
+      spriteBuf?.dispose();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeAsset.id, activeAsset.previewPath, getPreviewUrl, ensureAudioBuses, rampGain, unlockMobileAudio]);
+  }, [activeAsset?.id, activeAsset?.previewPath, activeAsset?.spritePath, getPublicStorageUrl, ensureAudioBuses, rampGain, unlockMobileAudio]);
 
   useEffect(() => {
     if (filterRef.current) {
@@ -2098,10 +1576,7 @@ export default function ProdPresetsMarketplace() {
       filterRef.current.frequency.rampTo(mappedFreq, 0.05);
       filterRef.current.Q.rampTo(0.7 + (resonance / 100) * 10, 0.05);
     }
-    if (samplerRef.current) {
-      samplerRef.current.release = 0.12 + (envelope / 100) * 0.65;
-    }
-  }, [cutoff, resonance, envelope]);
+  }, [cutoff, resonance]);
 
   const loadUserWallet = useCallback(
     async (userId: string) => {
@@ -2264,84 +1739,78 @@ export default function ProdPresetsMarketplace() {
     setMacro1(50);
   };
 
-  const triggerFallbackOsc = useCallback(
-    (freq: number, durationSec = 0.65, velocity = 0.85) => {
-      try {
-        if (!audioCtxRef.current) {
-          const AudioCtx =
-            window.AudioContext ||
-            (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-          audioCtxRef.current = new AudioCtx();
-        }
-        const ctx = audioCtxRef.current;
-        if (ctx.state !== "running") void ctx.resume();
+  // Trigger a sliced note from the 4-bar chromatic sprite (duration / 49)
+  const triggerSpriteSlice = useCallback(
+    (noteName: string, velocity = 0.9, durationSec?: number) => {
+      const buffer = spriteBufferRef.current;
+      if (!buffer || !buffer.loaded || !samplerGainRef.current) return;
 
-        const now = ctx.currentTime;
-        const osc1 = ctx.createOscillator();
-        const osc2 = ctx.createOscillator();
-        const filter = ctx.createBiquadFilter();
-        const gain = ctx.createGain();
+      const midiNum = getMidiNumberForNoteName(noteName);
+      const sliceDuration = buffer.duration / SPRITE_NOTE_COUNT;
+      const noteIndex = Math.min(SPRITE_NOTE_COUNT - 1, Math.max(0, midiNum - SPRITE_LOW_MIDI));
+      const offset = noteIndex * sliceDuration;
+      const maxPlayable = Math.max(0.05, sliceDuration - 0.02);
+      const releaseSec = 0.12 + (envelope / 100) * 0.65;
 
-        osc1.type =
-          activeAsset.engine === "Serum"
-            ? "sawtooth"
-            : activeAsset.engine === "Vital"
-            ? "triangle"
-            : "sawtooth";
-        osc2.type = "sine";
+      const now = Tone.now();
+      const gain = new Tone.Gain(Math.max(0.05, Math.min(1, velocity))).connect(
+        samplerGainRef.current
+      );
+      const source = new Tone.ToneBufferSource({
+        url: buffer,
+        fadeOut: 0.02,
+      }).connect(gain);
 
-        osc1.frequency.setValueAtTime(freq, now);
-        osc2.frequency.setValueAtTime(freq * (1 + (macro1 - 50) * 0.0004), now);
+      if (durationSec !== undefined) {
+        const playDur = Math.min(durationSec + releaseSec * 0.35, maxPlayable);
+        gain.gain.setValueAtTime(Math.max(0.05, Math.min(1, velocity)), now);
+        gain.gain.setValueAtTime(
+          Math.max(0.05, Math.min(1, velocity)),
+          now + Math.max(0.02, playDur - 0.04)
+        );
+        gain.gain.linearRampToValueAtTime(0.0001, now + playDur);
+        source.onended = () => {
+          try {
+            source.dispose();
+            gain.dispose();
+          } catch {}
+        };
+        source.start(now, offset, playDur);
+      } else {
+        const voice: SpriteVoice = { source, gain };
+        const existing = activeSpriteVoicesRef.current.get(noteName) ?? [];
+        existing.push(voice);
+        activeSpriteVoicesRef.current.set(noteName, existing);
 
-        filter.type = "lowpass";
-        const mappedCutoff = 140 + (cutoff / 100) * 5200;
-        filter.frequency.setValueAtTime(mappedCutoff, now);
-        filter.Q.setValueAtTime(1 + (resonance / 100) * 14, now);
-
-        const attack = 0.015 + (envelope / 100) * 0.18;
-        const release = durationSec + (spaceMix / 100) * 0.9;
-        const peakGain = Math.max(0.03, Math.min(0.26, 0.22 * velocity));
-
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(peakGain, now + attack);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + release);
-
-        osc1.connect(filter);
-        osc2.connect(filter);
-        filter.connect(gain);
-        gain.connect(ctx.destination);
-
-        activeFallbackOscsRef.current.add(osc1);
-        activeFallbackOscsRef.current.add(osc2);
-        osc1.onended = () => activeFallbackOscsRef.current.delete(osc1);
-        osc2.onended = () => activeFallbackOscsRef.current.delete(osc2);
-
-        osc1.start(now);
-        osc2.start(now);
-        osc1.stop(now + release + 0.05);
-        osc2.stop(now + release + 0.05);
-      } catch {
-        // Ignore browser autoplay restrictions before interaction
+        source.onended = () => {
+          const list = activeSpriteVoicesRef.current.get(noteName);
+          if (list) {
+            const next = list.filter((v) => v !== voice);
+            if (next.length > 0) activeSpriteVoicesRef.current.set(noteName, next);
+            else activeSpriteVoicesRef.current.delete(noteName);
+          }
+          try {
+            source.dispose();
+            gain.dispose();
+          } catch {}
+        };
+        source.start(now, offset, maxPlayable);
       }
     },
-    [activeAsset.engine, cutoff, envelope, macro1, resonance, spaceMix]
+    [envelope]
   );
 
   const triggerTimedNote = useCallback(
     async (noteName: string, durationSec: number) => {
       unlockMobileAudio();
-      if (loadedAssetIdRef.current !== activeAsset.id) return;
-      if (activeAsset.previewPath) {
-        await Tone.start();
-        if (samplerRef.current && isSampleReady && loadedAssetIdRef.current === activeAsset.id) {
-          rampGain(samplerGainRef.current, 1, 0.005);
-          samplerRef.current.triggerAttackRelease(noteName, durationSec);
-        }
-      } else {
-        triggerFallbackOsc(getMidiNoteFreq(noteName), durationSec);
+      if (!activeAsset || loadedAssetIdRef.current !== activeAsset.id) return;
+      await Tone.start();
+      if (spriteBufferRef.current && isSpriteReady) {
+        rampGain(samplerGainRef.current, 1, 0.005);
+        triggerSpriteSlice(noteName, 0.9, durationSec);
       }
     },
-    [activeAsset.id, activeAsset.previewPath, isSampleReady, rampGain, triggerFallbackOsc, unlockMobileAudio]
+    [activeAsset, isSpriteReady, rampGain, triggerSpriteSlice, unlockMobileAudio]
   );
 
   useEffect(() => {
@@ -2390,6 +1859,8 @@ export default function ProdPresetsMarketplace() {
     stopPreviewAudio();
     setRollNotes(notes);
     setIsCustomUserMidi(true);
+    setIsPresetMidiLocked(false);
+    setBpmDisclaimer(null);
     if (detectedBpm) {
       setRollBpm(detectedBpm);
     }
@@ -2418,7 +1889,7 @@ export default function ProdPresetsMarketplace() {
   };
 
   const handlePressNote = useCallback(
-    async (noteName: string, freq: number, velocity = 0.9) => {
+    async (noteName: string, _freq: number, velocity = 0.9) => {
       unlockMobileAudio();
       stopPreviewAudio();
       setIsRollPlaying(false);
@@ -2426,30 +1897,38 @@ export default function ProdPresetsMarketplace() {
       setHomeDeckVisible(true);
       setActiveNotes((prev) => (prev.includes(noteName) ? prev : [...prev, noteName]));
 
-      // Strictly ensure only the currently selected preset can sound
-      if (loadedAssetIdRef.current !== activeAsset.id) return;
+      if (!activeAsset || loadedAssetIdRef.current !== activeAsset.id) return;
 
-      if (activeAsset.previewPath) {
-        await Tone.start();
-        if (samplerRef.current && isSampleReady && loadedAssetIdRef.current === activeAsset.id) {
-          rampGain(samplerGainRef.current, 1, 0.005);
-          samplerRef.current.triggerAttack(noteName, Tone.now(), velocity);
-        }
-      } else {
-        triggerFallbackOsc(freq, 0.65, velocity);
+      await Tone.start();
+      if (spriteBufferRef.current && isSpriteReady) {
+        rampGain(samplerGainRef.current, 1, 0.005);
+        triggerSpriteSlice(noteName, velocity);
       }
     },
-    [activeAsset.id, activeAsset.previewPath, isSampleReady, rampGain, stopPreviewAudio, triggerFallbackOsc, unlockMobileAudio]
+    [activeAsset, isSpriteReady, rampGain, stopPreviewAudio, triggerSpriteSlice, unlockMobileAudio]
   );
 
-  const handleReleaseNote = useCallback((noteName: string) => {
-    setActiveNotes((prev) => prev.filter((n) => n !== noteName));
-    if (samplerRef.current) {
-      samplerRef.current.triggerRelease(noteName);
-    }
-  }, []);
+  const handleReleaseNote = useCallback(
+    (noteName: string) => {
+      setActiveNotes((prev) => prev.filter((n) => n !== noteName));
+      const voices = activeSpriteVoicesRef.current.get(noteName);
+      if (!voices || voices.length === 0) return;
 
-  // Keep latest note handlers in refs so hardware MIDI listeners always target the currently selected preset
+      const releaseSec = 0.12 + (envelope / 100) * 0.65;
+      const now = Tone.now();
+      voices.forEach(({ source, gain }) => {
+        try {
+          gain.gain.cancelScheduledValues(now);
+          gain.gain.setValueAtTime(gain.gain.value, now);
+          gain.gain.linearRampToValueAtTime(0.0001, now + releaseSec);
+          source.stop(now + releaseSec + 0.02);
+        } catch {}
+      });
+      activeSpriteVoicesRef.current.delete(noteName);
+    },
+    [envelope]
+  );
+
   const pressNoteRef = useRef(handlePressNote);
   const releaseNoteRef = useRef(handleReleaseNote);
   const stopSamplerRef = useRef(stopSamplerAudio);
@@ -2469,7 +1948,6 @@ export default function ProdPresetsMarketplace() {
     const data1 = data[1];
     const data2 = data.length > 2 ? data[2] : 0;
 
-    // Note On (0x90 with velocity > 0)
     if (status === 0x90 && data2 > 0) {
       const noteName = midiNumberToNoteName(data1);
       const freq = midiNumberToFreq(data1);
@@ -2480,7 +1958,6 @@ export default function ProdPresetsMarketplace() {
       return;
     }
 
-    // Note Off (0x80, or 0x90 with velocity 0)
     if (status === 0x80 || (status === 0x90 && data2 === 0)) {
       const noteName = midiNumberToNoteName(data1);
       heldMidiNotesRef.current.delete(noteName);
@@ -2492,9 +1969,7 @@ export default function ProdPresetsMarketplace() {
       return;
     }
 
-    // Control Change (0xB0)
     if (status === 0xb0) {
-      // Sustain Pedal (CC 64)
       if (data1 === 64) {
         const isDown = data2 >= 64;
         sustainPedalDownRef.current = isDown;
@@ -2507,7 +1982,6 @@ export default function ProdPresetsMarketplace() {
           sustainedNotesRef.current.clear();
         }
       }
-      // All Notes Off (CC 123) or All Sound Off (CC 120)
       if (data1 === 123 || data1 === 120) {
         stopSamplerRef.current();
       }
@@ -2545,13 +2019,11 @@ export default function ProdPresetsMarketplace() {
       syncInputs();
       access.onstatechange = syncInputs;
     } catch {
-      // User dismissed or browser blocked MIDI permission
       setMidiAuthorized(false);
       setMidiDevices([]);
     }
   }, [handleHardwareMidiMessage]);
 
-  // Silent auto-reconnect on load ONLY if user already granted MIDI permission previously
   useEffect(() => {
     if (typeof navigator === "undefined") return;
     const nav = navigator as Navigator & {
@@ -2573,9 +2045,7 @@ export default function ProdPresetsMarketplace() {
             connectHardwareMidi();
           }
         })
-        .catch(() => {
-          // Permissions API for "midi" not supported in this browser — wait for Connect MIDI click
-        });
+        .catch(() => {});
     }
 
     return () => {
@@ -2608,11 +2078,7 @@ export default function ProdPresetsMarketplace() {
     };
 
     const handleWindowBlur = () => {
-      setActiveNotes([]);
-      sustainPedalDownRef.current = false;
-      heldMidiNotesRef.current.clear();
-      sustainedNotesRef.current.clear();
-      samplerRef.current?.releaseAll();
+      stopSamplerAudio();
     };
 
     window.addEventListener("keydown", handleKeyDown);
@@ -2623,11 +2089,11 @@ export default function ProdPresetsMarketplace() {
       window.removeEventListener("keyup", handleKeyUp);
       window.removeEventListener("blur", handleWindowBlur);
     };
-  }, [showSynthDeck, handlePressNote, handleReleaseNote]);
+  }, [showSynthDeck, handlePressNote, handleReleaseNote, stopSamplerAudio]);
 
   const handleTogglePlay = async (asset: AudioAsset) => {
     unlockMobileAudio();
-    const wasPlayingSameAsset = activeAsset.id === asset.id && isPlayingPreview;
+    const wasPlayingSameAsset = activeAsset?.id === asset.id && isPlayingPreview;
 
     stopAllAudio();
     setHomeDeckVisible(true);
@@ -2638,14 +2104,12 @@ export default function ProdPresetsMarketplace() {
 
     if (asset.previewPath) {
       await Tone.start();
-      if (activeAsset.id === asset.id && previewPlayerRef.current && isSampleReady) {
+      if (activeAsset?.id === asset.id && previewPlayerRef.current && isSampleReady) {
         try {
           previewPlayerRef.current.stop();
-        } catch {
-          // Ignore
-        }
+        } catch {}
         rampGain(previewGainRef.current, 1, 0.005);
-        const playDur = Math.min(previewPlayerRef.current.buffer?.duration || 3.5, 3.5);
+        const playDur = previewPlayerRef.current.buffer?.duration || 8;
         previewPlayerRef.current.start(Tone.now(), 0, playDur);
         setIsPlayingPreview(true);
         previewTimeoutRef.current = setTimeout(() => setIsPlayingPreview(false), playDur * 1000);
@@ -2654,21 +2118,12 @@ export default function ProdPresetsMarketplace() {
         setActiveAsset(asset);
         setIsPlayingPreview(true);
       }
-      return;
     }
-
-    setActiveAsset(asset);
-    setIsPlayingPreview(true);
-    triggerFallbackOsc(asset.baseFreq, 0.8);
-    const t1 = setTimeout(() => triggerFallbackOsc(asset.baseFreq * 1.25, 0.7), 220);
-    const t2 = setTimeout(() => triggerFallbackOsc(asset.baseFreq * 1.5, 0.9), 440);
-    fallbackTimeoutsRef.current = [t1, t2];
-    previewTimeoutRef.current = setTimeout(() => setIsPlayingPreview(false), 1400);
   };
 
   const triggerFileDownload = async (asset: AudioAsset, userId: string) => {
     if (!asset.storagePath) {
-      alert(`Saved ${asset.filename} to My Library! (Demo item — no storage file attached)`);
+      alert(`No storage file attached for ${asset.filename}`);
       return;
     }
 
@@ -2800,17 +2255,18 @@ export default function ProdPresetsMarketplace() {
   ];
 
   const renderAssetRow = (item: AudioAsset) => {
-    const isCurrent = activeAsset.id === item.id;
+    const isCurrent = activeAsset?.id === item.id;
     const isRowPlaying = isCurrent && isPlayingPreview;
     const isOwned = ownedIds.includes(item.id);
     const bars = item.waveformBars.split(",").map(Number);
+    const coverUrl = getPublicStorageUrl(item.coverImage);
 
     return (
       <div
         key={item.id}
         onClick={() => {
           unlockMobileAudio();
-          if (activeAsset.id !== item.id) {
+          if (activeAsset?.id !== item.id) {
             stopAllAudio();
             setActiveAsset(item);
           }
@@ -2834,13 +2290,21 @@ export default function ProdPresetsMarketplace() {
             }}
             className={`relative w-10 h-10 rounded-lg bg-gradient-to-br ${item.coverGradient} flex items-center justify-center text-white shrink-0 shadow-sm overflow-hidden`}
           >
-            <span
-              className={`text-[10px] font-extrabold transition-opacity ${
-                isRowPlaying ? "opacity-0" : "group-hover:opacity-0"
-              }`}
-            >
-              VP
-            </span>
+            {coverUrl ? (
+              <img
+                src={coverUrl}
+                alt={item.packTitle}
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+            ) : (
+              <span
+                className={`text-[10px] font-extrabold transition-opacity ${
+                  isRowPlaying ? "opacity-0" : "group-hover:opacity-0"
+                }`}
+              >
+                VP
+              </span>
+            )}
             <span
               className={`absolute inset-0 bg-black/50 backdrop-blur-[1px] flex items-center justify-center text-xs transition-opacity ${
                 isRowPlaying ? "opacity-100" : "opacity-0 group-hover:opacity-100"
@@ -2861,7 +2325,7 @@ export default function ProdPresetsMarketplace() {
               </span>
               {item.previewPath && (
                 <span
-                  title="Real Serum audio preview loaded"
+                  title="Audio preview loaded"
                   className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"
                 />
               )}
@@ -2894,8 +2358,7 @@ export default function ProdPresetsMarketplace() {
 
         <div className="hidden sm:flex items-center gap-4 text-[11px] font-mono uppercase tracking-wider opacity-55 shrink-0">
           <span className="w-10 text-right">{item.duration}</span>
-          <span className="w-16 text-right">{item.bpm ? `${item.bpm} BPM` : "--"}</span>
-          <span className="w-16 text-right">{item.musicalKey}</span>
+          <span className="w-16 text-right">{item.category}</span>
         </div>
 
         <div className="hidden xl:flex items-center gap-1.5 w-32 justify-end shrink-0">
@@ -3038,7 +2501,7 @@ export default function ProdPresetsMarketplace() {
             <div className="px-3 text-[10px] font-semibold uppercase tracking-widest opacity-40">
               Synth Engines
             </div>
-            {(["All", "Serum", "Analog Lab", "Vital", "Omnisphere"] as SynthEngine[]).map((eng) => {
+            {(["All", "Analog Lab", "Serum", "Vital", "Omnisphere"] as SynthEngine[]).map((eng) => {
               const isSelected = selectedEngine === eng && activeTab === "Presets";
               return (
                 <button
@@ -3262,7 +2725,7 @@ export default function ProdPresetsMarketplace() {
                       darkMode ? "text-zinc-400" : "text-slate-600"
                     }`}
                   >
-                    Play every Serum 2, Analog Lab, Vital, and Omnisphere preset directly on your
+                    Play every Analog Lab, Serum 2, Vital, and Omnisphere preset directly on your
                     USB MIDI keyboard, typing keyboard, or interactive piano roll before spending a
                     single credit.
                   </p>
@@ -3302,16 +2765,16 @@ export default function ProdPresetsMarketplace() {
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                   {[
                     {
-                      name: "Serum" as SynthEngine,
-                      ext: ".SerumPreset / .fxp",
-                      desc: "Chart-ready EDM leads, basses & plucks",
-                      accent: "from-cyan-500 to-blue-600",
-                    },
-                    {
                       name: "Analog Lab" as SynthEngine,
                       ext: ".labx",
                       desc: "Warm vintage keys, pads & analog textures",
                       accent: "from-indigo-500 to-purple-600",
+                    },
+                    {
+                      name: "Serum" as SynthEngine,
+                      ext: ".SerumPreset / .fxp",
+                      desc: "Chart-ready EDM leads, basses & plucks",
+                      accent: "from-cyan-500 to-blue-600",
                     },
                     {
                       name: "Vital" as SynthEngine,
@@ -3374,36 +2837,47 @@ export default function ProdPresetsMarketplace() {
                   </button>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
-                  {packs.slice(0, 5).map((pack) => (
-                    <div
-                      key={pack.id}
-                      onClick={() => {
-                        setSelectedPack(pack);
-                        setActiveTab("Presets");
-                      }}
-                      className={`group rounded-xl overflow-hidden cursor-pointer border transition-all hover:-translate-y-0.5 ${
-                        darkMode
-                          ? "border-white/[0.07] bg-white/[0.02] hover:border-blue-500/60"
-                          : "border-slate-200 bg-white hover:border-blue-500 shadow-2xs"
-                      }`}
-                    >
+                  {packs.slice(0, 5).map((pack) => {
+                    const coverUrl = getPublicStorageUrl(pack.coverImage);
+                    return (
                       <div
-                        className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} p-3 flex flex-col justify-between`}
+                        key={pack.id}
+                        onClick={() => {
+                          setSelectedPack(pack);
+                          setActiveTab("Presets");
+                        }}
+                        className={`group rounded-xl overflow-hidden cursor-pointer border transition-all hover:-translate-y-0.5 ${
+                          darkMode
+                            ? "border-white/[0.07] bg-white/[0.02] hover:border-blue-500/60"
+                            : "border-slate-200 bg-white hover:border-blue-500 shadow-2xs"
+                        }`}
                       >
-                        <span className="self-start px-2 py-0.5 rounded-md bg-black/45 backdrop-blur-md text-[9px] font-mono uppercase tracking-wider text-white">
-                          {pack.genre}
-                        </span>
-                        <div>
-                          <h3 className="font-bold text-xs sm:text-sm text-white leading-snug group-hover:translate-x-0.5 transition-transform line-clamp-2">
-                            {pack.title}
-                          </h3>
-                          <p className="text-[9px] font-mono uppercase tracking-wider text-white/75 mt-0.5 truncate">
-                            By {pack.creator}
-                          </p>
+                        <div
+                          className={`relative aspect-square w-full overflow-hidden bg-gradient-to-br ${pack.coverGradient} p-3 flex flex-col justify-between`}
+                        >
+                          {coverUrl && (
+                            <img
+                              src={coverUrl}
+                              alt={pack.title}
+                              className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            />
+                          )}
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-black/25" />
+                          <span className="relative z-10 self-start px-2 py-0.5 rounded-md bg-black/45 backdrop-blur-md text-[9px] font-mono uppercase tracking-wider text-white">
+                            {pack.genre}
+                          </span>
+                          <div className="relative z-10">
+                            <h3 className="font-bold text-xs sm:text-sm text-white leading-snug group-hover:translate-x-0.5 transition-transform line-clamp-2">
+                              {pack.title}
+                            </h3>
+                            <p className="text-[9px] font-mono uppercase tracking-wider text-white/75 mt-0.5 truncate">
+                              By {pack.creator}
+                            </p>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </section>
 
@@ -3420,7 +2894,11 @@ export default function ProdPresetsMarketplace() {
                   </button>
                 </div>
                 <div className="space-y-1">
-                  {assets.slice(0, 6).map((item) => renderAssetRow(item))}
+                  {loadingCatalog ? (
+                    <div className="py-8 text-center text-xs opacity-50">Loading catalog...</div>
+                  ) : (
+                    assets.slice(0, 6).map((item) => renderAssetRow(item))
+                  )}
                 </div>
               </section>
             </div>
@@ -3441,8 +2919,8 @@ export default function ProdPresetsMarketplace() {
                     }`}
                   >
                     <option value="All">Synth: All</option>
-                    <option value="Serum">Serum</option>
                     <option value="Analog Lab">Analog Lab</option>
+                    <option value="Serum">Serum</option>
                     <option value="Vital">Vital</option>
                     <option value="Omnisphere">Omnisphere</option>
                   </select>
@@ -3525,35 +3003,46 @@ export default function ProdPresetsMarketplace() {
                 </button>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
-                {packs.slice(0, 6).map((pack) => (
-                  <div
-                    key={pack.id}
-                    onClick={() => setSelectedPack(pack)}
-                    className={`group relative rounded-xl overflow-hidden cursor-pointer border transition-all hover:-translate-y-0.5 ${
-                      darkMode
-                        ? "border-white/[0.07] bg-zinc-900/60 hover:border-blue-500/60"
-                        : "border-slate-200 bg-white hover:border-blue-500 shadow-2xs"
-                    }`}
-                  >
+                {packs.slice(0, 6).map((pack) => {
+                  const coverUrl = getPublicStorageUrl(pack.coverImage);
+                  return (
                     <div
-                      className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} p-2.5 flex flex-col justify-between relative overflow-hidden`}
+                      key={pack.id}
+                      onClick={() => setSelectedPack(pack)}
+                      className={`group relative rounded-xl overflow-hidden cursor-pointer border transition-all hover:-translate-y-0.5 ${
+                        darkMode
+                          ? "border-white/[0.07] bg-zinc-900/60 hover:border-blue-500/60"
+                          : "border-slate-200 bg-white hover:border-blue-500 shadow-2xs"
+                      }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="px-1.5 py-0.5 rounded bg-black/40 backdrop-blur-md text-[8px] font-mono uppercase tracking-wider text-white/90 truncate max-w-full">
-                          {pack.genre}
-                        </span>
-                      </div>
-                      <div>
-                        <h3 className="font-bold text-xs text-white leading-tight drop-shadow-xs group-hover:translate-x-0.5 transition-transform line-clamp-2">
-                          {pack.title}
-                        </h3>
-                        <p className="text-[9px] font-mono uppercase tracking-wider text-white/75 mt-0.5 truncate">
-                          {pack.creator}
-                        </p>
+                      <div
+                        className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} p-2.5 flex flex-col justify-between relative overflow-hidden`}
+                      >
+                        {coverUrl && (
+                          <img
+                            src={coverUrl}
+                            alt={pack.title}
+                            className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-black/25" />
+                        <div className="relative z-10 flex items-center justify-between">
+                          <span className="px-1.5 py-0.5 rounded bg-black/40 backdrop-blur-md text-[8px] font-mono uppercase tracking-wider text-white/90 truncate max-w-full">
+                            {pack.genre}
+                          </span>
+                        </div>
+                        <div className="relative z-10">
+                          <h3 className="font-bold text-xs text-white leading-tight drop-shadow-xs group-hover:translate-x-0.5 transition-transform line-clamp-2">
+                            {pack.title}
+                          </h3>
+                          <p className="text-[9px] font-mono uppercase tracking-wider text-white/75 mt-0.5 truncate">
+                            {pack.creator}
+                          </p>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
           )}
@@ -3566,9 +3055,17 @@ export default function ProdPresetsMarketplace() {
             >
               <div className="flex items-center gap-3.5">
                 <div
-                  className={`w-12 h-12 rounded-xl bg-gradient-to-br ${selectedPack.coverGradient} flex items-center justify-center text-white shadow-lg shrink-0 font-extrabold text-xs`}
+                  className={`relative w-14 h-14 rounded-xl overflow-hidden bg-gradient-to-br ${selectedPack.coverGradient} flex items-center justify-center text-white shadow-lg shrink-0 font-extrabold text-xs`}
                 >
-                  VP
+                  {selectedPack.coverImage ? (
+                    <img
+                      src={getPublicStorageUrl(selectedPack.coverImage) || ""}
+                      alt={selectedPack.title}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    "VP"
+                  )}
                 </div>
                 <div className="space-y-0.5">
                   <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-blue-400">
@@ -3595,34 +3092,45 @@ export default function ProdPresetsMarketplace() {
 
           {activeTab === "Packs" && !selectedPack && (
             <section className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-              {packs.map((pack) => (
-                <div
-                  key={pack.id}
-                  onClick={() => setSelectedPack(pack)}
-                  className={`group rounded-xl border p-3 cursor-pointer transition-all hover:-translate-y-0.5 ${
-                    darkMode
-                      ? "bg-white/[0.02] border-white/[0.07] hover:border-blue-500/60"
-                      : "bg-white border-slate-200 hover:border-blue-500 shadow-sm"
-                  }`}
-                >
+              {packs.map((pack) => {
+                const coverUrl = getPublicStorageUrl(pack.coverImage);
+                return (
                   <div
-                    className={`aspect-square w-full rounded-lg bg-gradient-to-br ${pack.coverGradient} mb-2.5 flex items-center justify-center text-white relative overflow-hidden`}
+                    key={pack.id}
+                    onClick={() => setSelectedPack(pack)}
+                    className={`group rounded-xl border p-3 cursor-pointer transition-all hover:-translate-y-0.5 ${
+                      darkMode
+                        ? "bg-white/[0.02] border-white/[0.07] hover:border-blue-500/60"
+                        : "bg-white border-slate-200 hover:border-blue-500 shadow-sm"
+                    }`}
                   >
-                    <span className="text-xl font-extrabold tracking-tight opacity-85 group-hover:scale-105 transition-transform">
-                      VP
-                    </span>
-                    <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/50 backdrop-blur-md text-[9px] font-mono uppercase tracking-wider font-semibold">
-                      {pack.genre}
-                    </span>
+                    <div
+                      className={`aspect-square w-full rounded-lg bg-gradient-to-br ${pack.coverGradient} mb-2.5 flex items-center justify-center text-white relative overflow-hidden`}
+                    >
+                      {coverUrl ? (
+                        <img
+                          src={coverUrl}
+                          alt={pack.title}
+                          className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                      ) : (
+                        <span className="text-xl font-extrabold tracking-tight opacity-85 group-hover:scale-105 transition-transform">
+                          VP
+                        </span>
+                      )}
+                      <span className="absolute bottom-2 left-2 z-10 px-2 py-0.5 rounded bg-black/50 backdrop-blur-md text-[9px] font-mono uppercase tracking-wider font-semibold">
+                        {pack.genre}
+                      </span>
+                    </div>
+                    <h3 className="font-bold text-sm leading-snug group-hover:text-blue-400 transition-colors line-clamp-1">
+                      {pack.title}
+                    </h3>
+                    <p className={`text-[11px] mt-1 line-clamp-2 ${darkMode ? "text-zinc-400" : "text-slate-500"}`}>
+                      {pack.description}
+                    </p>
                   </div>
-                  <h3 className="font-bold text-sm leading-snug group-hover:text-blue-400 transition-colors line-clamp-1">
-                    {pack.title}
-                  </h3>
-                  <p className={`text-[11px] mt-1 line-clamp-2 ${darkMode ? "text-zinc-400" : "text-slate-500"}`}>
-                    {pack.description}
-                  </p>
-                </div>
-              ))}
+                );
+              })}
             </section>
           )}
 
@@ -3630,7 +3138,7 @@ export default function ProdPresetsMarketplace() {
             <section className="space-y-1">
               {filteredAssets.map((item) => renderAssetRow(item))}
 
-              {filteredAssets.length === 0 && (
+              {!loadingCatalog && filteredAssets.length === 0 && (
                 <div className="py-16 text-center text-sm opacity-50">
                   {activeTab === "My Library" && !user
                     ? "Sign in to view your saved presets."
@@ -3643,7 +3151,7 @@ export default function ProdPresetsMarketplace() {
       </div>
 
       {/* BOTTOM DOCKED SYNTH DECK */}
-      {showSynthDeck && (
+      {showSynthDeck && activeAsset && (
         <footer
           className={`fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-2xl transition-colors ${
             darkMode
@@ -3658,6 +3166,13 @@ export default function ProdPresetsMarketplace() {
               setRollNotes={setRollNotes}
               rollBpm={rollBpm}
               setRollBpm={setRollBpm}
+              isPresetMidiLocked={isPresetMidiLocked}
+              bpmDisclaimer={bpmDisclaimer}
+              onAttemptLockedBpm={() =>
+                setBpmDisclaimer(
+                  "Preset preview will sound best at this BPM. If you'd like to change it, try clearing current MIDI."
+                )
+              }
               isRollPlaying={isRollPlaying}
               onTogglePlay={async () => {
                 unlockMobileAudio();
@@ -3684,31 +3199,20 @@ export default function ProdPresetsMarketplace() {
               importedMidiName={importedMidiName}
               onImportMidiBuffer={handleImportMidiBuffer}
               onClickImportButton={() => midiFileInputRef.current?.click()}
-              activeMidiCategory={activeMidiCategory}
-              activeVariationIdx={activeVariationIdx}
               isCustomUserMidi={isCustomUserMidi}
-              onSelectVariation={(idx) => {
-                setIsCustomUserMidi(false);
-                setImportedMidiName(null);
-                setActiveVariationIdx(idx);
-                setRollNotes(MIDI_BANKS[activeMidiCategory][idx].notes);
-                playheadStepRef.current = 0;
-              }}
+              hasPresetMidi={!!activeAsset.midiPath}
               onResetToPresetMidi={() => {
-                const detectedCat = detectPresetMidiCategory(activeAsset);
-                const varIdx = getDefaultVariationIndex(activeAsset.id, detectedCat);
-                setIsCustomUserMidi(false);
-                setImportedMidiName(null);
-                setActiveMidiCategory(detectedCat);
-                setActiveVariationIdx(varIdx);
-                setRollNotes(MIDI_BANKS[detectedCat][varIdx].notes);
-                playheadStepRef.current = 0;
+                stopAllAudio();
+                loadPresetMidi(activeAsset);
               }}
               onUserEditedNotes={() => setIsCustomUserMidi(true)}
               onClearNotes={() => {
+                stopAllAudio();
                 setRollNotes([]);
                 setImportedMidiName(null);
                 setIsCustomUserMidi(true);
+                setIsPresetMidiLocked(false);
+                setBpmDisclaimer(null);
               }}
               onClose={() => {
                 stopAllAudio();
@@ -3722,32 +3226,38 @@ export default function ProdPresetsMarketplace() {
               <div className="flex items-center justify-between w-full lg:w-auto gap-3 min-w-[265px]">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div
-                    className={`w-9 h-9 rounded-lg bg-gradient-to-br ${activeAsset.coverGradient} flex items-center justify-center text-white text-[10px] font-extrabold shrink-0`}
+                    className={`relative w-9 h-9 rounded-lg overflow-hidden bg-gradient-to-br ${activeAsset.coverGradient} flex items-center justify-center text-white text-[10px] font-extrabold shrink-0`}
                   >
-                    VP
+                    {activeAsset.coverImage ? (
+                      <img
+                        src={getPublicStorageUrl(activeAsset.coverImage) || ""}
+                        alt={activeAsset.packTitle}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      "VP"
+                    )}
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-[10px] font-mono uppercase tracking-wider text-blue-400 font-semibold">
                         {activeAsset.engine}
                       </span>
-                      {activeAsset.previewPath && (
-                        <span
-                          className={`text-[10px] font-mono ${
-                            sampleError
-                              ? "text-rose-400"
-                              : isSampleReady
-                              ? "text-emerald-400"
-                              : "text-amber-400 animate-pulse"
-                          }`}
-                        >
-                          {sampleError
-                            ? `• ${sampleError}`
-                            : isSampleReady
-                            ? "• Ready"
-                            : "• Loading..."}
-                        </span>
-                      )}
+                      <span
+                        className={`text-[10px] font-mono ${
+                          sampleError
+                            ? "text-rose-400"
+                            : isSpriteReady && isSampleReady
+                            ? "text-emerald-400"
+                            : "text-amber-400 animate-pulse"
+                        }`}
+                      >
+                        {sampleError
+                          ? `• ${sampleError}`
+                          : isSpriteReady && isSampleReady
+                          ? "• Ready"
+                          : "• Loading..."}
+                      </span>
                     </div>
                     <div className="text-xs font-bold truncate max-w-[185px] mt-0.5">
                       {activeAsset.filename}
@@ -4213,7 +3723,7 @@ export default function ProdPresetsMarketplace() {
                 </div>
 
                 <ul className="space-y-1.5 text-xs opacity-75">
-                  <li>✓ Instant access to Serum, Analog Lab, Vital &amp; Omnisphere presets</li>
+                  <li>✓ Instant access to Analog Lab, Serum, Vital &amp; Omnisphere presets</li>
                   <li>✓ Unused credits roll over while your membership is active</li>
                   <li>✓ Switch plans or cancel anytime in 1 click</li>
                 </ul>
