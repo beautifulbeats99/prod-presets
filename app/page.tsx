@@ -1076,7 +1076,7 @@ export default function ProdPresetsMarketplace() {
   const [importedMidiName, setImportedMidiName] = useState<string | null>(null);
   const midiFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const envelope = 45;
+  const envelope = 55;
 
   // Desktop Tone.js audio graph
   const previewPlayerRef = useRef<Tone.Player | null>(null);
@@ -1610,7 +1610,7 @@ export default function ProdPresetsMarketplace() {
     [getPublicStorageUrl]
   );
 
-  // Desktop 4-bar sprite slice trigger with natural release tail so short MIDI notes ring smoothly
+  // Desktop 4-bar sprite slice trigger with slightly extended release tail within slice bounds
   const triggerSpriteSlice = useCallback(
     (noteName: string, velocity = 0.9, durationSec?: number) => {
       const buffer = spriteBufferRef.current;
@@ -1622,12 +1622,11 @@ export default function ProdPresetsMarketplace() {
       const offset = noteIndex * sliceDuration;
       const maxPlayable = Math.max(0.08, sliceDuration - 0.02);
 
-      // Smooth release envelope tail so notes don't cut off abruptly before the next MIDI note
-      const releaseSec = Math.min(0.75, Math.max(0.28, 0.22 + (envelope / 100) * 0.55));
+      // Slightly longer release envelope tail, capped safely inside the chromatic pitch slice
+      const releaseSec = Math.min(1.05, Math.max(0.32, 0.25 + (envelope / 100) * 0.75));
       const now = Tone.now();
       const peakGain = Math.max(0.05, Math.min(1, velocity));
 
-      // Crossfade out any lingering voice on the exact same note to prevent clipping
       const priorVoices = activeSpriteVoicesRef.current.get(noteName) ?? [];
       if (priorVoices.length > 0) {
         priorVoices.forEach(({ source: oldSrc, gain: oldGain }) => {
@@ -1644,7 +1643,7 @@ export default function ProdPresetsMarketplace() {
       const gain = new Tone.Gain(peakGain).connect(samplerGainRef.current);
       const source = new Tone.ToneBufferSource({
         url: buffer,
-        fadeOut: Math.min(0.04, releaseSec * 0.25),
+        fadeOut: Math.min(0.04, releaseSec * 0.2),
       }).connect(gain);
 
       if (durationSec !== undefined) {
@@ -2447,7 +2446,6 @@ export default function ProdPresetsMarketplace() {
       <div className="flex-1 min-w-0 flex flex-col">
         <header className="sticky top-0 z-20 backdrop-blur-xl border-b bg-[#09090b]/90 border-white/[0.06]">
           <div className="max-w-7xl mx-auto px-3 sm:px-7 h-16 flex items-center justify-between gap-2 sm:gap-4">
-            {/* Mobile Left: Logo + Tab Selector + Circular Search Icon */}
             <div className="flex md:hidden items-center gap-1.5 min-w-0">
               <img
                 src="/logo-square.png"
@@ -2492,7 +2490,6 @@ export default function ProdPresetsMarketplace() {
               </button>
             </div>
 
-            {/* Desktop Search Bar */}
             <div className="relative hidden md:block flex-1 max-w-md">
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs opacity-45">
                 🔍
@@ -2523,7 +2520,6 @@ export default function ProdPresetsMarketplace() {
               )}
             </div>
 
-            {/* Right Controls: Credits + Single-Line Sign In */}
             <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
               <button
                 onClick={() => {
