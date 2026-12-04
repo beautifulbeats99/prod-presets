@@ -46,8 +46,8 @@ interface Pack {
 interface MidiRollNote {
   id: string;
   note: string;
-  step: number; // 0 to 127 (8 bars * 16 sixteenth-notes)
-  durationSteps: number; // 1 to 128
+  step: number;
+  durationSteps: number;
 }
 
 interface RollKeyInfo {
@@ -84,8 +84,8 @@ interface MidiAccessLike {
 const TOTAL_BARS = 8;
 const STEPS_PER_BAR = 16;
 const TOTAL_STEPS = TOTAL_BARS * STEPS_PER_BAR;
-const SPRITE_LOW_MIDI = 36; // C1 in Logic / Yamaha standard (MIDI 36)
-const SPRITE_HIGH_MIDI = 84; // C5 in Logic / Yamaha standard (MIDI 84)
+const SPRITE_LOW_MIDI = 36;
+const SPRITE_HIGH_MIDI = 84;
 const SPRITE_NOTE_COUNT = 49;
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const FAST_CUT_SEC = 0.015;
@@ -1011,6 +1011,7 @@ export default function ProdPresetsMarketplace() {
   const [loadingCatalog, setLoadingCatalog] = useState(true);
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [selectedEngine, setSelectedEngine] = useState<SynthEngine>("All");
   const [selectedKey, setSelectedKey] = useState<string>("All");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
@@ -1046,16 +1047,12 @@ export default function ProdPresetsMarketplace() {
   const [isSampleReady, setIsSampleReady] = useState(false);
   const [isSpriteReady, setIsSpriteReady] = useState(false);
   const [sampleError, setSampleError] = useState<string | null>(null);
-  const [mobileKeyStatus, setMobileKeyStatus] = useState<string>("Keys Loading...");
   const [activeNotes, setActiveNotes] = useState<string[]>([]);
   const [dockMinimized, setDockMinimized] = useState(false);
   const [homeDeckVisible, setHomeDeckVisible] = useState(false);
 
-  // Mobile native HTML5 <audio> for full-track preset preview + native Web Audio for sprite note slicing
+  // Mobile native HTML5 <audio> element for preset preview playback
   const mobileAudioRef = useRef<HTMLAudioElement | null>(null);
-  const nativeSpriteCtxRef = useRef<AudioContext | null>(null);
-  const nativeSpriteBufferRef = useRef<AudioBuffer | null>(null);
-  const activeNativeSpriteSourcesRef = useRef<AudioBufferSourceNode[]>([]);
 
   // Hardware USB / Bluetooth Web MIDI State (Desktop)
   const [midiSupported, setMidiSupported] = useState(false);
@@ -1095,28 +1092,6 @@ export default function ProdPresetsMarketplace() {
   const isMobileViewport = useCallback(() => {
     if (typeof window === "undefined") return false;
     return window.innerWidth < 768;
-  }, []);
-
-  const getNativeSpriteContext = useCallback((): AudioContext | null => {
-    if (typeof window === "undefined") return null;
-    if (!nativeSpriteCtxRef.current) {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return null;
-      nativeSpriteCtxRef.current = new AudioCtx();
-    }
-    return nativeSpriteCtxRef.current;
-  }, []);
-
-  const stopNativeSpriteVoices = useCallback(() => {
-    activeNativeSpriteSourcesRef.current.forEach((src) => {
-      try {
-        src.stop();
-        src.disconnect();
-      } catch {}
-    });
-    activeNativeSpriteSourcesRef.current = [];
   }, []);
 
   const isPianoRollVisible = pianoRollOpen && activeTab !== "Home" && !!activeAsset;
@@ -1189,7 +1164,6 @@ export default function ProdPresetsMarketplace() {
   }, [rampGain, stopMobileHtmlAudio]);
 
   const stopSamplerAudio = useCallback(() => {
-    stopNativeSpriteVoices();
     rampGain(samplerGainRef.current, 0, FAST_CUT_SEC);
 
     const now = Tone.now();
@@ -1208,7 +1182,7 @@ export default function ProdPresetsMarketplace() {
     heldMidiNotesRef.current.clear();
     sustainedNotesRef.current.clear();
     setActiveNotes([]);
-  }, [rampGain, stopNativeSpriteVoices]);
+  }, [rampGain]);
 
   const stopAllAudio = useCallback(() => {
     stopPreviewAudio();
@@ -1344,14 +1318,13 @@ export default function ProdPresetsMarketplace() {
     }
   }, [activeAsset, getPublicStorageUrl]);
 
-  // Fetch & decode 4-bar sprite with native Web Audio for mobile Safari, and Tone.js for desktop
+  // Desktop Tone.js loading (mobile uses clean native HTML5 <audio> previews without sprite loading)
   useEffect(() => {
-    if (!activeAsset) return;
+    if (!activeAsset || isMobileViewport()) return;
     let cancelled = false;
     const targetAssetId = activeAsset.id;
 
     loadedAssetIdRef.current = null;
-    nativeSpriteBufferRef.current = null;
     sustainPedalDownRef.current = false;
     heldMidiNotesRef.current.clear();
     sustainedNotesRef.current.clear();
@@ -1360,73 +1333,6 @@ export default function ProdPresetsMarketplace() {
     setIsSpriteReady(false);
     setSampleError(null);
 
-    const previewUrl = getPublicStorageUrl(activeAsset.previewPath);
-    const spriteUrl = getPublicStorageUrl(activeAsset.spritePath);
-    const mobile = isMobileViewport();
-
-    if (!spriteUrl) {
-      setMobileKeyStatus("No keys");
-    } else {
-      setMobileKeyStatus("Keys Loading...");
-    }
-
-    if (mobile) {
-      setIsSampleReady(Boolean(previewUrl));
-
-      if (spriteUrl) {
-        const ctx = getNativeSpriteContext();
-        if (!ctx) {
-          setMobileKeyStatus("Keys unavailable");
-        } else {
-          fetch(spriteUrl, { cache: "default" })
-            .then((res) => {
-              if (!res.ok) throw new Error(`HTTP ${res.status}`);
-              return res.arrayBuffer();
-            })
-            .then((arrBuf) => {
-              if (cancelled) return null;
-              return new Promise<AudioBuffer>((resolve, reject) => {
-                try {
-                  const maybePromise = ctx.decodeAudioData(
-                    arrBuf.slice(0),
-                    (decoded) => resolve(decoded),
-                    (err) => reject(err || new Error("Decode error"))
-                  );
-                  if (
-                    maybePromise &&
-                    typeof (maybePromise as Promise<AudioBuffer>).then === "function"
-                  ) {
-                    (maybePromise as Promise<AudioBuffer>).then(resolve).catch(reject);
-                  }
-                } catch (err) {
-                  reject(err);
-                }
-              });
-            })
-            .then((decoded) => {
-              if (cancelled || !decoded) return;
-              nativeSpriteBufferRef.current = decoded;
-              loadedAssetIdRef.current = targetAssetId;
-              setIsSpriteReady(true);
-              setMobileKeyStatus("Keys Ready");
-            })
-            .catch((err: unknown) => {
-              if (cancelled) return;
-              const msg = err instanceof Error ? err.message : "Keys error";
-              console.error("Failed to load mobile sprite:", spriteUrl, err);
-              setMobileKeyStatus(msg);
-            });
-        }
-      }
-
-      return () => {
-        cancelled = true;
-        loadedAssetIdRef.current = null;
-        nativeSpriteBufferRef.current = null;
-      };
-    }
-
-    // Desktop Tone.js loading
     if (previewPlayerRef.current) {
       try {
         previewPlayerRef.current.stop();
@@ -1443,6 +1349,9 @@ export default function ProdPresetsMarketplace() {
     }
 
     ensureAudioBuses();
+
+    const previewUrl = getPublicStorageUrl(activeAsset.previewPath);
+    const spriteUrl = getPublicStorageUrl(activeAsset.spritePath);
 
     let previewBuf: Tone.ToneAudioBuffer | null = null;
     let spriteBuf: Tone.ToneAudioBuffer | null = null;
@@ -1522,7 +1431,6 @@ export default function ProdPresetsMarketplace() {
     activeAsset?.previewPath,
     activeAsset?.spritePath,
     getPublicStorageUrl,
-    getNativeSpriteContext,
     ensureAudioBuses,
     isMobileViewport,
     rampGain,
@@ -1700,54 +1608,6 @@ export default function ProdPresetsMarketplace() {
       }
     },
     [getPublicStorageUrl]
-  );
-
-  // Mobile Safari native Web Audio sprite slice trigger (synchronous ctx.resume inside touch gesture)
-  const triggerMobileNativeSpriteNote = useCallback(
-    (noteName: string) => {
-      stopPreviewAudio();
-      stopNativeSpriteVoices();
-      setActiveNotes([noteName]);
-
-      const ctx = getNativeSpriteContext();
-      const buffer = nativeSpriteBufferRef.current;
-      if (!ctx || !buffer) return;
-
-      if (ctx.state !== "running") {
-        void ctx.resume();
-      }
-
-      const midiNum = getMidiNumberForNoteName(noteName);
-      const sliceDuration = buffer.duration / SPRITE_NOTE_COUNT;
-      const noteIndex = Math.min(SPRITE_NOTE_COUNT - 1, Math.max(0, midiNum - SPRITE_LOW_MIDI));
-      const offset = noteIndex * sliceDuration;
-      const maxPlayable = Math.max(0.08, Math.min(1.4, sliceDuration - 0.02));
-
-      const now = ctx.currentTime;
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.9, now);
-      gain.gain.setValueAtTime(0.9, now + Math.max(0.02, maxPlayable - 0.03));
-      gain.gain.linearRampToValueAtTime(0.0001, now + maxPlayable);
-      gain.connect(ctx.destination);
-
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      source.connect(gain);
-      source.onended = () => {
-        try {
-          source.disconnect();
-          gain.disconnect();
-        } catch {}
-        activeNativeSpriteSourcesRef.current = activeNativeSpriteSourcesRef.current.filter(
-          (s) => s !== source
-        );
-        setActiveNotes((prev) => prev.filter((n) => n !== noteName));
-      };
-
-      activeNativeSpriteSourcesRef.current.push(source);
-      source.start(now, offset, maxPlayable);
-    },
-    [getNativeSpriteContext, stopNativeSpriteVoices, stopPreviewAudio]
   );
 
   // Desktop 4-bar sprite slice trigger
@@ -2435,8 +2295,8 @@ export default function ProdPresetsMarketplace() {
   return (
     <div
       className={`min-h-screen flex transition-colors duration-200 ${
-        !showSynthDeck ? "pb-12" : isPianoRollVisible ? "pb-[430px]" : "pb-48"
-      } ${darkMode ? "bg-[#09090b] text-zinc-100" : "bg-slate-50/70 text-slate-900"}`}
+        !showSynthDeck ? "pb-12" : isPianoRollVisible ? "pb-[430px]" : "pb-36 md:pb-48"
+      } ${darkMode ? "bg-[#09090b] text-zinc-100" : "bg-[#09090b] text-zinc-100"}`}
     >
       <audio
         ref={mobileAudioRef}
@@ -2573,11 +2433,12 @@ export default function ProdPresetsMarketplace() {
       <div className="flex-1 min-w-0 flex flex-col">
         <header
           className={`sticky top-0 z-20 backdrop-blur-xl border-b ${
-            darkMode ? "bg-[#09090b]/85 border-white/[0.06]" : "bg-white/90 border-slate-200"
+            darkMode ? "bg-[#09090b]/90 border-white/[0.06]" : "bg-[#09090b]/95 border-white/[0.06]"
           }`}
         >
-          <div className="max-w-7xl mx-auto px-4 sm:px-7 h-16 flex items-center justify-between gap-4">
-            <div className="flex md:hidden items-center gap-2">
+          <div className="max-w-7xl mx-auto px-3 sm:px-7 h-16 flex items-center justify-between gap-2 sm:gap-4">
+            {/* Mobile Left: Logo + Tab Selector + Circular Search Icon */}
+            <div className="flex md:hidden items-center gap-1.5 min-w-0">
               <img
                 src="/logo-square.png"
                 alt="VirtualPresets"
@@ -2599,9 +2460,7 @@ export default function ProdPresetsMarketplace() {
                   }
                   setActiveTab(next);
                 }}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
-                  darkMode ? "bg-zinc-900 border-white/10" : "bg-white border-slate-200"
-                }`}
+                className="px-2 py-1.5 rounded-lg text-xs font-semibold border bg-zinc-900 border-white/10 text-zinc-100 max-w-[98px]"
               >
                 {navItems.map((n) => (
                   <option key={n.label} value={n.label}>
@@ -2609,9 +2468,22 @@ export default function ProdPresetsMarketplace() {
                   </option>
                 ))}
               </select>
+
+              <button
+                onClick={() => setMobileSearchOpen((prev) => !prev)}
+                aria-label="Toggle Search"
+                className={`w-8 h-8 rounded-full flex items-center justify-center text-xs border shrink-0 transition-colors ${
+                  mobileSearchOpen || searchQuery
+                    ? "bg-blue-600/20 border-blue-500 text-blue-300"
+                    : "bg-white/[0.05] border-white/10 text-zinc-300"
+                }`}
+              >
+                🔍
+              </button>
             </div>
 
-            <div className="relative flex-1 max-w-md">
+            {/* Desktop Search Bar */}
+            <div className="relative hidden md:block flex-1 max-w-md">
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs opacity-45">
                 🔍
               </span>
@@ -2641,7 +2513,8 @@ export default function ProdPresetsMarketplace() {
               )}
             </div>
 
-            <div className="flex items-center gap-2.5">
+            {/* Right Controls: Credits + Single-Line Sign In */}
+            <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
               <button
                 onClick={() => {
                   if (user) {
@@ -2652,18 +2525,14 @@ export default function ProdPresetsMarketplace() {
                   }
                 }}
                 title={isSubscribed ? "Membership & Credits" : "Join VirtualPresets Membership"}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 border transition-all ${
-                  darkMode
-                    ? "bg-white/[0.04] border-white/[0.08] text-zinc-200 hover:border-blue-500/60"
-                    : "bg-white border-slate-200 text-slate-800 hover:border-blue-500 shadow-2xs"
-                }`}
+                className="px-2.5 sm:px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 border bg-white/[0.04] border-white/[0.08] text-zinc-200 hover:border-blue-500/60 whitespace-nowrap transition-all"
               >
                 <span
-                  className={`w-2 h-2 rounded-full ${
+                  className={`w-2 h-2 rounded-full shrink-0 ${
                     isSubscribed ? "bg-emerald-400" : "bg-blue-500 animate-pulse"
                   }`}
                 />
-                <span className="font-mono tracking-tight">{credits} CREDITS</span>
+                <span className="font-mono tracking-tight">{credits} CR</span>
                 <span className="px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">
                   {isSubscribed ? "PRO" : "+"}
                 </span>
@@ -2672,13 +2541,9 @@ export default function ProdPresetsMarketplace() {
               {user ? (
                 <button
                   onClick={() => setAccountOpen(true)}
-                  className={`flex items-center gap-2 p-1 pr-3 rounded-full border text-xs font-medium transition-colors ${
-                    darkMode
-                      ? "bg-white/[0.04] border-white/[0.08] hover:border-blue-500/60"
-                      : "bg-white border-slate-200 hover:border-blue-500 shadow-2xs"
-                  }`}
+                  className="flex items-center gap-2 p-1 pr-2.5 rounded-full border text-xs font-medium bg-white/[0.04] border-white/[0.08] hover:border-blue-500/60 whitespace-nowrap transition-colors"
                 >
-                  <div className="w-6 h-6 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 text-white flex items-center justify-center font-bold text-[11px] uppercase">
+                  <div className="w-6 h-6 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 text-white flex items-center justify-center font-bold text-[11px] uppercase shrink-0">
                     {user.email?.[0] ?? "P"}
                   </div>
                   <span className="hidden sm:inline max-w-[110px] truncate opacity-85">
@@ -2691,13 +2556,46 @@ export default function ProdPresetsMarketplace() {
                     setAuthMode("signin");
                     setAuthModalOpen(true);
                   }}
-                  className="px-4 py-1.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors shadow-sm shadow-blue-600/25"
+                  className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold tracking-wide whitespace-nowrap shrink-0 transition-colors shadow-sm shadow-blue-600/25"
                 >
                   Sign In
                 </button>
               )}
             </div>
           </div>
+
+          {/* Expandable Mobile Search Bar when Search Circle is Tapped */}
+          {mobileSearchOpen && (
+            <div className="md:hidden px-3 pb-2.5">
+              <div className="relative">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs opacity-45">
+                  🔍
+                </span>
+                <input
+                  type="text"
+                  autoFocus
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    if (activeTab === "Home" && e.target.value.trim()) {
+                      setActiveTab("Presets");
+                    }
+                  }}
+                  placeholder="Search presets or packs..."
+                  className="w-full pl-9 pr-8 py-2 rounded-full text-xs outline-none border bg-white/[0.06] border-white/10 text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500"
+                />
+                <button
+                  onClick={() => {
+                    setSearchQuery("");
+                    setMobileSearchOpen(false);
+                  }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-zinc-400 hover:text-white"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          )}
         </header>
 
         {/* MAIN CATALOG CANVAS */}
@@ -3175,21 +3073,15 @@ export default function ProdPresetsMarketplace() {
         </main>
       </div>
 
-      {/* BOTTOM BAR: MOBILE NATIVE SPRITE TOUCH PIANO + EMPHASIZED DESKTOP PIANO ROLL & MIDI */}
+      {/* BOTTOM BAR: CLEAN MOBILE PREVIEW + DESKTOP PIANO ROLL & MIDI */}
       {showSynthDeck && activeAsset && (
-        <footer
-          className={`fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-2xl transition-colors ${
-            darkMode
-              ? "bg-[#0d0e12]/95 border-white/[0.08] shadow-[0_-12px_40px_rgba(0,0,0,0.65)]"
-              : "bg-white/95 border-slate-200 shadow-[0_-8px_24px_rgba(15,23,42,0.06)]"
-          }`}
-        >
-          {/* MOBILE (<768px): Individual-Note Native Web Audio Touch Piano + Play/Stop Preview + Desktop Hint */}
-          <div className="md:hidden px-3.5 py-2.5 space-y-2">
+        <footer className="fixed bottom-0 inset-x-0 z-30 border-t border-white/[0.08] bg-[#09090b]/95 backdrop-blur-2xl shadow-[0_-12px_40px_rgba(0,0,0,0.75)]">
+          {/* MOBILE (<768px): Compact Preview Bar + Emphasized Desktop Prompt (No Piano) */}
+          <div className="md:hidden px-3.5 py-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div
-                  className={`relative w-8 h-8 rounded-lg overflow-hidden bg-gradient-to-br ${activeAsset.coverGradient} flex items-center justify-center text-white text-[10px] font-extrabold shrink-0`}
+                  className={`relative w-9 h-9 rounded-lg overflow-hidden bg-gradient-to-br ${activeAsset.coverGradient} flex items-center justify-center text-white text-[10px] font-extrabold shrink-0`}
                 >
                   {activeAsset.coverImage ? (
                     <img
@@ -3202,30 +3094,17 @@ export default function ProdPresetsMarketplace() {
                   )}
                 </div>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-blue-400 font-semibold truncate">
-                      {activeAsset.engine}
-                    </span>
-                    <span
-                      className={`text-[9px] font-mono truncate ${
-                        isSpriteReady
-                          ? "text-emerald-400"
-                          : mobileKeyStatus === "Keys Loading..."
-                          ? "text-amber-400"
-                          : "text-rose-400"
-                      }`}
-                    >
-                      • {mobileKeyStatus}
-                    </span>
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-blue-400 font-semibold truncate">
+                    {activeAsset.engine}
                   </div>
-                  <div className="text-xs font-bold truncate">{activeAsset.filename}</div>
+                  <div className="text-xs font-bold text-white truncate">{activeAsset.filename}</div>
                 </div>
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   onClick={() => handleTogglePlay(activeAsset)}
-                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold transition-colors"
+                  className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors"
                 >
                   {isPlayingPreview ? "■ Stop" : "▶ Play"}
                 </button>
@@ -3236,67 +3115,18 @@ export default function ProdPresetsMarketplace() {
                     setHomeDeckVisible(false);
                   }}
                   title="Close Player"
-                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium ${
-                    darkMode
-                      ? "border-white/10 text-zinc-400 hover:text-white"
-                      : "border-slate-200 text-slate-600"
-                  }`}
+                  className="px-2.5 py-1.5 rounded-lg border border-white/10 text-xs font-medium text-zinc-400 hover:text-white"
                 >
                   ✕
                 </button>
               </div>
             </div>
 
-            <div className="relative h-12 w-full flex touch-none select-none overflow-hidden rounded-b-md">
-              {PIANO_NOTES.filter((n) => !n.isBlack).map((k) => {
-                const isPressed = activeNotes.includes(k.note);
-                return (
-                  <button
-                    key={k.note}
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      triggerMobileNativeSpriteNote(k.note);
-                    }}
-                    className={`flex-1 h-full border flex flex-col justify-end items-center pb-0.5 transition-all touch-none ${
-                      isPressed
-                        ? "bg-blue-600 text-white border-blue-500"
-                        : darkMode
-                        ? "bg-zinc-100 text-zinc-800 border-zinc-400 active:bg-blue-200"
-                        : "bg-white text-slate-500 border-slate-300 active:bg-blue-100"
-                    }`}
-                  >
-                    <span className="text-[8px] font-mono opacity-75">{k.note}</span>
-                  </button>
-                );
-              })}
-
-              <div className="pointer-events-none absolute inset-0 flex">
-                {PIANO_NOTES.map((k, idx) => {
-                  if (!k.isBlack) return null;
-                  const whiteKeysBefore = PIANO_NOTES.slice(0, idx).filter((n) => !n.isBlack).length;
-                  const leftPercent = (whiteKeysBefore / 10) * 100 - 3;
-                  const isPressed = activeNotes.includes(k.note);
-                  return (
-                    <button
-                      key={k.note}
-                      style={{ left: `${leftPercent}%` }}
-                      onPointerDown={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        triggerMobileNativeSpriteNote(k.note);
-                      }}
-                      className={`pointer-events-auto absolute top-0 w-[6%] h-[58%] rounded-b z-10 transition-all touch-none ${
-                        isPressed ? "bg-blue-500" : "bg-slate-900 active:bg-slate-700"
-                      }`}
-                    />
-                  );
-                })}
-              </div>
+            <div className="rounded-xl border border-blue-500/25 bg-blue-500/10 px-3 py-2 text-center">
+              <p className="text-xs font-medium text-blue-200 leading-snug">
+                Preview these presets with your midi controller and piano roll on desktop!
+              </p>
             </div>
-
-            <p className="text-[11px] text-center opacity-60 leading-snug">
-              Preview these presets with your midi controller and a piano roll on desktop!
-            </p>
           </div>
 
           {/* DESKTOP (>=768px): Emphasized Piano Roll + MIDI Controls + Keyboard */}
@@ -3431,9 +3261,7 @@ export default function ProdPresetsMarketplace() {
                       className={`px-3.5 py-2 rounded-lg border text-xs font-bold transition-colors ${
                         isPianoRollVisible
                           ? "bg-blue-600 text-white border-blue-500 shadow-sm shadow-blue-600/30"
-                          : darkMode
-                          ? "border-blue-500/40 bg-blue-600/15 text-blue-300 hover:bg-blue-600/25 hover:border-blue-400"
-                          : "border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100"
+                          : "border-blue-500/40 bg-blue-600/15 text-blue-300 hover:bg-blue-600/25 hover:border-blue-400"
                       }`}
                     >
                       🎹 Piano Roll
@@ -3453,11 +3281,7 @@ export default function ProdPresetsMarketplace() {
                       <button
                         onClick={connectHardwareMidi}
                         title="MIDI permission active — plug in a USB MIDI keyboard to play"
-                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold transition-colors ${
-                          darkMode
-                            ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400"
-                            : "border-emerald-300 bg-emerald-50 text-emerald-700 hover:border-emerald-400"
-                        }`}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold transition-colors border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400"
                       >
                         <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
                         <span>MIDI Ready</span>
@@ -3468,11 +3292,7 @@ export default function ProdPresetsMarketplace() {
                       <button
                         onClick={connectHardwareMidi}
                         title="Connect a USB or Bluetooth MIDI keyboard to preview presets"
-                        className={`px-3.5 py-2 rounded-lg border text-xs font-bold transition-colors ${
-                          darkMode
-                            ? "border-white/15 bg-white/[0.07] text-white hover:border-blue-400 hover:bg-white/[0.12]"
-                            : "border-slate-300 bg-slate-100 text-slate-800 hover:border-blue-500"
-                        }`}
+                        className="px-3.5 py-2 rounded-lg border text-xs font-bold transition-colors border-white/15 bg-white/[0.07] text-white hover:border-blue-400 hover:bg-white/[0.12]"
                       >
                         🎛 Connect MIDI
                       </button>
@@ -3486,20 +3306,14 @@ export default function ProdPresetsMarketplace() {
                           setHomeDeckVisible(false);
                         }}
                         title="Close Synth Deck"
-                        className={`px-2.5 py-2 rounded-lg border text-xs font-medium ${
-                          darkMode
-                            ? "border-white/10 text-zinc-400 hover:text-white"
-                            : "border-slate-200 text-slate-600"
-                        }`}
+                        className="px-2.5 py-2 rounded-lg border border-white/10 text-xs font-medium text-zinc-400 hover:text-white"
                       >
                         ✕
                       </button>
                     )}
                     <button
                       onClick={() => setDockMinimized(!dockMinimized)}
-                      className={`lg:hidden px-2.5 py-2 rounded-lg border text-xs font-medium ${
-                        darkMode ? "border-white/10 text-zinc-300" : "border-slate-200 text-slate-600"
-                      }`}
+                      className="lg:hidden px-2.5 py-2 rounded-lg border border-white/10 text-xs font-medium text-zinc-300"
                     >
                       {dockMinimized ? "Show" : "Hide"}
                     </button>
@@ -3524,9 +3338,7 @@ export default function ProdPresetsMarketplace() {
                             className={`flex-1 h-full border rounded-b-md flex flex-col justify-end items-center pb-1 transition-all touch-none ${
                               isPressed
                                 ? "bg-blue-600 text-white border-blue-500 shadow-[0_0_12px_rgba(37,99,235,0.75)] translate-y-0.5"
-                                : darkMode
-                                ? "bg-zinc-100 text-zinc-800 border-zinc-400 hover:bg-blue-50"
-                                : "bg-white text-slate-500 border-slate-300 hover:bg-blue-50/70"
+                                : "bg-zinc-100 text-zinc-800 border-zinc-400 hover:bg-blue-50"
                             }`}
                           >
                             <span className="text-[9px] font-mono uppercase opacity-75">{k.keyBind}</span>
@@ -3575,13 +3387,7 @@ export default function ProdPresetsMarketplace() {
       {/* AUTH MODAL */}
       {authModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div
-            className={`w-full max-w-sm rounded-2xl border p-6 space-y-4 shadow-2xl ${
-              darkMode
-                ? "bg-[#111216] border-white/10 text-zinc-100"
-                : "bg-white border-slate-200 text-slate-900"
-            }`}
-          >
+          <div className="w-full max-w-sm rounded-2xl border p-6 space-y-4 shadow-2xl bg-[#111216] border-white/10 text-zinc-100">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold">
@@ -3616,9 +3422,7 @@ export default function ProdPresetsMarketplace() {
                     value={authEmail}
                     onChange={(e) => setAuthEmail(e.target.value)}
                     placeholder="you@studio.com"
-                    className={`w-full px-3 py-2 rounded-xl border text-xs outline-none focus:border-blue-600 ${
-                      darkMode ? "bg-zinc-950 border-white/10" : "bg-slate-50 border-slate-200"
-                    }`}
+                    className="w-full px-3 py-2 rounded-xl border text-xs outline-none focus:border-blue-600 bg-zinc-950 border-white/10"
                   />
                 </div>
               )}
@@ -3648,9 +3452,7 @@ export default function ProdPresetsMarketplace() {
                     value={authPassword}
                     onChange={(e) => setAuthPassword(e.target.value)}
                     placeholder="••••••••"
-                    className={`w-full px-3 py-2 rounded-xl border text-xs outline-none focus:border-blue-600 ${
-                      darkMode ? "bg-zinc-950 border-white/10" : "bg-slate-50 border-slate-200"
-                    }`}
+                    className="w-full px-3 py-2 rounded-xl border text-xs outline-none focus:border-blue-600 bg-zinc-950 border-white/10"
                   />
                 </div>
               )}
@@ -3667,9 +3469,7 @@ export default function ProdPresetsMarketplace() {
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="••••••••"
-                    className={`w-full px-3 py-2 rounded-xl border text-xs outline-none focus:border-blue-600 ${
-                      darkMode ? "bg-zinc-950 border-white/10" : "bg-slate-50 border-slate-200"
-                    }`}
+                    className="w-full px-3 py-2 rounded-xl border text-xs outline-none focus:border-blue-600 bg-zinc-950 border-white/10"
                   />
                 </div>
               )}
@@ -3736,13 +3536,7 @@ export default function ProdPresetsMarketplace() {
       {/* STRIPE SUBSCRIPTION MEMBERSHIP MODAL */}
       {paymentModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div
-            className={`w-full max-w-md rounded-2xl border p-6 space-y-5 shadow-2xl ${
-              darkMode
-                ? "bg-[#111216] border-white/10 text-zinc-100"
-                : "bg-white border-slate-200 text-slate-900"
-            }`}
-          >
+          <div className="w-full max-w-md rounded-2xl border p-6 space-y-5 shadow-2xl bg-[#111216] border-white/10 text-zinc-100">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold">
@@ -3788,9 +3582,7 @@ export default function ProdPresetsMarketplace() {
                     className={`p-4 rounded-xl border text-left transition-all flex flex-col justify-between ${
                       selectedPlan === "monthly"
                         ? "border-blue-500 bg-blue-600/15 ring-1 ring-blue-500"
-                        : darkMode
-                        ? "border-white/[0.08] bg-zinc-950/60 hover:border-white/20"
-                        : "border-slate-200 bg-slate-50 hover:border-slate-300"
+                        : "border-white/[0.08] bg-zinc-950/60 hover:border-white/20"
                     }`}
                   >
                     <div>
@@ -3814,9 +3606,7 @@ export default function ProdPresetsMarketplace() {
                     className={`relative p-4 rounded-xl border text-left transition-all flex flex-col justify-between ${
                       selectedPlan === "annual"
                         ? "border-blue-500 bg-blue-600/15 ring-1 ring-blue-500"
-                        : darkMode
-                        ? "border-white/[0.08] bg-zinc-950/60 hover:border-white/20"
-                        : "border-slate-200 bg-slate-50 hover:border-slate-300"
+                        : "border-white/[0.08] bg-zinc-950/60 hover:border-white/20"
                     }`}
                   >
                     <span className="absolute -top-2.5 right-3 px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold uppercase tracking-wider">
@@ -3866,11 +3656,7 @@ export default function ProdPresetsMarketplace() {
       {/* USER ACCOUNT DRAWER */}
       {accountOpen && user && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex justify-end">
-          <div
-            className={`w-full max-w-md h-full p-6 flex flex-col justify-between overflow-y-auto ${
-              darkMode ? "bg-[#111216] text-zinc-100" : "bg-white text-slate-900"
-            }`}
-          >
+          <div className="w-full max-w-md h-full p-6 flex flex-col justify-between overflow-y-auto bg-[#111216] text-zinc-100">
             <div className="space-y-6">
               <div className="flex items-center justify-between border-b pb-4 border-white/10">
                 <div className="flex items-center gap-3">
@@ -3954,11 +3740,7 @@ export default function ProdPresetsMarketplace() {
                     creditHistory.map((entry, i) => (
                       <div
                         key={i}
-                        className={`p-3 rounded-lg border text-xs flex items-center justify-between ${
-                          darkMode
-                            ? "border-white/[0.07] bg-white/[0.02]"
-                            : "border-slate-100 bg-slate-50"
-                        }`}
+                        className="p-3 rounded-lg border text-xs flex items-center justify-between border-white/[0.07] bg-white/[0.02]"
                       >
                         <div>
                           <div className="font-medium">{entry.label}</div>
