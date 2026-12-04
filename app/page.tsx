@@ -89,9 +89,9 @@ const SPRITE_LOW_MIDI = 36;
 const SPRITE_HIGH_MIDI = 84;
 const SPRITE_NOTE_COUNT = 49;
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-const FAST_CUT_SEC = 0.015;
-const DESKTOP_PREVIEW_FADE_OUT_SEC = 0.12;
-const DESKTOP_PREVIEW_FADE_IN_SEC = 0.1;
+const FAST_CUT_SEC = 0.025;
+const PREVIEW_FADE_OUT_SEC = 0.04;
+const PREVIEW_FADE_IN_SEC = 0.03;
 
 function midiNumberToNoteName(midiNum: number): string {
   const name = NOTE_NAMES[midiNum % 12];
@@ -1207,7 +1207,6 @@ export default function ProdPresetsMarketplace() {
   const [selectedKey, setSelectedKey] = useState<string>("All");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
 
-  // Supabase Auth & Password Recovery State
   const [user, setUser] = useState<User | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"signin" | "signup" | "forgot" | "reset">("signin");
@@ -1218,7 +1217,6 @@ export default function ProdPresetsMarketplace() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
-  // Credits & Subscription State
   const [credits, setCredits] = useState<number>(0);
   const [subscriptionStatus, setSubscriptionStatus] = useState<string>("inactive");
   const [subscriptionPlan, setSubscriptionPlan] = useState<SubscriptionPlan | null>(null);
@@ -1232,7 +1230,6 @@ export default function ProdPresetsMarketplace() {
   const [checkoutBanner, setCheckoutBanner] = useState<"success" | "canceled" | null>(null);
   const [creditHistory, setCreditHistory] = useState<{ label: string; delta: number; date: string }[]>([]);
 
-  // Shared & Desktop Synth State
   const [activeAsset, setActiveAsset] = useState<AudioAsset | null>(null);
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
   const [isSampleReady, setIsSampleReady] = useState(false);
@@ -1242,10 +1239,11 @@ export default function ProdPresetsMarketplace() {
   const [dockMinimized, setDockMinimized] = useState(false);
   const [homeDeckVisible, setHomeDeckVisible] = useState(false);
 
-  // Mobile native HTML5 <audio> element for preset preview playback
   const mobileAudioRef = useRef<HTMLAudioElement | null>(null);
+  const mobileFadeRafRef = useRef<number | null>(null);
+  const previewSwitchTokenRef = useRef<number>(0);
+  const previewCleanupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Hardware USB / Bluetooth Web MIDI State (Desktop)
   const [midiSupported, setMidiSupported] = useState(false);
   const [midiAuthorized, setMidiAuthorized] = useState(false);
   const [midiDevices, setMidiDevices] = useState<string[]>([]);
@@ -1254,7 +1252,6 @@ export default function ProdPresetsMarketplace() {
   const heldMidiNotesRef = useRef<Set<string>>(new Set());
   const sustainedNotesRef = useRef<Set<string>>(new Set());
 
-  // Interactive 8-Bar MIDI Piano Roll Sequencer State (Desktop)
   const [pianoRollOpen, setPianoRollOpen] = useState(false);
   const [isCustomUserMidi, setIsCustomUserMidi] = useState<boolean>(false);
   const [isPresetMidiLocked, setIsPresetMidiLocked] = useState<boolean>(false);
@@ -1269,7 +1266,7 @@ export default function ProdPresetsMarketplace() {
 
   const envelope = 55;
 
-  // Desktop Tone.js audio graph
+  const previewBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
   const previewPlayerRef = useRef<Tone.Player | null>(null);
   const spriteBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
   const activeSpriteVoicesRef = useRef<VoiceMap>(new Map());
@@ -1301,14 +1298,38 @@ export default function ProdPresetsMarketplace() {
     return `${baseUrl}/storage/v1/object/public/Previews/${encodedPath}`;
   }, []);
 
-  const stopMobileHtmlAudio = useCallback(() => {
-    const el = mobileAudioRef.current;
-    if (!el) return;
-    try {
-      el.pause();
-      el.currentTime = 0;
-    } catch {}
-  }, []);
+  const fadeMobileVolumeTo = useCallback(
+    (el: HTMLAudioElement, targetVol: number, durationMs: number): Promise<void> => {
+      if (mobileFadeRafRef.current !== null) {
+        cancelAnimationFrame(mobileFadeRafRef.current);
+        mobileFadeRafRef.current = null;
+      }
+
+      return new Promise((resolve) => {
+        const startVol = el.volume;
+        if (Math.abs(startVol - targetVol) <= 0.01 || durationMs <= 0) {
+          el.volume = Math.max(0, Math.min(1, targetVol));
+          resolve();
+          return;
+        }
+
+        const startTime = performance.now();
+        const tick = (now: number) => {
+          const progress = Math.min(1, (now - startTime) / durationMs);
+          el.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * progress));
+          if (progress < 1) {
+            mobileFadeRafRef.current = requestAnimationFrame(tick);
+          } else {
+            mobileFadeRafRef.current = null;
+            resolve();
+          }
+        };
+
+        mobileFadeRafRef.current = requestAnimationFrame(tick);
+      });
+    },
+    []
+  );
 
   const ensureAudioBuses = useCallback(() => {
     if (!filterRef.current) {
@@ -1334,33 +1355,58 @@ export default function ProdPresetsMarketplace() {
     gainNode.gain.linearRampToValueAtTime(Math.max(0.0001, target), now + rampSec);
   }, []);
 
+  const schedulePlayerCleanup = useCallback((player: Tone.Player | null) => {
+    if (!player) return;
+    setTimeout(() => {
+      try {
+        if (player.state === "started") {
+          player.stop();
+        }
+        player.dispose();
+      } catch {}
+    }, Math.ceil(PREVIEW_FADE_OUT_SEC * 1000) + 25);
+  }, []);
+
   const stopPreviewAudio = useCallback(() => {
+    previewSwitchTokenRef.current += 1;
     autoPlayAfterLoadRef.current = false;
-    stopMobileHtmlAudio();
 
     if (previewTimeoutRef.current) {
       clearTimeout(previewTimeoutRef.current);
       previewTimeoutRef.current = null;
     }
 
-    const oldPlayer = previewPlayerRef.current;
-    previewPlayerRef.current = null;
-    if (previewGainRef.current) {
-      rampGain(previewGainRef.current, 0.0001, DESKTOP_PREVIEW_FADE_OUT_SEC);
-    }
-    if (oldPlayer) {
-      setTimeout(() => {
-        try {
-          if (oldPlayer.state === "started") {
-            oldPlayer.stop();
-          }
-          oldPlayer.dispose();
-        } catch {}
-      }, Math.ceil(DESKTOP_PREVIEW_FADE_OUT_SEC * 1000) + 15);
+    if (previewCleanupTimerRef.current) {
+      clearTimeout(previewCleanupTimerRef.current);
+      previewCleanupTimerRef.current = null;
     }
 
+    const el = mobileAudioRef.current;
+    if (el && !el.paused) {
+      void fadeMobileVolumeTo(el, 0, 50).then(() => {
+        try {
+          el.pause();
+          el.currentTime = 0;
+        } catch {}
+        el.volume = 1;
+      });
+    }
+
+    const activePlayer = previewPlayerRef.current;
+    previewPlayerRef.current = null;
+    if (previewGainRef.current) {
+      const now = Tone.now();
+      previewGainRef.current.gain.cancelScheduledValues(now);
+      previewGainRef.current.gain.setValueAtTime(
+        Math.max(0.0001, previewGainRef.current.gain.value),
+        now
+      );
+      previewGainRef.current.gain.linearRampToValueAtTime(0.0001, now + PREVIEW_FADE_OUT_SEC);
+    }
+    schedulePlayerCleanup(activePlayer);
+
     setIsPlayingPreview(false);
-  }, [rampGain, stopMobileHtmlAudio]);
+  }, [fadeMobileVolumeTo, schedulePlayerCleanup]);
 
   const stopSamplerAudio = useCallback(() => {
     rampGain(samplerGainRef.current, 0.0001, FAST_CUT_SEC);
@@ -1370,7 +1416,7 @@ export default function ProdPresetsMarketplace() {
       voices.forEach(({ source, gain }) => {
         try {
           gain.gain.cancelScheduledValues(now);
-          gain.gain.linearRampToValueAtTime(0, now + FAST_CUT_SEC);
+          gain.gain.linearRampToValueAtTime(0.0001, now + FAST_CUT_SEC);
           source.stop(now + FAST_CUT_SEC);
         } catch {}
       });
@@ -1399,7 +1445,6 @@ export default function ProdPresetsMarketplace() {
     }
   }, [activeTab, pianoRollOpen, stopSamplerAudio]);
 
-  // Load Live Catalog from Supabase
   useEffect(() => {
     async function loadCatalog() {
       setLoadingCatalog(true);
@@ -1460,7 +1505,6 @@ export default function ProdPresetsMarketplace() {
     loadCatalog();
   }, [supabase]);
 
-  // Auto-load preset's .mid file whenever activeAsset changes
   const loadPresetMidi = useCallback(
     async (asset: AudioAsset) => {
       setBpmDisclaimer(null);
@@ -1502,7 +1546,6 @@ export default function ProdPresetsMarketplace() {
     loadPresetMidi(activeAsset);
   }, [activeAsset?.id, loadPresetMidi]);
 
-  // Sync mobile HTML5 <audio> src when activeAsset changes
   useEffect(() => {
     const el = mobileAudioRef.current;
     if (!el || !activeAsset) return;
@@ -1511,51 +1554,64 @@ export default function ProdPresetsMarketplace() {
       el.removeAttribute("src");
       return;
     }
-    if (el.src !== previewUrl) {
+    if (el.src !== previewUrl && el.paused) {
       el.src = previewUrl;
       el.load();
     }
   }, [activeAsset, getPublicStorageUrl]);
 
-  const startDesktopPreviewWithFades = useCallback(
+  const startSmoothPreviewPlayer = useCallback(
     (buf: Tone.ToneAudioBuffer) => {
+      const token = ++previewSwitchTokenRef.current;
       ensureAudioBuses();
-      if (!previewGainRef.current) return;
+      const gain = previewGainRef.current;
+      if (!gain) return;
+
+      if (previewCleanupTimerRef.current) {
+        clearTimeout(previewCleanupTimerRef.current);
+        previewCleanupTimerRef.current = null;
+      }
 
       const prevPlayer = previewPlayerRef.current;
       previewPlayerRef.current = null;
-      if (prevPlayer) {
-        setTimeout(() => {
-          try {
-            if (prevPlayer.state === "started") prevPlayer.stop();
-            prevPlayer.dispose();
-          } catch {}
-        }, Math.ceil(DESKTOP_PREVIEW_FADE_OUT_SEC * 1000) + 15);
-      }
-
-      const player = new Tone.Player({
-        url: buf,
-        fadeIn: DESKTOP_PREVIEW_FADE_IN_SEC,
-        fadeOut: DESKTOP_PREVIEW_FADE_OUT_SEC,
-      }).connect(previewGainRef.current);
-
-      previewPlayerRef.current = player;
-
       const now = Tone.now();
-      previewGainRef.current.gain.cancelScheduledValues(now);
-      previewGainRef.current.gain.setValueAtTime(0.0001, now);
-      previewGainRef.current.gain.linearRampToValueAtTime(1, now + DESKTOP_PREVIEW_FADE_IN_SEC);
 
-      const playDur = buf.duration || 8;
-      player.start(now, 0, playDur);
-      setIsPlayingPreview(true);
-      if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
-      previewTimeoutRef.current = setTimeout(() => setIsPlayingPreview(false), playDur * 1000);
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+      gain.gain.linearRampToValueAtTime(0.0001, now + PREVIEW_FADE_OUT_SEC);
+
+      previewCleanupTimerRef.current = setTimeout(() => {
+        previewCleanupTimerRef.current = null;
+        schedulePlayerCleanup(prevPlayer);
+
+        if (token !== previewSwitchTokenRef.current || !previewGainRef.current) return;
+
+        const player = new Tone.Player({
+          url: buf,
+          fadeIn: 0.015,
+          fadeOut: 0.02,
+        }).connect(previewGainRef.current);
+
+        previewPlayerRef.current = player;
+        const startAt = Tone.now();
+        previewGainRef.current.gain.cancelScheduledValues(startAt);
+        previewGainRef.current.gain.setValueAtTime(0.0001, startAt);
+        previewGainRef.current.gain.linearRampToValueAtTime(1, startAt + PREVIEW_FADE_IN_SEC);
+
+        const playDur = buf.duration || 8;
+        player.start(startAt, 0, playDur);
+        setIsPlayingPreview(true);
+        if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
+        previewTimeoutRef.current = setTimeout(() => {
+          if (token === previewSwitchTokenRef.current) {
+            setIsPlayingPreview(false);
+          }
+        }, playDur * 1000);
+      }, Math.ceil(PREVIEW_FADE_OUT_SEC * 1000) + 8);
     },
-    [ensureAudioBuses]
+    [ensureAudioBuses, schedulePlayerCleanup]
   );
 
-  // Desktop Tone.js loading
   useEffect(() => {
     if (!activeAsset || isMobileViewport()) return;
     let cancelled = false;
@@ -1570,12 +1626,11 @@ export default function ProdPresetsMarketplace() {
     setIsSpriteReady(false);
     setSampleError(null);
 
-    if (previewPlayerRef.current) {
+    if (previewBufferRef.current) {
       try {
-        previewPlayerRef.current.stop();
-        previewPlayerRef.current.dispose();
+        previewBufferRef.current.dispose();
       } catch {}
-      previewPlayerRef.current = null;
+      previewBufferRef.current = null;
     }
 
     if (spriteBufferRef.current) {
@@ -1601,28 +1656,14 @@ export default function ProdPresetsMarketplace() {
             previewBuf?.dispose();
             return;
           }
-          const player = new Tone.Player({
-            url: previewBuf,
-            fadeIn: DESKTOP_PREVIEW_FADE_IN_SEC,
-            fadeOut: DESKTOP_PREVIEW_FADE_OUT_SEC,
-          }).connect(previewGainRef.current!);
-
-          previewPlayerRef.current = player;
+          previewBufferRef.current = previewBuf;
           loadedAssetIdRef.current = targetAssetId;
           setIsSampleReady(true);
 
           if (autoPlayAfterLoadRef.current) {
             autoPlayAfterLoadRef.current = false;
             rampGain(samplerGainRef.current, 0.0001, FAST_CUT_SEC);
-            const now = Tone.now();
-            previewGainRef.current!.gain.cancelScheduledValues(now);
-            previewGainRef.current!.gain.setValueAtTime(0.0001, now);
-            previewGainRef.current!.gain.linearRampToValueAtTime(1, now + DESKTOP_PREVIEW_FADE_IN_SEC);
-            const playDur = previewBuf.duration || 8;
-            player.start(now, 0, playDur);
-            setIsPlayingPreview(true);
-            if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
-            previewTimeoutRef.current = setTimeout(() => setIsPlayingPreview(false), playDur * 1000);
+            startSmoothPreviewPlayer(previewBuf);
           }
         },
         (err) => {
@@ -1656,10 +1697,9 @@ export default function ProdPresetsMarketplace() {
       cancelled = true;
       loadedAssetIdRef.current = null;
       try {
-        previewPlayerRef.current?.stop();
-        previewPlayerRef.current?.dispose();
+        previewBufferRef.current?.dispose();
       } catch {}
-      previewPlayerRef.current = null;
+      previewBufferRef.current = null;
       try {
         spriteBufferRef.current?.dispose();
       } catch {}
@@ -1675,7 +1715,7 @@ export default function ProdPresetsMarketplace() {
     ensureAudioBuses,
     isMobileViewport,
     rampGain,
-    startDesktopPreviewWithFades,
+    startSmoothPreviewPlayer,
   ]);
 
   const loadUserWallet = useCallback(
@@ -1833,23 +1873,35 @@ export default function ProdPresetsMarketplace() {
 
   const playMobilePreview = useCallback(
     async (asset: AudioAsset) => {
+      const token = ++previewSwitchTokenRef.current;
       const previewUrl = getPublicStorageUrl(asset.previewPath);
       if (!previewUrl) return;
       const el = mobileAudioRef.current;
       if (!el) return;
 
       try {
-        el.pause();
+        if (!el.paused) {
+          await fadeMobileVolumeTo(el, 0, 50);
+          if (token !== previewSwitchTokenRef.current) return;
+          try {
+            el.pause();
+            el.currentTime = 0;
+          } catch {}
+        }
+        el.volume = 0;
         el.src = previewUrl;
         el.currentTime = 0;
         setIsPlayingPreview(true);
         await el.play();
+        if (token !== previewSwitchTokenRef.current) return;
+        await fadeMobileVolumeTo(el, 1, 40);
       } catch (err) {
+        if (token !== previewSwitchTokenRef.current) return;
         console.error("Mobile audio play failed:", err);
         setIsPlayingPreview(false);
       }
     },
-    [getPublicStorageUrl]
+    [fadeMobileVolumeTo, getPublicStorageUrl]
   );
 
   const triggerSpriteSlice = useCallback(
@@ -2188,38 +2240,6 @@ export default function ProdPresetsMarketplace() {
     };
   }, [connectHardwareMidi]);
 
-  useEffect(() => {
-    if (!showSynthDeck) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      const found = PIANO_NOTES.find((k) => k.keyBind === e.key.toLowerCase());
-      if (found && !e.repeat) {
-        handlePressNote(found.note, found.freq);
-      }
-    };
-
-    const handleKeyUp = (e: KeyboardEvent) => {
-      const found = PIANO_NOTES.find((k) => k.keyBind === e.key.toLowerCase());
-      if (found) {
-        handleReleaseNote(found.note);
-      }
-    };
-
-    const handleWindowBlur = () => {
-      stopSamplerAudio();
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("keyup", handleKeyUp);
-    window.addEventListener("blur", handleWindowBlur);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("keyup", handleKeyUp);
-      window.removeEventListener("blur", handleWindowBlur);
-    };
-  }, [showSynthDeck, handlePressNote, handleReleaseNote, stopSamplerAudio]);
-
   const handleTogglePlay = async (asset: AudioAsset) => {
     const wasPlayingSameAsset = activeAsset?.id === asset.id && isPlayingPreview;
     stopAllAudio();
@@ -2237,19 +2257,14 @@ export default function ProdPresetsMarketplace() {
 
     if (asset.previewPath) {
       await Tone.start();
-      if (activeAsset?.id === asset.id && previewPlayerRef.current && isSampleReady) {
-        try {
-          previewPlayerRef.current.stop();
-        } catch {}
+      if (
+        activeAsset?.id === asset.id &&
+        previewBufferRef.current &&
+        previewBufferRef.current.loaded &&
+        isSampleReady
+      ) {
         rampGain(samplerGainRef.current, 0.0001, FAST_CUT_SEC);
-        const now = Tone.now();
-        previewGainRef.current!.gain.cancelScheduledValues(now);
-        previewGainRef.current!.gain.setValueAtTime(0.0001, now);
-        previewGainRef.current!.gain.linearRampToValueAtTime(1, now + DESKTOP_PREVIEW_FADE_IN_SEC);
-        const playDur = previewPlayerRef.current.buffer?.duration || 8;
-        previewPlayerRef.current.start(now, 0, playDur);
-        setIsPlayingPreview(true);
-        previewTimeoutRef.current = setTimeout(() => setIsPlayingPreview(false), playDur * 1000);
+        startSmoothPreviewPlayer(previewBufferRef.current);
       } else {
         autoPlayAfterLoadRef.current = true;
         setIsPlayingPreview(true);
@@ -2382,6 +2397,66 @@ export default function ProdPresetsMarketplace() {
     }
     return true;
   });
+
+  const handleSelectAdjacentPreset = useCallback(
+    (direction: 1 | -1) => {
+      const list = activeTab === "Home" ? assets : filteredAssets;
+      if (list.length === 0) return;
+      const currIdx = activeAsset ? list.findIndex((a) => a.id === activeAsset.id) : -1;
+      const nextIdx =
+        currIdx === -1
+          ? direction === 1
+            ? 0
+            : list.length - 1
+          : (currIdx + direction + list.length) % list.length;
+      const nextAsset = list[nextIdx];
+      if (!nextAsset) return;
+      void handleTogglePlay(nextAsset);
+    },
+    [activeAsset, activeTab, assets, filteredAssets, handleTogglePlay]
+  );
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        handleSelectAdjacentPreset(1);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        handleSelectAdjacentPreset(-1);
+        return;
+      }
+      if (!showSynthDeck) return;
+      const found = PIANO_NOTES.find((k) => k.keyBind === e.key.toLowerCase());
+      if (found && !e.repeat) {
+        handlePressNote(found.note, found.freq);
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (!showSynthDeck) return;
+      const found = PIANO_NOTES.find((k) => k.keyBind === e.key.toLowerCase());
+      if (found) {
+        handleReleaseNote(found.note);
+      }
+    };
+
+    const handleWindowBlur = () => {
+      stopSamplerAudio();
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
+    window.addEventListener("blur", handleWindowBlur);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keyup", handleKeyUp);
+      window.removeEventListener("blur", handleWindowBlur);
+    };
+  }, [showSynthDeck, handlePressNote, handleReleaseNote, handleSelectAdjacentPreset, stopSamplerAudio]);
 
   const navItems: { label: TabType; icon: string }[] = [
     { label: "Home", icon: "⌂" },
@@ -3319,10 +3394,8 @@ export default function ProdPresetsMarketplace() {
         </main>
       </div>
 
-      {/* BOTTOM BAR: CLEAN MOBILE PREVIEW + DESKTOP PIANO ROLL & MIDI */}
       {showSynthDeck && activeAsset && (
         <footer className="fixed bottom-0 inset-x-0 z-30 border-t border-white/[0.08] bg-[#09090b]/95 backdrop-blur-2xl shadow-[0_-12px_40px_rgba(0,0,0,0.75)]">
-          {/* MOBILE (<768px): Compact Preview Bar + Emphasized Desktop Prompt */}
           <div className="md:hidden px-3.5 py-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -3375,7 +3448,6 @@ export default function ProdPresetsMarketplace() {
             </div>
           </div>
 
-          {/* DESKTOP (>=768px): Emphasized Piano Roll + MIDI Controls + Keyboard */}
           <div className="hidden md:block">
             {isPianoRollVisible && (
               <LogicPianoRoll
@@ -3630,7 +3702,6 @@ export default function ProdPresetsMarketplace() {
         </footer>
       )}
 
-      {/* AUTH MODAL */}
       {authModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-2xl border p-6 space-y-4 shadow-2xl bg-[#111216] border-white/10 text-zinc-100">
@@ -3779,7 +3850,6 @@ export default function ProdPresetsMarketplace() {
         </div>
       )}
 
-      {/* STRIPE SUBSCRIPTION MEMBERSHIP MODAL */}
       {paymentModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl border p-6 space-y-5 shadow-2xl bg-[#111216] border-white/10 text-zinc-100">
@@ -3899,7 +3969,6 @@ export default function ProdPresetsMarketplace() {
         </div>
       )}
 
-      {/* USER ACCOUNT DRAWER */}
       {accountOpen && user && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex justify-end">
           <div className="w-full max-w-md h-full p-6 flex flex-col justify-between overflow-y-auto bg-[#111216] text-zinc-100">
