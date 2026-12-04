@@ -89,8 +89,7 @@ const SPRITE_LOW_MIDI = 36;
 const SPRITE_HIGH_MIDI = 84;
 const SPRITE_NOTE_COUNT = 49;
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-const FAST_CUT_SEC = 0.025;
-const PREVIEW_SWITCH_FADE_SEC = 0.045;
+const FAST_CUT_SEC = 0.02;
 
 function midiNumberToNoteName(midiNum: number): string {
   const name = NOTE_NAMES[midiNum % 12];
@@ -1353,6 +1352,16 @@ export default function ProdPresetsMarketplace() {
     gainNode.gain.linearRampToValueAtTime(target, now + rampSec);
   }, []);
 
+  const disposeTonePreviewPlayer = useCallback((player: Tone.Player | null) => {
+    if (!player) return;
+    try {
+      if (player.state === "started") {
+        player.stop();
+      }
+      player.dispose();
+    } catch {}
+  }, []);
+
   const stopPreviewAudio = useCallback(() => {
     previewSwitchTokenRef.current += 1;
     autoPlayAfterLoadRef.current = false;
@@ -1364,31 +1373,19 @@ export default function ProdPresetsMarketplace() {
 
     const el = mobileAudioRef.current;
     if (el && !el.paused) {
-      void fadeMobileVolumeTo(el, 0, 45).then(() => {
-        try {
-          el.pause();
-          el.currentTime = 0;
-        } catch {}
-        el.volume = 1;
-      });
+      try {
+        el.pause();
+        el.currentTime = 0;
+      } catch {}
+      el.volume = 1;
     }
 
     const activePlayer = previewPlayerRef.current;
     previewPlayerRef.current = null;
-    if (previewGainRef.current) {
-      rampGain(previewGainRef.current, 0.0001, PREVIEW_SWITCH_FADE_SEC);
-    }
-    if (activePlayer) {
-      setTimeout(() => {
-        try {
-          if (activePlayer.state === "started") activePlayer.stop();
-          activePlayer.dispose();
-        } catch {}
-      }, Math.ceil(PREVIEW_SWITCH_FADE_SEC * 1000) + 20);
-    }
+    disposeTonePreviewPlayer(activePlayer);
 
     setIsPlayingPreview(false);
-  }, [fadeMobileVolumeTo, rampGain]);
+  }, [disposeTonePreviewPlayer]);
 
   const stopSamplerAudio = useCallback(() => {
     rampGain(samplerGainRef.current, 0, FAST_CUT_SEC);
@@ -1550,47 +1547,32 @@ export default function ProdPresetsMarketplace() {
 
       const prevPlayer = previewPlayerRef.current;
       previewPlayerRef.current = null;
-      const now = Tone.now();
+      disposeTonePreviewPlayer(prevPlayer);
 
-      previewGainRef.current.gain.cancelScheduledValues(now);
-      previewGainRef.current.gain.setValueAtTime(
-        Math.max(0.0001, previewGainRef.current.gain.value),
-        now
-      );
-      previewGainRef.current.gain.linearRampToValueAtTime(0.0001, now + PREVIEW_SWITCH_FADE_SEC);
+      if (token !== previewSwitchTokenRef.current) return;
 
-      setTimeout(() => {
-        try {
-          if (prevPlayer && prevPlayer.state === "started") prevPlayer.stop();
-          prevPlayer?.dispose();
-        } catch {}
+      const player = new Tone.Player({
+        url: buf,
+        fadeIn: 0.015,
+        fadeOut: 0.02,
+      }).connect(previewGainRef.current);
 
-        if (token !== previewSwitchTokenRef.current || !previewGainRef.current) return;
+      previewPlayerRef.current = player;
+      const startAt = Tone.now();
+      previewGainRef.current.gain.cancelScheduledValues(startAt);
+      previewGainRef.current.gain.setValueAtTime(1, startAt);
 
-        const player = new Tone.Player({
-          url: buf,
-          fadeIn: 0.02,
-          fadeOut: PREVIEW_SWITCH_FADE_SEC,
-        }).connect(previewGainRef.current);
-
-        previewPlayerRef.current = player;
-        const startAt = Tone.now();
-        previewGainRef.current.gain.cancelScheduledValues(startAt);
-        previewGainRef.current.gain.setValueAtTime(0.0001, startAt);
-        previewGainRef.current.gain.linearRampToValueAtTime(1, startAt + 0.025);
-
-        const playDur = buf.duration || 8;
-        player.start(startAt, 0, playDur);
-        setIsPlayingPreview(true);
-        if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
-        previewTimeoutRef.current = setTimeout(() => {
-          if (token === previewSwitchTokenRef.current) {
-            setIsPlayingPreview(false);
-          }
-        }, playDur * 1000);
-      }, Math.ceil(PREVIEW_SWITCH_FADE_SEC * 1000) + 10);
+      const playDur = buf.duration || 8;
+      player.start(startAt, 0, playDur);
+      setIsPlayingPreview(true);
+      if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
+      previewTimeoutRef.current = setTimeout(() => {
+        if (token === previewSwitchTokenRef.current) {
+          setIsPlayingPreview(false);
+        }
+      }, playDur * 1000);
     },
-    [ensureAudioBuses]
+    [disposeTonePreviewPlayer, ensureAudioBuses]
   );
 
   useEffect(() => {
@@ -1861,27 +1843,29 @@ export default function ProdPresetsMarketplace() {
       if (!el) return;
 
       try {
+        if (mobileFadeRafRef.current !== null) {
+          cancelAnimationFrame(mobileFadeRafRef.current);
+          mobileFadeRafRef.current = null;
+        }
         if (!el.paused) {
-          await fadeMobileVolumeTo(el, 0, 45);
-          if (token !== previewSwitchTokenRef.current) return;
+          el.volume = 0;
           try {
             el.pause();
           } catch {}
         }
-        el.volume = 0;
+        el.volume = 1;
         el.src = previewUrl;
         el.currentTime = 0;
         setIsPlayingPreview(true);
         await el.play();
         if (token !== previewSwitchTokenRef.current) return;
-        await fadeMobileVolumeTo(el, 1, 45);
       } catch (err) {
         if (token !== previewSwitchTokenRef.current) return;
         console.error("Mobile audio play failed:", err);
         setIsPlayingPreview(false);
       }
     },
-    [fadeMobileVolumeTo, getPublicStorageUrl]
+    [getPublicStorageUrl]
   );
 
   const triggerSpriteSlice = useCallback(
@@ -2220,38 +2204,6 @@ export default function ProdPresetsMarketplace() {
     };
   }, [connectHardwareMidi]);
 
-  useEffect(() => {
-    if (!showSynthDeck) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      const found = PIANO_NOTES.find((k) => k.keyBind === e.key.toLowerCase());
-      if (found && !e.repeat) {
-        handlePressNote(found.note, found.freq);
-      }
-    };
-
-    const handleKeyUp = (e: KeyboardEvent) => {
-      const found = PIANO_NOTES.find((k) => k.keyBind === e.key.toLowerCase());
-      if (found) {
-        handleReleaseNote(found.note);
-      }
-    };
-
-    const handleWindowBlur = () => {
-      stopSamplerAudio();
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("keyup", handleKeyUp);
-    window.addEventListener("blur", handleWindowBlur);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("keyup", handleKeyUp);
-      window.removeEventListener("blur", handleWindowBlur);
-    };
-  }, [showSynthDeck, handlePressNote, handleReleaseNote, stopSamplerAudio]);
-
   const handleTogglePlay = async (asset: AudioAsset) => {
     const wasPlayingSameAsset = activeAsset?.id === asset.id && isPlayingPreview;
     stopAllAudio();
@@ -2409,6 +2361,54 @@ export default function ProdPresetsMarketplace() {
     }
     return true;
   });
+
+  const handleSelectNextPreset = useCallback(() => {
+    const list = activeTab === "Home" ? assets : filteredAssets;
+    if (list.length === 0) return;
+    const currIdx = activeAsset ? list.findIndex((a) => a.id === activeAsset.id) : -1;
+    const nextAsset = list[(currIdx + 1) % list.length];
+    if (!nextAsset) return;
+    stopAllAudio();
+    setHomeDeckVisible(true);
+    setActiveAsset(nextAsset);
+  }, [activeAsset, activeTab, assets, filteredAssets, stopAllAudio]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        handleSelectNextPreset();
+        return;
+      }
+      if (!showSynthDeck) return;
+      const found = PIANO_NOTES.find((k) => k.keyBind === e.key.toLowerCase());
+      if (found && !e.repeat) {
+        handlePressNote(found.note, found.freq);
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (!showSynthDeck) return;
+      const found = PIANO_NOTES.find((k) => k.keyBind === e.key.toLowerCase());
+      if (found) {
+        handleReleaseNote(found.note);
+      }
+    };
+
+    const handleWindowBlur = () => {
+      stopSamplerAudio();
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
+    window.addEventListener("blur", handleWindowBlur);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keyup", handleKeyUp);
+      window.removeEventListener("blur", handleWindowBlur);
+    };
+  }, [showSynthDeck, handlePressNote, handleReleaseNote, handleSelectNextPreset, stopSamplerAudio]);
 
   const navItems: { label: TabType; icon: string }[] = [
     { label: "Home", icon: "⌂" },
