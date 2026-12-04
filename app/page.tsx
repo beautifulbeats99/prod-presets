@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase";
 type TabType = "Home" | "Presets" | "Packs" | "My Library";
 type SynthEngine = "All" | "Analog Lab" | "Serum" | "Vital" | "Omnisphere";
 type SubscriptionPlan = "monthly" | "annual";
+type PianoRollToolMode = "pointer" | "pencil";
 
 interface AudioAsset {
   id: string;
@@ -351,6 +352,7 @@ function LogicPianoRoll({
   const [stepWidth, setStepWidth] = useState<number>(20);
   const [rowHeight, setRowHeight] = useState<number>(18);
   const [drawLengthSteps, setDrawLengthSteps] = useState<number>(4);
+  const [toolMode, setToolMode] = useState<PianoRollToolMode>("pointer");
   const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>([]);
   const [marquee, setMarquee] = useState<{
     startX: number;
@@ -608,7 +610,7 @@ function LogicPianoRoll({
         hasDraggedPastThreshold = true;
       }
 
-      if (hasDraggedPastThreshold) {
+      if (hasDraggedPastThreshold && toolMode === "pointer") {
         setMarquee({
           startX,
           startY,
@@ -624,13 +626,21 @@ function LogicPianoRoll({
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
 
-      if (hasDraggedPastThreshold) {
+      if (hasDraggedPastThreshold && toolMode === "pointer") {
         setSelectedNoteIds(computeIntersectingIds(startX, startY, latestCurrX, latestCurrY));
         setMarquee(null);
         return;
       }
 
       setMarquee(null);
+
+      if (toolMode === "pointer") {
+        if (!additive) {
+          setSelectedNoteIds([]);
+        }
+        return;
+      }
+
       const step = Math.min(TOTAL_STEPS - 1, Math.max(0, Math.floor(startX / stepWidth)));
       const rowIdx = Math.min(ROLL_ROWS.length - 1, Math.max(0, Math.floor(startY / rowHeight)));
       const row = ROLL_ROWS[rowIdx];
@@ -727,6 +737,41 @@ function LogicPianoRoll({
             >
               {isRollPlaying ? "■ Stop" : "▶ Play 8 Bars"}
             </button>
+
+            {/* Pointer Arrow (Move/Select) vs Pencil (Draw) Tool Switcher */}
+            <div className="flex items-center rounded-lg border border-white/10 overflow-hidden bg-zinc-900/90">
+              <button
+                onClick={() => setToolMode("pointer")}
+                title="Pointer Tool: Select, drag to multi-select, move & resize notes"
+                className={`px-2.5 py-1 text-xs font-semibold flex items-center gap-1 transition-colors ${
+                  toolMode === "pointer"
+                    ? "bg-blue-600 text-white"
+                    : "text-zinc-400 hover:text-white hover:bg-white/5"
+                }`}
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="currentColor"
+                  className="w-3.5 h-3.5 shrink-0"
+                  aria-hidden="true"
+                >
+                  <path d="M3.5 2l9.5 6.4-4.6 1 2.2 4.3-1.8.9-2.2-4.3-3.2 3.1V2z" />
+                </svg>
+                <span className="hidden sm:inline text-[11px]">Move</span>
+              </button>
+              <button
+                onClick={() => setToolMode("pencil")}
+                title="Pencil Tool: Click grid to draw notes"
+                className={`px-2.5 py-1 text-xs font-semibold flex items-center gap-1 transition-colors ${
+                  toolMode === "pencil"
+                    ? "bg-blue-600 text-white"
+                    : "text-zinc-400 hover:text-white hover:bg-white/5"
+                }`}
+              >
+                <span>✎</span>
+                <span className="hidden sm:inline text-[11px]">Draw</span>
+              </button>
+            </div>
 
             <div
               onClick={() => {
@@ -1015,7 +1060,7 @@ function LogicPianoRoll({
               <div
                 onMouseDown={handleGridMouseDown}
                 style={{ width: `${gridWidth}px`, height: `${gridHeight}px` }}
-                className="relative cursor-crosshair"
+                className={`relative ${toolMode === "pencil" ? "cursor-crosshair" : "cursor-default"}`}
               >
                 {ROLL_ROWS.map((row, rIdx) => (
                   <div
@@ -1089,7 +1134,7 @@ function LogicPianoRoll({
                         width: `${Math.max(stepWidth - 2, n.durationSteps * stepWidth - 2)}px`,
                         height: `${rowHeight - 2}px`,
                       }}
-                      title={`${n.note} • Drag selection box on empty grid to multi-select, drag note to move, double-click or right-click to delete`}
+                      title={`${n.note} • Drag note to move, drag right edge to resize, double-click or right-click to delete`}
                       className={`absolute z-10 rounded-[4px] flex items-center justify-between pl-1.5 pr-1 cursor-grab active:cursor-grabbing shadow-sm transition-shadow ${
                         isSelected
                           ? "bg-gradient-to-r from-cyan-400 to-blue-500 ring-1 ring-white text-slate-950 font-bold"
@@ -1133,7 +1178,9 @@ function LogicPianoRoll({
 
         <div className="flex items-center justify-between text-[10px] font-mono opacity-45">
           <span>
-            Click grid to draw • Drag empty grid to select multiple notes • Drag selected notes together • Delete/Backspace to remove
+            {toolMode === "pointer"
+              ? "Move tool: Drag empty grid to multi-select • Drag notes to move • Right-click / Delete to remove"
+              : "Draw tool: Click grid to add notes • Drag notes to move • Right-click / Delete to remove"}
           </span>
           <span className="hidden sm:inline">Drag &amp; drop any .MID file here (auto-detects BPM)</span>
         </div>
@@ -1159,7 +1206,6 @@ export default function ProdPresetsMarketplace() {
   const [selectedKey, setSelectedKey] = useState<string>("All");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
 
-  // Supabase Auth & Password Recovery State
   const [user, setUser] = useState<User | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"signin" | "signup" | "forgot" | "reset">("signin");
@@ -1170,7 +1216,6 @@ export default function ProdPresetsMarketplace() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
-  // Credits & Subscription State
   const [credits, setCredits] = useState<number>(0);
   const [subscriptionStatus, setSubscriptionStatus] = useState<string>("inactive");
   const [subscriptionPlan, setSubscriptionPlan] = useState<SubscriptionPlan | null>(null);
@@ -1184,7 +1229,6 @@ export default function ProdPresetsMarketplace() {
   const [checkoutBanner, setCheckoutBanner] = useState<"success" | "canceled" | null>(null);
   const [creditHistory, setCreditHistory] = useState<{ label: string; delta: number; date: string }[]>([]);
 
-  // Shared & Desktop Synth State
   const [activeAsset, setActiveAsset] = useState<AudioAsset | null>(null);
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
   const [isSampleReady, setIsSampleReady] = useState(false);
@@ -1194,10 +1238,8 @@ export default function ProdPresetsMarketplace() {
   const [dockMinimized, setDockMinimized] = useState(false);
   const [homeDeckVisible, setHomeDeckVisible] = useState(false);
 
-  // Mobile native HTML5 <audio> element for preset preview playback
   const mobileAudioRef = useRef<HTMLAudioElement | null>(null);
 
-  // Hardware USB / Bluetooth Web MIDI State (Desktop)
   const [midiSupported, setMidiSupported] = useState(false);
   const [midiAuthorized, setMidiAuthorized] = useState(false);
   const [midiDevices, setMidiDevices] = useState<string[]>([]);
@@ -1206,7 +1248,6 @@ export default function ProdPresetsMarketplace() {
   const heldMidiNotesRef = useRef<Set<string>>(new Set());
   const sustainedNotesRef = useRef<Set<string>>(new Set());
 
-  // Interactive 8-Bar MIDI Piano Roll Sequencer State (Desktop)
   const [pianoRollOpen, setPianoRollOpen] = useState(false);
   const [isCustomUserMidi, setIsCustomUserMidi] = useState<boolean>(false);
   const [isPresetMidiLocked, setIsPresetMidiLocked] = useState<boolean>(false);
@@ -1221,7 +1262,6 @@ export default function ProdPresetsMarketplace() {
 
   const envelope = 55;
 
-  // Desktop Tone.js audio graph
   const previewPlayerRef = useRef<Tone.Player | null>(null);
   const spriteBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
   const activeSpriteVoicesRef = useRef<VoiceMap>(new Map());
