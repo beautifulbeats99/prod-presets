@@ -351,7 +351,14 @@ function LogicPianoRoll({
   const [stepWidth, setStepWidth] = useState<number>(20);
   const [rowHeight, setRowHeight] = useState<number>(18);
   const [drawLengthSteps, setDrawLengthSteps] = useState<number>(4);
-  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>([]);
+  const [marquee, setMarquee] = useState<{
+    startX: number;
+    startY: number;
+    currX: number;
+    currY: number;
+    additive: boolean;
+  } | null>(null);
   const [isDragOverMidi, setIsDragOverMidi] = useState(false);
   const [autoScroll, setAutoScroll] = useState<boolean>(true);
 
@@ -396,16 +403,17 @@ function LogicPianoRoll({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      if ((e.key === "Backspace" || e.key === "Delete") && selectedNoteId) {
+      if ((e.key === "Backspace" || e.key === "Delete") && selectedNoteIds.length > 0) {
         e.preventDefault();
-        setRollNotes((prev) => prev.filter((n) => n.id !== selectedNoteId));
-        setSelectedNoteId(null);
+        const removeSet = new Set(selectedNoteIds);
+        setRollNotes((prev) => prev.filter((n) => !removeSet.has(n.id)));
+        setSelectedNoteIds([]);
         onUserEditedNotes();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedNoteId, setRollNotes, onUserEditedNotes]);
+  }, [selectedNoteIds, setRollNotes, onUserEditedNotes]);
 
   const commitBpm = () => {
     if (isPresetMidiLocked) {
@@ -441,6 +449,14 @@ function LogicPianoRoll({
     window.addEventListener("mouseup", onUp);
   };
 
+  const rowIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    ROLL_ROWS.forEach((r, idx) => map.set(r.note, idx));
+    return map;
+  }, []);
+
+  const selectedSet = useMemo(() => new Set(selectedNoteIds), [selectedNoteIds]);
+
   const handleNoteDragStart = (
     e: React.MouseEvent,
     note: MidiRollNote,
@@ -448,13 +464,33 @@ function LogicPianoRoll({
   ) => {
     e.stopPropagation();
     e.preventDefault();
-    setSelectedNoteId(note.id);
+
+    const isAlreadySelected = selectedSet.has(note.id);
+    const movingIds =
+      mode === "move" && isAlreadySelected && selectedNoteIds.length > 1
+        ? [...selectedNoteIds]
+        : [note.id];
+
+    if (!isAlreadySelected) {
+      setSelectedNoteIds(e.shiftKey ? [...selectedNoteIds, note.id] : [note.id]);
+    }
 
     const startX = e.clientX;
     const startY = e.clientY;
     const origStep = note.step;
     const origDuration = note.durationSteps;
     const origRowIdx = ROLL_ROWS.findIndex((r) => r.note === note.note);
+    const snapshotMap = new Map<string, { step: number; rowIdx: number }>();
+
+    rollNotes.forEach((n) => {
+      if (movingIds.includes(n.id)) {
+        snapshotMap.set(n.id, {
+          step: n.step,
+          rowIdx: rowIndexMap.get(n.note) ?? origRowIdx,
+        });
+      }
+    });
+
     let lastAuditionedRow = origRowIdx;
     let didModify = false;
 
@@ -470,20 +506,45 @@ function LogicPianoRoll({
       } else {
         const deltaRows = Math.round((moveEv.clientY - startY) / rowHeight);
         const nextRowIdx = Math.min(ROLL_ROWS.length - 1, Math.max(0, origRowIdx + deltaRows));
-        const nextStep = Math.min(TOTAL_STEPS - origDuration, Math.max(0, origStep + deltaSteps));
-        const nextNoteName = ROLL_ROWS[nextRowIdx].note;
+        const appliedDeltaRows = nextRowIdx - origRowIdx;
 
-        if (nextRowIdx !== origRowIdx || nextStep !== origStep) didModify = true;
+        let minDeltaStep = -Infinity;
+        let maxDeltaStep = Infinity;
+        snapshotMap.forEach((snap) => {
+          minDeltaStep = Math.max(minDeltaStep, -snap.step);
+          const item = rollNotes.find((rn) => rn.id === note.id);
+          const itemDur = item ? item.durationSteps : origDuration;
+          maxDeltaStep = Math.min(maxDeltaStep, TOTAL_STEPS - itemDur - snap.step);
+        });
+        const appliedDeltaSteps = Math.min(maxDeltaStep, Math.max(minDeltaStep, deltaSteps));
+
+        if (appliedDeltaRows !== 0 || appliedDeltaSteps !== 0) {
+          didModify = true;
+        }
 
         if (nextRowIdx !== lastAuditionedRow) {
           lastAuditionedRow = nextRowIdx;
-          onTriggerNote(nextNoteName, 0.22);
+          onTriggerNote(ROLL_ROWS[nextRowIdx].note, 0.22);
         }
 
         setRollNotes((prev) =>
-          prev.map((n) =>
-            n.id === note.id ? { ...n, step: nextStep, note: nextNoteName } : n
-          )
+          prev.map((n) => {
+            const snap = snapshotMap.get(n.id);
+            if (!snap) return n;
+            const targetRow = Math.min(
+              ROLL_ROWS.length - 1,
+              Math.max(0, snap.rowIdx + appliedDeltaRows)
+            );
+            const targetStep = Math.min(
+              TOTAL_STEPS - n.durationSteps,
+              Math.max(0, snap.step + appliedDeltaSteps)
+            );
+            return {
+              ...n,
+              step: targetStep,
+              note: ROLL_ROWS[targetRow].note,
+            };
+          })
         );
       }
     };
@@ -500,27 +561,97 @@ function LogicPianoRoll({
 
   const handleGridMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const gridEl = e.currentTarget;
+    const rect = gridEl.getBoundingClientRect();
+    const startX = Math.max(0, Math.min(gridEl.clientWidth, e.clientX - rect.left));
+    const startY = Math.max(0, Math.min(gridEl.clientHeight, e.clientY - rect.top));
+    const additive = e.shiftKey;
+    const baseSelection = additive ? [...selectedNoteIds] : [];
 
-    const step = Math.min(TOTAL_STEPS - 1, Math.max(0, Math.floor(x / stepWidth)));
-    const rowIdx = Math.min(ROLL_ROWS.length - 1, Math.max(0, Math.floor(y / rowHeight)));
-    const row = ROLL_ROWS[rowIdx];
-    if (!row) return;
+    let hasDraggedPastThreshold = false;
+    let latestCurrX = startX;
+    let latestCurrY = startY;
 
-    const clampedDuration = Math.min(drawLengthSteps, TOTAL_STEPS - step);
-    const newNote: MidiRollNote = {
-      id: `${row.note}-${step}-${Date.now()}`,
-      note: row.note,
-      step,
-      durationSteps: clampedDuration,
+    const computeIntersectingIds = (x0: number, y0: number, x1: number, y1: number) => {
+      const left = Math.min(x0, x1);
+      const right = Math.max(x0, x1);
+      const top = Math.min(y0, y1);
+      const bottom = Math.max(y0, y1);
+
+      const matched: string[] = [];
+      for (const n of rollNotes) {
+        const rIdx = rowIndexMap.get(n.note);
+        if (rIdx === undefined) continue;
+        const noteLeft = n.step * stepWidth + 1;
+        const noteRight = noteLeft + Math.max(stepWidth - 2, n.durationSteps * stepWidth - 2);
+        const noteTop = rIdx * rowHeight + 1;
+        const noteBottom = noteTop + (rowHeight - 2);
+
+        const overlaps =
+          noteLeft <= right &&
+          noteRight >= left &&
+          noteTop <= bottom &&
+          noteBottom >= top;
+        if (overlaps) matched.push(n.id);
+      }
+      return Array.from(new Set([...baseSelection, ...matched]));
     };
 
-    setRollNotes((prev) => [...prev, newNote]);
-    setSelectedNoteId(newNote.id);
-    onUserEditedNotes();
-    onTriggerNote(row.note, 0.35);
+    const onMove = (moveEv: MouseEvent) => {
+      latestCurrX = Math.max(0, Math.min(gridEl.clientWidth, moveEv.clientX - rect.left));
+      latestCurrY = Math.max(0, Math.min(gridEl.clientHeight, moveEv.clientY - rect.top));
+
+      if (
+        !hasDraggedPastThreshold &&
+        Math.hypot(latestCurrX - startX, latestCurrY - startY) >= 4
+      ) {
+        hasDraggedPastThreshold = true;
+      }
+
+      if (hasDraggedPastThreshold) {
+        setMarquee({
+          startX,
+          startY,
+          currX: latestCurrX,
+          currY: latestCurrY,
+          additive,
+        });
+        setSelectedNoteIds(computeIntersectingIds(startX, startY, latestCurrX, latestCurrY));
+      }
+    };
+
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+
+      if (hasDraggedPastThreshold) {
+        setSelectedNoteIds(computeIntersectingIds(startX, startY, latestCurrX, latestCurrY));
+        setMarquee(null);
+        return;
+      }
+
+      setMarquee(null);
+      const step = Math.min(TOTAL_STEPS - 1, Math.max(0, Math.floor(startX / stepWidth)));
+      const rowIdx = Math.min(ROLL_ROWS.length - 1, Math.max(0, Math.floor(startY / rowHeight)));
+      const row = ROLL_ROWS[rowIdx];
+      if (!row) return;
+
+      const clampedDuration = Math.min(drawLengthSteps, TOTAL_STEPS - step);
+      const newNote: MidiRollNote = {
+        id: `${row.note}-${step}-${Date.now()}`,
+        note: row.note,
+        step,
+        durationSteps: clampedDuration,
+      };
+
+      setRollNotes((prev) => [...prev, newNote]);
+      setSelectedNoteIds([newNote.id]);
+      onUserEditedNotes();
+      onTriggerNote(row.note, 0.35);
+    };
+
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
   };
 
   const handleDropMidi = async (e: React.DragEvent) => {
@@ -535,12 +666,6 @@ function LogicPianoRoll({
     const buffer = await file.arrayBuffer();
     onImportMidiBuffer(buffer, file.name);
   };
-
-  const rowIndexMap = useMemo(() => {
-    const map = new Map<string, number>();
-    ROLL_ROWS.forEach((r, idx) => map.set(r.note, idx));
-    return map;
-  }, []);
 
   const gridWidth = TOTAL_STEPS * stepWidth;
   const gridHeight = ROLL_ROWS.length * rowHeight;
@@ -671,6 +796,12 @@ function LogicPianoRoll({
               ))}
             </div>
 
+            {selectedNoteIds.length > 1 && (
+              <span className="px-2 py-1 rounded-md text-[11px] font-mono font-semibold bg-cyan-500/15 border border-cyan-500/35 text-cyan-300">
+                {selectedNoteIds.length} selected
+              </span>
+            )}
+
             {isCustomUserMidi && hasPresetMidi && (
               <button
                 onClick={onResetToPresetMidi}
@@ -750,7 +881,7 @@ function LogicPianoRoll({
             <button
               onClick={() => {
                 onClearNotes();
-                setSelectedNoteId(null);
+                setSelectedNoteIds([]);
               }}
               className={`px-2.5 py-1 rounded-lg border text-xs font-medium ${
                 darkMode
@@ -769,7 +900,7 @@ function LogicPianoRoll({
             <button
               onClick={() => {
                 onClearNotes();
-                setSelectedNoteId(null);
+                setSelectedNoteIds([]);
               }}
               className="px-2.5 py-1 rounded-md bg-amber-500/25 hover:bg-amber-500/40 text-amber-100 font-semibold text-[11px] transition-colors"
             >
@@ -933,7 +1064,7 @@ function LogicPianoRoll({
                 {rollNotes.map((n) => {
                   const rowIdx = rowIndexMap.get(n.note);
                   if (rowIdx === undefined) return null;
-                  const isSelected = selectedNoteId === n.id;
+                  const isSelected = selectedSet.has(n.id);
 
                   return (
                     <div
@@ -942,14 +1073,14 @@ function LogicPianoRoll({
                       onDoubleClick={(e) => {
                         e.stopPropagation();
                         setRollNotes((prev) => prev.filter((item) => item.id !== n.id));
-                        if (selectedNoteId === n.id) setSelectedNoteId(null);
+                        setSelectedNoteIds((prev) => prev.filter((id) => id !== n.id));
                         onUserEditedNotes();
                       }}
                       onContextMenu={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
                         setRollNotes((prev) => prev.filter((item) => item.id !== n.id));
-                        if (selectedNoteId === n.id) setSelectedNoteId(null);
+                        setSelectedNoteIds((prev) => prev.filter((id) => id !== n.id));
                         onUserEditedNotes();
                       }}
                       style={{
@@ -958,7 +1089,7 @@ function LogicPianoRoll({
                         width: `${Math.max(stepWidth - 2, n.durationSteps * stepWidth - 2)}px`,
                         height: `${rowHeight - 2}px`,
                       }}
-                      title={`${n.note} • Drag to move, drag right edge to resize, double-click or right-click to delete`}
+                      title={`${n.note} • Drag selection box on empty grid to multi-select, drag note to move, double-click or right-click to delete`}
                       className={`absolute z-10 rounded-[4px] flex items-center justify-between pl-1.5 pr-1 cursor-grab active:cursor-grabbing shadow-sm transition-shadow ${
                         isSelected
                           ? "bg-gradient-to-r from-cyan-400 to-blue-500 ring-1 ring-white text-slate-950 font-bold"
@@ -977,6 +1108,18 @@ function LogicPianoRoll({
                   );
                 })}
 
+                {marquee && (
+                  <div
+                    style={{
+                      left: `${Math.min(marquee.startX, marquee.currX)}px`,
+                      top: `${Math.min(marquee.startY, marquee.currY)}px`,
+                      width: `${Math.abs(marquee.currX - marquee.startX)}px`,
+                      height: `${Math.abs(marquee.currY - marquee.startY)}px`,
+                    }}
+                    className="absolute z-20 border border-blue-400 bg-blue-500/20 pointer-events-none rounded-[2px]"
+                  />
+                )}
+
                 {currentStep !== null && (
                   <div
                     style={{ left: `${currentStep * stepWidth}px` }}
@@ -990,7 +1133,7 @@ function LogicPianoRoll({
 
         <div className="flex items-center justify-between text-[10px] font-mono opacity-45">
           <span>
-            Click grid to draw • Drag note to move • Drag right edge to resize • Double-click / Right-click / Delete to remove
+            Click grid to draw • Drag empty grid to select multiple notes • Drag selected notes together • Delete/Backspace to remove
           </span>
           <span className="hidden sm:inline">Drag &amp; drop any .MID file here (auto-detects BPM)</span>
         </div>
@@ -1200,7 +1343,6 @@ export default function ProdPresetsMarketplace() {
     }
   }, [activeTab, pianoRollOpen, stopSamplerAudio]);
 
-  // Load Live Catalog from Supabase
   useEffect(() => {
     async function loadCatalog() {
       setLoadingCatalog(true);
@@ -1261,7 +1403,6 @@ export default function ProdPresetsMarketplace() {
     loadCatalog();
   }, [supabase]);
 
-  // Auto-load preset's .mid file whenever activeAsset changes
   const loadPresetMidi = useCallback(
     async (asset: AudioAsset) => {
       setBpmDisclaimer(null);
@@ -1303,7 +1444,6 @@ export default function ProdPresetsMarketplace() {
     loadPresetMidi(activeAsset);
   }, [activeAsset?.id, loadPresetMidi]);
 
-  // Sync mobile HTML5 <audio> src when activeAsset changes
   useEffect(() => {
     const el = mobileAudioRef.current;
     if (!el || !activeAsset) return;
@@ -1318,7 +1458,6 @@ export default function ProdPresetsMarketplace() {
     }
   }, [activeAsset, getPublicStorageUrl]);
 
-  // Desktop Tone.js loading
   useEffect(() => {
     if (!activeAsset || isMobileViewport()) return;
     let cancelled = false;
@@ -1610,7 +1749,6 @@ export default function ProdPresetsMarketplace() {
     [getPublicStorageUrl]
   );
 
-  // Desktop 4-bar sprite slice trigger with slightly extended release tail within slice bounds
   const triggerSpriteSlice = useCallback(
     (noteName: string, velocity = 0.9, durationSec?: number) => {
       const buffer = spriteBufferRef.current;
@@ -1622,7 +1760,6 @@ export default function ProdPresetsMarketplace() {
       const offset = noteIndex * sliceDuration;
       const maxPlayable = Math.max(0.08, sliceDuration - 0.02);
 
-      // Slightly longer release envelope tail, capped safely inside the chromatic pitch slice
       const releaseSec = Math.min(1.05, Math.max(0.32, 0.25 + (envelope / 100) * 0.75));
       const now = Tone.now();
       const peakGain = Math.max(0.05, Math.min(1, velocity));
@@ -2328,7 +2465,6 @@ export default function ProdPresetsMarketplace() {
         className="hidden"
       />
 
-      {/* SLEEK LEFT STUDIO SIDEBAR */}
       <aside
         className={`hidden md:flex flex-col justify-between w-56 shrink-0 sticky top-0 h-screen border-r px-3.5 py-5 select-none ${
           darkMode ? "bg-[#09090b] border-white/[0.06]" : "bg-white border-slate-200"
@@ -2442,7 +2578,6 @@ export default function ProdPresetsMarketplace() {
         </div>
       </aside>
 
-      {/* MAIN CONTENT SHELL */}
       <div className="flex-1 min-w-0 flex flex-col">
         <header className="sticky top-0 z-20 backdrop-blur-xl border-b bg-[#09090b]/90 border-white/[0.06]">
           <div className="max-w-7xl mx-auto px-3 sm:px-7 h-16 flex items-center justify-between gap-2 sm:gap-4">
@@ -2603,7 +2738,6 @@ export default function ProdPresetsMarketplace() {
           )}
         </header>
 
-        {/* MAIN CATALOG CANVAS */}
         <main className="max-w-7xl w-full mx-auto px-4 sm:px-7 py-6 space-y-8">
           {checkoutBanner && (
             <div
@@ -3078,10 +3212,8 @@ export default function ProdPresetsMarketplace() {
         </main>
       </div>
 
-      {/* BOTTOM BAR: CLEAN MOBILE PREVIEW + DESKTOP PIANO ROLL & MIDI */}
       {showSynthDeck && activeAsset && (
         <footer className="fixed bottom-0 inset-x-0 z-30 border-t border-white/[0.08] bg-[#09090b]/95 backdrop-blur-2xl shadow-[0_-12px_40px_rgba(0,0,0,0.75)]">
-          {/* MOBILE (<768px): Compact Preview Bar + Emphasized Desktop Prompt */}
           <div className="md:hidden px-3.5 py-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -3134,7 +3266,6 @@ export default function ProdPresetsMarketplace() {
             </div>
           </div>
 
-          {/* DESKTOP (>=768px): Emphasized Piano Roll + MIDI Controls + Keyboard */}
           <div className="hidden md:block">
             {isPianoRollVisible && (
               <LogicPianoRoll
@@ -3389,7 +3520,6 @@ export default function ProdPresetsMarketplace() {
         </footer>
       )}
 
-      {/* AUTH MODAL */}
       {authModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-2xl border p-6 space-y-4 shadow-2xl bg-[#111216] border-white/10 text-zinc-100">
@@ -3538,7 +3668,6 @@ export default function ProdPresetsMarketplace() {
         </div>
       )}
 
-      {/* STRIPE SUBSCRIPTION MEMBERSHIP MODAL */}
       {paymentModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl border p-6 space-y-5 shadow-2xl bg-[#111216] border-white/10 text-zinc-100">
@@ -3658,7 +3787,6 @@ export default function ProdPresetsMarketplace() {
         </div>
       )}
 
-      {/* USER ACCOUNT DRAWER */}
       {accountOpen && user && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex justify-end">
           <div className="w-full max-w-md h-full p-6 flex flex-col justify-between overflow-y-auto bg-[#111216] text-zinc-100">
