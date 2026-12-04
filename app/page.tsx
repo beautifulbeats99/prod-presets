@@ -90,8 +90,9 @@ const SPRITE_HIGH_MIDI = 84;
 const SPRITE_NOTE_COUNT = 49;
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const FAST_CUT_SEC = 0.025;
-const PREVIEW_FADE_OUT_SEC = 0.04;
-const PREVIEW_FADE_IN_SEC = 0.03;
+const PREVIEW_FADE_OUT_SEC = 0.1;
+const PREVIEW_PAUSE_GAP_MS = 100;
+const PREVIEW_FADE_IN_SEC = 0.035;
 
 function midiNumberToNoteName(midiNum: number): string {
   const name = NOTE_NAMES[midiNum % 12];
@@ -1364,7 +1365,7 @@ export default function ProdPresetsMarketplace() {
         }
         player.dispose();
       } catch {}
-    }, Math.ceil(PREVIEW_FADE_OUT_SEC * 1000) + 25);
+    }, Math.ceil(PREVIEW_FADE_OUT_SEC * 1000) + 20);
   }, []);
 
   const stopPreviewAudio = useCallback(() => {
@@ -1383,7 +1384,7 @@ export default function ProdPresetsMarketplace() {
 
     const el = mobileAudioRef.current;
     if (el && !el.paused) {
-      void fadeMobileVolumeTo(el, 0, 50).then(() => {
+      void fadeMobileVolumeTo(el, 0, 100).then(() => {
         try {
           el.pause();
           el.currentTime = 0;
@@ -1394,16 +1395,19 @@ export default function ProdPresetsMarketplace() {
 
     const activePlayer = previewPlayerRef.current;
     previewPlayerRef.current = null;
-    if (previewGainRef.current) {
+    const gain = previewGainRef.current;
+    if (gain) {
       const now = Tone.now();
-      previewGainRef.current.gain.cancelScheduledValues(now);
-      previewGainRef.current.gain.setValueAtTime(
-        Math.max(0.0001, previewGainRef.current.gain.value),
-        now
-      );
-      previewGainRef.current.gain.linearRampToValueAtTime(0.0001, now + PREVIEW_FADE_OUT_SEC);
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + PREVIEW_FADE_OUT_SEC);
     }
-    schedulePlayerCleanup(activePlayer);
+    if (activePlayer) {
+      previewCleanupTimerRef.current = setTimeout(() => {
+        previewCleanupTimerRef.current = null;
+        schedulePlayerCleanup(activePlayer);
+      }, Math.ceil(PREVIEW_FADE_OUT_SEC * 1000) + 20);
+    }
 
     setIsPlayingPreview(false);
   }, [fadeMobileVolumeTo, schedulePlayerCleanup]);
@@ -1575,39 +1579,55 @@ export default function ProdPresetsMarketplace() {
       const prevPlayer = previewPlayerRef.current;
       previewPlayerRef.current = null;
       const now = Tone.now();
+      const hasPrevPlayer = Boolean(prevPlayer && prevPlayer.state === "started");
+      const fadeOutMs = hasPrevPlayer ? Math.ceil(PREVIEW_FADE_OUT_SEC * 1000) + 20 : 0;
+      const gapMs = hasPrevPlayer ? PREVIEW_PAUSE_GAP_MS : 30;
 
-      gain.gain.cancelScheduledValues(now);
-      gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
-      gain.gain.linearRampToValueAtTime(0.0001, now + PREVIEW_FADE_OUT_SEC);
+      if (hasPrevPlayer) {
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + PREVIEW_FADE_OUT_SEC);
+      } else {
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(0.0001, now);
+      }
 
       previewCleanupTimerRef.current = setTimeout(() => {
-        previewCleanupTimerRef.current = null;
-        schedulePlayerCleanup(prevPlayer);
+        if (hasPrevPlayer) {
+          schedulePlayerCleanup(prevPlayer);
+        } else if (prevPlayer) {
+          try {
+            prevPlayer.dispose();
+          } catch {}
+        }
 
-        if (token !== previewSwitchTokenRef.current || !previewGainRef.current) return;
+        previewCleanupTimerRef.current = setTimeout(() => {
+          previewCleanupTimerRef.current = null;
+          if (token !== previewSwitchTokenRef.current || !previewGainRef.current) return;
 
-        const player = new Tone.Player({
-          url: buf,
-          fadeIn: 0.015,
-          fadeOut: 0.02,
-        }).connect(previewGainRef.current);
+          const player = new Tone.Player({
+            url: buf,
+            fadeIn: 0,
+            fadeOut: 0.04,
+          }).connect(previewGainRef.current);
 
-        previewPlayerRef.current = player;
-        const startAt = Tone.now();
-        previewGainRef.current.gain.cancelScheduledValues(startAt);
-        previewGainRef.current.gain.setValueAtTime(0.0001, startAt);
-        previewGainRef.current.gain.linearRampToValueAtTime(1, startAt + PREVIEW_FADE_IN_SEC);
+          previewPlayerRef.current = player;
+          const startAt = Tone.now();
+          previewGainRef.current.gain.cancelScheduledValues(startAt);
+          previewGainRef.current.gain.setValueAtTime(0.0001, startAt);
+          previewGainRef.current.gain.exponentialRampToValueAtTime(1, startAt + PREVIEW_FADE_IN_SEC);
 
-        const playDur = buf.duration || 8;
-        player.start(startAt, 0, playDur);
-        setIsPlayingPreview(true);
-        if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
-        previewTimeoutRef.current = setTimeout(() => {
-          if (token === previewSwitchTokenRef.current) {
-            setIsPlayingPreview(false);
-          }
-        }, playDur * 1000);
-      }, Math.ceil(PREVIEW_FADE_OUT_SEC * 1000) + 8);
+          const playDur = buf.duration || 8;
+          player.start(startAt, 0, playDur);
+          setIsPlayingPreview(true);
+          if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
+          previewTimeoutRef.current = setTimeout(() => {
+            if (token === previewSwitchTokenRef.current) {
+              setIsPlayingPreview(false);
+            }
+          }, playDur * 1000);
+        }, gapMs);
+      }, fadeOutMs);
     },
     [ensureAudioBuses, schedulePlayerCleanup]
   );
@@ -1880,21 +1900,25 @@ export default function ProdPresetsMarketplace() {
       if (!el) return;
 
       try {
-        if (!el.paused) {
-          await fadeMobileVolumeTo(el, 0, 50);
+        const wasPlaying = !el.paused;
+        if (wasPlaying) {
+          await fadeMobileVolumeTo(el, 0, 100);
           if (token !== previewSwitchTokenRef.current) return;
           try {
             el.pause();
             el.currentTime = 0;
           } catch {}
+          await new Promise((r) => setTimeout(r, PREVIEW_PAUSE_GAP_MS));
+          if (token !== previewSwitchTokenRef.current) return;
         }
+
         el.volume = 0;
         el.src = previewUrl;
         el.currentTime = 0;
         setIsPlayingPreview(true);
         await el.play();
         if (token !== previewSwitchTokenRef.current) return;
-        await fadeMobileVolumeTo(el, 1, 40);
+        await fadeMobileVolumeTo(el, 1, 45);
       } catch (err) {
         if (token !== previewSwitchTokenRef.current) return;
         console.error("Mobile audio play failed:", err);
