@@ -1046,12 +1046,16 @@ export default function ProdPresetsMarketplace() {
   const [isSampleReady, setIsSampleReady] = useState(false);
   const [isSpriteReady, setIsSpriteReady] = useState(false);
   const [sampleError, setSampleError] = useState<string | null>(null);
+  const [mobileKeyStatus, setMobileKeyStatus] = useState<string>("Keys Loading...");
   const [activeNotes, setActiveNotes] = useState<string[]>([]);
   const [dockMinimized, setDockMinimized] = useState(false);
   const [homeDeckVisible, setHomeDeckVisible] = useState(false);
 
-  // Mobile native HTML5 <audio> element for full-track preset preview playback
+  // Mobile native HTML5 <audio> for full-track preset preview + native Web Audio for sprite note slicing
   const mobileAudioRef = useRef<HTMLAudioElement | null>(null);
+  const nativeSpriteCtxRef = useRef<AudioContext | null>(null);
+  const nativeSpriteBufferRef = useRef<AudioBuffer | null>(null);
+  const activeNativeSpriteSourcesRef = useRef<AudioBufferSourceNode[]>([]);
 
   // Hardware USB / Bluetooth Web MIDI State (Desktop)
   const [midiSupported, setMidiSupported] = useState(false);
@@ -1077,7 +1081,7 @@ export default function ProdPresetsMarketplace() {
 
   const envelope = 35;
 
-  // Audio graph: preview player + 4-bar sprite slicer buffer
+  // Desktop Tone.js audio graph
   const previewPlayerRef = useRef<Tone.Player | null>(null);
   const spriteBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
   const activeSpriteVoicesRef = useRef<VoiceMap>(new Map());
@@ -1091,6 +1095,28 @@ export default function ProdPresetsMarketplace() {
   const isMobileViewport = useCallback(() => {
     if (typeof window === "undefined") return false;
     return window.innerWidth < 768;
+  }, []);
+
+  const getNativeSpriteContext = useCallback((): AudioContext | null => {
+    if (typeof window === "undefined") return null;
+    if (!nativeSpriteCtxRef.current) {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
+      nativeSpriteCtxRef.current = new AudioCtx();
+    }
+    return nativeSpriteCtxRef.current;
+  }, []);
+
+  const stopNativeSpriteVoices = useCallback(() => {
+    activeNativeSpriteSourcesRef.current.forEach((src) => {
+      try {
+        src.stop();
+        src.disconnect();
+      } catch {}
+    });
+    activeNativeSpriteSourcesRef.current = [];
   }, []);
 
   const isPianoRollVisible = pianoRollOpen && activeTab !== "Home" && !!activeAsset;
@@ -1163,6 +1189,7 @@ export default function ProdPresetsMarketplace() {
   }, [rampGain, stopMobileHtmlAudio]);
 
   const stopSamplerAudio = useCallback(() => {
+    stopNativeSpriteVoices();
     rampGain(samplerGainRef.current, 0, FAST_CUT_SEC);
 
     const now = Tone.now();
@@ -1181,7 +1208,7 @@ export default function ProdPresetsMarketplace() {
     heldMidiNotesRef.current.clear();
     sustainedNotesRef.current.clear();
     setActiveNotes([]);
-  }, [rampGain]);
+  }, [rampGain, stopNativeSpriteVoices]);
 
   const stopAllAudio = useCallback(() => {
     stopPreviewAudio();
@@ -1317,13 +1344,14 @@ export default function ProdPresetsMarketplace() {
     }
   }, [activeAsset, getPublicStorageUrl]);
 
-  // Load 4-bar sprite buffer for individual note slicing on both mobile touch piano and desktop
+  // Fetch & decode 4-bar sprite with native Web Audio for mobile Safari, and Tone.js for desktop
   useEffect(() => {
     if (!activeAsset) return;
     let cancelled = false;
     const targetAssetId = activeAsset.id;
 
     loadedAssetIdRef.current = null;
+    nativeSpriteBufferRef.current = null;
     sustainPedalDownRef.current = false;
     heldMidiNotesRef.current.clear();
     sustainedNotesRef.current.clear();
@@ -1332,6 +1360,73 @@ export default function ProdPresetsMarketplace() {
     setIsSpriteReady(false);
     setSampleError(null);
 
+    const previewUrl = getPublicStorageUrl(activeAsset.previewPath);
+    const spriteUrl = getPublicStorageUrl(activeAsset.spritePath);
+    const mobile = isMobileViewport();
+
+    if (!spriteUrl) {
+      setMobileKeyStatus("No keys");
+    } else {
+      setMobileKeyStatus("Keys Loading...");
+    }
+
+    if (mobile) {
+      setIsSampleReady(Boolean(previewUrl));
+
+      if (spriteUrl) {
+        const ctx = getNativeSpriteContext();
+        if (!ctx) {
+          setMobileKeyStatus("Keys unavailable");
+        } else {
+          fetch(spriteUrl, { cache: "default" })
+            .then((res) => {
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              return res.arrayBuffer();
+            })
+            .then((arrBuf) => {
+              if (cancelled) return null;
+              return new Promise<AudioBuffer>((resolve, reject) => {
+                try {
+                  const maybePromise = ctx.decodeAudioData(
+                    arrBuf.slice(0),
+                    (decoded) => resolve(decoded),
+                    (err) => reject(err || new Error("Decode error"))
+                  );
+                  if (
+                    maybePromise &&
+                    typeof (maybePromise as Promise<AudioBuffer>).then === "function"
+                  ) {
+                    (maybePromise as Promise<AudioBuffer>).then(resolve).catch(reject);
+                  }
+                } catch (err) {
+                  reject(err);
+                }
+              });
+            })
+            .then((decoded) => {
+              if (cancelled || !decoded) return;
+              nativeSpriteBufferRef.current = decoded;
+              loadedAssetIdRef.current = targetAssetId;
+              setIsSpriteReady(true);
+              setMobileKeyStatus("Keys Ready");
+            })
+            .catch((err: unknown) => {
+              if (cancelled) return;
+              const msg = err instanceof Error ? err.message : "Keys error";
+              console.error("Failed to load mobile sprite:", spriteUrl, err);
+              setMobileKeyStatus(msg);
+            });
+        }
+      }
+
+      return () => {
+        cancelled = true;
+        loadedAssetIdRef.current = null;
+        nativeSpriteBufferRef.current = null;
+      };
+    }
+
+    // Desktop Tone.js loading
     if (previewPlayerRef.current) {
       try {
         previewPlayerRef.current.stop();
@@ -1349,14 +1444,10 @@ export default function ProdPresetsMarketplace() {
 
     ensureAudioBuses();
 
-    const previewUrl = getPublicStorageUrl(activeAsset.previewPath);
-    const spriteUrl = getPublicStorageUrl(activeAsset.spritePath);
-    const mobile = isMobileViewport();
-
     let previewBuf: Tone.ToneAudioBuffer | null = null;
     let spriteBuf: Tone.ToneAudioBuffer | null = null;
 
-    if (!mobile && previewUrl) {
+    if (previewUrl) {
       previewBuf = new Tone.ToneAudioBuffer(
         previewUrl,
         () => {
@@ -1390,8 +1481,6 @@ export default function ProdPresetsMarketplace() {
           setSampleError("Preview not found");
         }
       );
-    } else if (mobile && previewUrl) {
-      setIsSampleReady(true);
     }
 
     if (spriteUrl) {
@@ -1433,6 +1522,7 @@ export default function ProdPresetsMarketplace() {
     activeAsset?.previewPath,
     activeAsset?.spritePath,
     getPublicStorageUrl,
+    getNativeSpriteContext,
     ensureAudioBuses,
     isMobileViewport,
     rampGain,
@@ -1612,7 +1702,55 @@ export default function ProdPresetsMarketplace() {
     [getPublicStorageUrl]
   );
 
-  // Trigger an individual sliced note from the 4-bar chromatic sprite (duration / 49)
+  // Mobile Safari native Web Audio sprite slice trigger (synchronous ctx.resume inside touch gesture)
+  const triggerMobileNativeSpriteNote = useCallback(
+    (noteName: string) => {
+      stopPreviewAudio();
+      stopNativeSpriteVoices();
+      setActiveNotes([noteName]);
+
+      const ctx = getNativeSpriteContext();
+      const buffer = nativeSpriteBufferRef.current;
+      if (!ctx || !buffer) return;
+
+      if (ctx.state !== "running") {
+        void ctx.resume();
+      }
+
+      const midiNum = getMidiNumberForNoteName(noteName);
+      const sliceDuration = buffer.duration / SPRITE_NOTE_COUNT;
+      const noteIndex = Math.min(SPRITE_NOTE_COUNT - 1, Math.max(0, midiNum - SPRITE_LOW_MIDI));
+      const offset = noteIndex * sliceDuration;
+      const maxPlayable = Math.max(0.08, Math.min(1.4, sliceDuration - 0.02));
+
+      const now = ctx.currentTime;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.9, now);
+      gain.gain.setValueAtTime(0.9, now + Math.max(0.02, maxPlayable - 0.03));
+      gain.gain.linearRampToValueAtTime(0.0001, now + maxPlayable);
+      gain.connect(ctx.destination);
+
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(gain);
+      source.onended = () => {
+        try {
+          source.disconnect();
+          gain.disconnect();
+        } catch {}
+        activeNativeSpriteSourcesRef.current = activeNativeSpriteSourcesRef.current.filter(
+          (s) => s !== source
+        );
+        setActiveNotes((prev) => prev.filter((n) => n !== noteName));
+      };
+
+      activeNativeSpriteSourcesRef.current.push(source);
+      source.start(now, offset, maxPlayable);
+    },
+    [getNativeSpriteContext, stopNativeSpriteVoices, stopPreviewAudio]
+  );
+
+  // Desktop 4-bar sprite slice trigger
   const triggerSpriteSlice = useCallback(
     (noteName: string, velocity = 0.9, durationSec?: number) => {
       const buffer = spriteBufferRef.current;
@@ -3037,7 +3175,7 @@ export default function ProdPresetsMarketplace() {
         </main>
       </div>
 
-      {/* BOTTOM BAR: MOBILE INDIVIDUAL-NOTE TOUCH PIANO + STREAMLINED DESKTOP SYNTH DECK */}
+      {/* BOTTOM BAR: MOBILE NATIVE SPRITE TOUCH PIANO + EMPHASIZED DESKTOP PIANO ROLL & MIDI */}
       {showSynthDeck && activeAsset && (
         <footer
           className={`fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-2xl transition-colors ${
@@ -3046,7 +3184,7 @@ export default function ProdPresetsMarketplace() {
               : "bg-white/95 border-slate-200 shadow-[0_-8px_24px_rgba(15,23,42,0.06)]"
           }`}
         >
-          {/* MOBILE (<768px): Individual-Note Touch Piano + Play/Stop Preview + Desktop Hint */}
+          {/* MOBILE (<768px): Individual-Note Native Web Audio Touch Piano + Play/Stop Preview + Desktop Hint */}
           <div className="md:hidden px-3.5 py-2.5 space-y-2">
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -3069,11 +3207,15 @@ export default function ProdPresetsMarketplace() {
                       {activeAsset.engine}
                     </span>
                     <span
-                      className={`text-[9px] font-mono ${
-                        isSpriteReady ? "text-emerald-400" : "text-amber-400"
+                      className={`text-[9px] font-mono truncate ${
+                        isSpriteReady
+                          ? "text-emerald-400"
+                          : mobileKeyStatus === "Keys Loading..."
+                          ? "text-amber-400"
+                          : "text-rose-400"
                       }`}
                     >
-                      {isSpriteReady ? "• Keys Ready" : "• Keys Loading..."}
+                      • {mobileKeyStatus}
                     </span>
                   </div>
                   <div className="text-xs font-bold truncate">{activeAsset.filename}</div>
@@ -3113,11 +3255,8 @@ export default function ProdPresetsMarketplace() {
                     key={k.note}
                     onPointerDown={(e) => {
                       e.preventDefault();
-                      void handlePressNote(k.note, k.freq);
+                      triggerMobileNativeSpriteNote(k.note);
                     }}
-                    onPointerUp={() => handleReleaseNote(k.note)}
-                    onPointerLeave={() => handleReleaseNote(k.note)}
-                    onPointerCancel={() => handleReleaseNote(k.note)}
                     className={`flex-1 h-full border flex flex-col justify-end items-center pb-0.5 transition-all touch-none ${
                       isPressed
                         ? "bg-blue-600 text-white border-blue-500"
@@ -3144,11 +3283,8 @@ export default function ProdPresetsMarketplace() {
                       onPointerDown={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
-                        void handlePressNote(k.note, k.freq);
+                        triggerMobileNativeSpriteNote(k.note);
                       }}
-                      onPointerUp={() => handleReleaseNote(k.note)}
-                      onPointerLeave={() => handleReleaseNote(k.note)}
-                      onPointerCancel={() => handleReleaseNote(k.note)}
                       className={`pointer-events-auto absolute top-0 w-[6%] h-[58%] rounded-b z-10 transition-all touch-none ${
                         isPressed ? "bg-blue-500" : "bg-slate-900 active:bg-slate-700"
                       }`}
