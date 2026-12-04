@@ -95,9 +95,8 @@ const SPRITE_HIGH_MIDI = 84;
 const SPRITE_NOTE_COUNT = 49;
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const FAST_CUT_SEC = 0.015;
-// Time constants for exponential setTargetAtTime (~4x time constant = 98% complete)
-const PREVIEW_FADE_OUT_TC = 0.03; // ~120ms smooth exponential fade-out
-const PREVIEW_FADE_IN_TC = 0.025; // ~100ms smooth exponential fade-in
+const PREVIEW_FADE_OUT_TC = 0.03;
+const PREVIEW_FADE_IN_TC = 0.025;
 
 function midiNumberToNoteName(midiNum: number): string {
   const name = NOTE_NAMES[midiNum % 12];
@@ -1281,6 +1280,12 @@ export default function ProdPresetsMarketplace() {
   const previewTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoPlayAfterLoadRef = useRef<boolean>(false);
 
+  // Always start at the top when navigating to a different page or pack view
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
+  }, [activeTab, selectedPack?.id]);
+
   const isMobileViewport = useCallback(() => {
     if (typeof window === "undefined") return false;
     return window.innerWidth < 768;
@@ -1335,7 +1340,6 @@ export default function ProdPresetsMarketplace() {
     gainNode.gain.linearRampToValueAtTime(Math.max(0.0001, target), now + rampSec);
   }, []);
 
-  // Sample-accurate Web Audio exponential fade-out & cleanup (no Tone.Signal lookAhead offset)
   const releasePreviewVoice = useCallback((voice: ActivePreviewVoice | null) => {
     if (!voice) return;
     const rawCtx = Tone.getContext().rawContext;
@@ -1536,7 +1540,6 @@ export default function ProdPresetsMarketplace() {
         previewTimeoutRef.current = null;
       }
 
-      // Immediately start exponential fade-out on any playing preview voice
       const outgoingVoice = activePreviewVoiceRef.current;
       activePreviewVoiceRef.current = null;
       releasePreviewVoice(outgoingVoice);
@@ -1546,7 +1549,6 @@ export default function ProdPresetsMarketplace() {
       const source = rawCtx.createBufferSource();
       source.buffer = audioBuffer;
 
-      // Connect sample-accurate native GainNode straight to destination
       const now = rawCtx.currentTime;
       gainNode.gain.setValueAtTime(0, now);
       gainNode.gain.setTargetAtTime(1, now, PREVIEW_FADE_IN_TC);
@@ -1558,7 +1560,6 @@ export default function ProdPresetsMarketplace() {
       activePreviewVoiceRef.current = voice;
 
       const playDur = audioBuffer.duration || 8;
-      // Schedule an automatic sample-accurate fade-out right before the clip ends
       const endFadeStart = now + Math.max(0.05, playDur - PREVIEW_FADE_OUT_TC * 4);
       gainNode.gain.setTargetAtTime(0, endFadeStart, PREVIEW_FADE_OUT_TC);
 
