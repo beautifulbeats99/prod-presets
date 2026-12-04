@@ -67,8 +67,8 @@ interface SpriteVoice {
 type VoiceMap = Map<string, SpriteVoice[]>;
 
 interface ActivePreviewVoice {
-  player: Tone.Player;
-  gain: Tone.Gain;
+  source: AudioBufferSourceNode;
+  gainNode: GainNode;
 }
 
 interface MidiMessageEventLike {
@@ -95,8 +95,9 @@ const SPRITE_HIGH_MIDI = 84;
 const SPRITE_NOTE_COUNT = 49;
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const FAST_CUT_SEC = 0.015;
-const DESKTOP_PREVIEW_FADE_OUT_SEC = 0.12;
-const DESKTOP_PREVIEW_FADE_IN_SEC = 0.1;
+// Time constants for exponential setTargetAtTime (~4x time constant = 98% complete)
+const PREVIEW_FADE_OUT_TC = 0.03; // ~120ms smooth exponential fade-out
+const PREVIEW_FADE_IN_TC = 0.025; // ~100ms smooth exponential fade-in
 
 function midiNumberToNoteName(midiNum: number): string {
   const name = NOTE_NAMES[midiNum % 12];
@@ -1271,7 +1272,6 @@ export default function ProdPresetsMarketplace() {
   const previewBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
   const activePreviewVoiceRef = useRef<ActivePreviewVoice | null>(null);
   const previewSwitchTokenRef = useRef<number>(0);
-  const previewCleanupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const spriteBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
   const activeSpriteVoicesRef = useRef<VoiceMap>(new Map());
   const loadedAssetIdRef = useRef<string | null>(null);
@@ -1335,24 +1335,23 @@ export default function ProdPresetsMarketplace() {
     gainNode.gain.linearRampToValueAtTime(Math.max(0.0001, target), now + rampSec);
   }, []);
 
-  const releasePreviewVoice = useCallback((voice: ActivePreviewVoice | null, fadeOutSec: number) => {
+  // Sample-accurate Web Audio exponential fade-out & cleanup (no Tone.Signal lookAhead offset)
+  const releasePreviewVoice = useCallback((voice: ActivePreviewVoice | null) => {
     if (!voice) return;
-    const now = Tone.now();
+    const rawCtx = Tone.getContext().rawContext;
+    const now = rawCtx.currentTime;
     try {
-      voice.gain.gain.cancelScheduledValues(now);
-      voice.gain.gain.setValueAtTime(Math.max(0.0001, voice.gain.gain.value), now);
-      voice.gain.gain.linearRampToValueAtTime(0.0001, now + fadeOutSec);
+      voice.gainNode.gain.cancelScheduledValues(now);
+      voice.gainNode.gain.setTargetAtTime(0, now, PREVIEW_FADE_OUT_TC);
     } catch {}
 
     setTimeout(() => {
       try {
-        if (voice.player.state === "started") {
-          voice.player.stop();
-        }
-        voice.player.dispose();
-        voice.gain.dispose();
+        voice.source.stop();
+        voice.source.disconnect();
+        voice.gainNode.disconnect();
       } catch {}
-    }, Math.ceil(fadeOutSec * 1000) + 15);
+    }, Math.ceil(PREVIEW_FADE_OUT_TC * 5 * 1000) + 20);
   }, []);
 
   const stopPreviewAudio = useCallback(() => {
@@ -1365,14 +1364,9 @@ export default function ProdPresetsMarketplace() {
       previewTimeoutRef.current = null;
     }
 
-    if (previewCleanupTimerRef.current) {
-      clearTimeout(previewCleanupTimerRef.current);
-      previewCleanupTimerRef.current = null;
-    }
-
     const currentVoice = activePreviewVoiceRef.current;
     activePreviewVoiceRef.current = null;
-    releasePreviewVoice(currentVoice, DESKTOP_PREVIEW_FADE_OUT_SEC);
+    releasePreviewVoice(currentVoice);
 
     setIsPlayingPreview(false);
   }, [releasePreviewVoice, stopMobileHtmlAudio]);
@@ -1531,57 +1525,64 @@ export default function ProdPresetsMarketplace() {
 
   const startDesktopPreviewWithFades = useCallback(
     (buf: Tone.ToneAudioBuffer) => {
+      const audioBuffer = buf.get();
+      if (!audioBuffer) return;
+
       const token = ++previewSwitchTokenRef.current;
       ensureAudioBuses();
-      if (!previewGainRef.current) return;
 
       if (previewTimeoutRef.current) {
         clearTimeout(previewTimeoutRef.current);
         previewTimeoutRef.current = null;
       }
 
-      if (previewCleanupTimerRef.current) {
-        clearTimeout(previewCleanupTimerRef.current);
-        previewCleanupTimerRef.current = null;
-      }
-
+      // Immediately start exponential fade-out on any playing preview voice
       const outgoingVoice = activePreviewVoiceRef.current;
       activePreviewVoiceRef.current = null;
-      const hadOutgoing = Boolean(outgoingVoice);
-      releasePreviewVoice(outgoingVoice, DESKTOP_PREVIEW_FADE_OUT_SEC);
+      releasePreviewVoice(outgoingVoice);
 
-      const startDelayMs = hadOutgoing ? Math.ceil(DESKTOP_PREVIEW_FADE_OUT_SEC * 1000) + 10 : 0;
+      const rawCtx = Tone.getContext().rawContext;
+      const gainNode = rawCtx.createGain();
+      const source = rawCtx.createBufferSource();
+      source.buffer = audioBuffer;
 
-      previewCleanupTimerRef.current = setTimeout(() => {
-        previewCleanupTimerRef.current = null;
-        if (token !== previewSwitchTokenRef.current || !previewGainRef.current) return;
+      // Connect sample-accurate native GainNode straight to destination
+      const now = rawCtx.currentTime;
+      gainNode.gain.setValueAtTime(0, now);
+      gainNode.gain.setTargetAtTime(1, now, PREVIEW_FADE_IN_TC);
 
-        const voiceGain = new Tone.Gain(0.0001).connect(previewGainRef.current);
-        const player = new Tone.Player({
-          url: buf,
-          fadeIn: 0,
-          fadeOut: 0,
-        }).connect(voiceGain);
+      source.connect(gainNode);
+      gainNode.connect(rawCtx.destination);
 
-        activePreviewVoiceRef.current = { player, gain: voiceGain };
+      const voice: ActivePreviewVoice = { source, gainNode };
+      activePreviewVoiceRef.current = voice;
 
-        const startAt = Tone.now();
-        voiceGain.gain.cancelScheduledValues(startAt);
-        voiceGain.gain.setValueAtTime(0.0001, startAt);
-        voiceGain.gain.linearRampToValueAtTime(1, startAt + DESKTOP_PREVIEW_FADE_IN_SEC);
+      const playDur = audioBuffer.duration || 8;
+      // Schedule an automatic sample-accurate fade-out right before the clip ends
+      const endFadeStart = now + Math.max(0.05, playDur - PREVIEW_FADE_OUT_TC * 4);
+      gainNode.gain.setTargetAtTime(0, endFadeStart, PREVIEW_FADE_OUT_TC);
 
-        const playDur = buf.duration || 8;
-        player.start(startAt, 0, playDur);
-        setIsPlayingPreview(true);
+      source.start(now, 0, playDur);
+      setIsPlayingPreview(true);
 
-        previewTimeoutRef.current = setTimeout(() => {
-          if (token === previewSwitchTokenRef.current) {
-            releasePreviewVoice(activePreviewVoiceRef.current, DESKTOP_PREVIEW_FADE_OUT_SEC);
-            activePreviewVoiceRef.current = null;
-            setIsPlayingPreview(false);
-          }
-        }, playDur * 1000);
-      }, startDelayMs);
+      source.onended = () => {
+        try {
+          source.disconnect();
+          gainNode.disconnect();
+        } catch {}
+        if (activePreviewVoiceRef.current === voice) {
+          activePreviewVoiceRef.current = null;
+        }
+        if (token === previewSwitchTokenRef.current) {
+          setIsPlayingPreview(false);
+        }
+      };
+
+      previewTimeoutRef.current = setTimeout(() => {
+        if (token === previewSwitchTokenRef.current) {
+          setIsPlayingPreview(false);
+        }
+      }, playDur * 1000);
     },
     [ensureAudioBuses, releasePreviewVoice]
   );
