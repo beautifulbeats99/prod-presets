@@ -1076,7 +1076,7 @@ export default function ProdPresetsMarketplace() {
   const [importedMidiName, setImportedMidiName] = useState<string | null>(null);
   const midiFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const envelope = 35;
+  const envelope = 45;
 
   // Desktop Tone.js audio graph
   const previewPlayerRef = useRef<Tone.Player | null>(null);
@@ -1318,7 +1318,7 @@ export default function ProdPresetsMarketplace() {
     }
   }, [activeAsset, getPublicStorageUrl]);
 
-  // Desktop Tone.js loading (mobile uses clean native HTML5 <audio> previews without sprite loading)
+  // Desktop Tone.js loading
   useEffect(() => {
     if (!activeAsset || isMobileViewport()) return;
     let cancelled = false;
@@ -1610,7 +1610,7 @@ export default function ProdPresetsMarketplace() {
     [getPublicStorageUrl]
   );
 
-  // Desktop 4-bar sprite slice trigger
+  // Desktop 4-bar sprite slice trigger with natural release tail so short MIDI notes ring smoothly
   const triggerSpriteSlice = useCallback(
     (noteName: string, velocity = 0.9, durationSec?: number) => {
       const buffer = spriteBufferRef.current;
@@ -1620,38 +1620,51 @@ export default function ProdPresetsMarketplace() {
       const sliceDuration = buffer.duration / SPRITE_NOTE_COUNT;
       const noteIndex = Math.min(SPRITE_NOTE_COUNT - 1, Math.max(0, midiNum - SPRITE_LOW_MIDI));
       const offset = noteIndex * sliceDuration;
-      const maxPlayable = Math.max(0.05, sliceDuration - 0.02);
-      const releaseSec = 0.12 + (envelope / 100) * 0.65;
+      const maxPlayable = Math.max(0.08, sliceDuration - 0.02);
 
+      // Smooth release envelope tail so notes don't cut off abruptly before the next MIDI note
+      const releaseSec = Math.min(0.75, Math.max(0.28, 0.22 + (envelope / 100) * 0.55));
       const now = Tone.now();
-      const gain = new Tone.Gain(Math.max(0.05, Math.min(1, velocity))).connect(
-        samplerGainRef.current
-      );
+      const peakGain = Math.max(0.05, Math.min(1, velocity));
+
+      // Crossfade out any lingering voice on the exact same note to prevent clipping
+      const priorVoices = activeSpriteVoicesRef.current.get(noteName) ?? [];
+      if (priorVoices.length > 0) {
+        priorVoices.forEach(({ source: oldSrc, gain: oldGain }) => {
+          try {
+            oldGain.gain.cancelScheduledValues(now);
+            oldGain.gain.setValueAtTime(oldGain.gain.value, now);
+            oldGain.gain.linearRampToValueAtTime(0.0001, now + FAST_CUT_SEC);
+            oldSrc.stop(now + FAST_CUT_SEC + 0.01);
+          } catch {}
+        });
+        activeSpriteVoicesRef.current.delete(noteName);
+      }
+
+      const gain = new Tone.Gain(peakGain).connect(samplerGainRef.current);
       const source = new Tone.ToneBufferSource({
         url: buffer,
-        fadeOut: 0.02,
+        fadeOut: Math.min(0.04, releaseSec * 0.25),
       }).connect(gain);
 
       if (durationSec !== undefined) {
-        const playDur = Math.min(durationSec + releaseSec * 0.35, maxPlayable);
-        gain.gain.setValueAtTime(Math.max(0.05, Math.min(1, velocity)), now);
-        gain.gain.setValueAtTime(
-          Math.max(0.05, Math.min(1, velocity)),
-          now + Math.max(0.02, playDur - 0.04)
-        );
-        gain.gain.linearRampToValueAtTime(0.0001, now + playDur);
+        const holdEnd = Math.min(maxPlayable - 0.04, Math.max(0.05, durationSec));
+        const totalDur = Math.min(maxPlayable, Math.max(holdEnd + 0.05, holdEnd + releaseSec));
+
+        gain.gain.setValueAtTime(peakGain, now);
+        gain.gain.setValueAtTime(peakGain, now + holdEnd);
+        gain.gain.linearRampToValueAtTime(0.0001, now + totalDur);
+
         source.onended = () => {
           try {
             source.dispose();
             gain.dispose();
           } catch {}
         };
-        source.start(now, offset, playDur);
+        source.start(now, offset, totalDur);
       } else {
         const voice: SpriteVoice = { source, gain };
-        const existing = activeSpriteVoicesRef.current.get(noteName) ?? [];
-        existing.push(voice);
-        activeSpriteVoicesRef.current.set(noteName, existing);
+        activeSpriteVoicesRef.current.set(noteName, [voice]);
 
         source.onended = () => {
           const list = activeSpriteVoicesRef.current.get(noteName);
@@ -1700,7 +1713,8 @@ export default function ProdPresetsMarketplace() {
       const activeNames: string[] = [];
 
       for (const item of notesAtStep) {
-        const durSec = Math.max(0.12, (item.durationSteps * stepMs) / 1000);
+        const effectiveSteps = Math.max(4, item.durationSteps);
+        const durSec = Math.max(0.2, (effectiveSteps * stepMs) / 1000);
         triggerTimedNote(item.note, durSec);
         activeNames.push(item.note);
       }
@@ -1790,7 +1804,7 @@ export default function ProdPresetsMarketplace() {
       const voices = activeSpriteVoicesRef.current.get(noteName);
       if (!voices || voices.length === 0) return;
 
-      const releaseSec = 0.12 + (envelope / 100) * 0.65;
+      const releaseSec = 0.25 + (envelope / 100) * 0.65;
       const now = Tone.now();
       voices.forEach(({ source, gain }) => {
         try {
@@ -2296,7 +2310,7 @@ export default function ProdPresetsMarketplace() {
     <div
       className={`min-h-screen flex transition-colors duration-200 ${
         !showSynthDeck ? "pb-12" : isPianoRollVisible ? "pb-[430px]" : "pb-36 md:pb-48"
-      } ${darkMode ? "bg-[#09090b] text-zinc-100" : "bg-[#09090b] text-zinc-100"}`}
+      } bg-[#09090b] text-zinc-100`}
     >
       <audio
         ref={mobileAudioRef}
@@ -2431,11 +2445,7 @@ export default function ProdPresetsMarketplace() {
 
       {/* MAIN CONTENT SHELL */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header
-          className={`sticky top-0 z-20 backdrop-blur-xl border-b ${
-            darkMode ? "bg-[#09090b]/90 border-white/[0.06]" : "bg-[#09090b]/95 border-white/[0.06]"
-          }`}
-        >
+        <header className="sticky top-0 z-20 backdrop-blur-xl border-b bg-[#09090b]/90 border-white/[0.06]">
           <div className="max-w-7xl mx-auto px-3 sm:px-7 h-16 flex items-center justify-between gap-2 sm:gap-4">
             {/* Mobile Left: Logo + Tab Selector + Circular Search Icon */}
             <div className="flex md:hidden items-center gap-1.5 min-w-0">
@@ -2564,7 +2574,6 @@ export default function ProdPresetsMarketplace() {
             </div>
           </div>
 
-          {/* Expandable Mobile Search Bar when Search Circle is Tapped */}
           {mobileSearchOpen && (
             <div className="md:hidden px-3 pb-2.5">
               <div className="relative">
@@ -3076,7 +3085,7 @@ export default function ProdPresetsMarketplace() {
       {/* BOTTOM BAR: CLEAN MOBILE PREVIEW + DESKTOP PIANO ROLL & MIDI */}
       {showSynthDeck && activeAsset && (
         <footer className="fixed bottom-0 inset-x-0 z-30 border-t border-white/[0.08] bg-[#09090b]/95 backdrop-blur-2xl shadow-[0_-12px_40px_rgba(0,0,0,0.75)]">
-          {/* MOBILE (<768px): Compact Preview Bar + Emphasized Desktop Prompt (No Piano) */}
+          {/* MOBILE (<768px): Compact Preview Bar + Emphasized Desktop Prompt */}
           <div className="md:hidden px-3.5 py-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
