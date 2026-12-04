@@ -66,6 +66,11 @@ interface SpriteVoice {
 
 type VoiceMap = Map<string, SpriteVoice[]>;
 
+interface ActivePreviewVoice {
+  player: Tone.Player;
+  gain: Tone.Gain;
+}
+
 interface MidiMessageEventLike {
   data: Uint8Array | null;
 }
@@ -89,9 +94,9 @@ const SPRITE_LOW_MIDI = 36;
 const SPRITE_HIGH_MIDI = 84;
 const SPRITE_NOTE_COUNT = 49;
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-const FAST_CUT_SEC = 0.025;
-const PREVIEW_FADE_OUT_SEC = 0.04;
-const PREVIEW_FADE_IN_SEC = 0.03;
+const FAST_CUT_SEC = 0.015;
+const DESKTOP_PREVIEW_FADE_OUT_SEC = 0.12;
+const DESKTOP_PREVIEW_FADE_IN_SEC = 0.1;
 
 function midiNumberToNoteName(midiNum: number): string {
   const name = NOTE_NAMES[midiNum % 12];
@@ -1240,9 +1245,6 @@ export default function ProdPresetsMarketplace() {
   const [homeDeckVisible, setHomeDeckVisible] = useState(false);
 
   const mobileAudioRef = useRef<HTMLAudioElement | null>(null);
-  const mobileFadeRafRef = useRef<number | null>(null);
-  const previewSwitchTokenRef = useRef<number>(0);
-  const previewCleanupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [midiSupported, setMidiSupported] = useState(false);
   const [midiAuthorized, setMidiAuthorized] = useState(false);
@@ -1267,7 +1269,9 @@ export default function ProdPresetsMarketplace() {
   const envelope = 55;
 
   const previewBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
-  const previewPlayerRef = useRef<Tone.Player | null>(null);
+  const activePreviewVoiceRef = useRef<ActivePreviewVoice | null>(null);
+  const previewSwitchTokenRef = useRef<number>(0);
+  const previewCleanupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const spriteBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
   const activeSpriteVoicesRef = useRef<VoiceMap>(new Map());
   const loadedAssetIdRef = useRef<string | null>(null);
@@ -1298,38 +1302,14 @@ export default function ProdPresetsMarketplace() {
     return `${baseUrl}/storage/v1/object/public/Previews/${encodedPath}`;
   }, []);
 
-  const fadeMobileVolumeTo = useCallback(
-    (el: HTMLAudioElement, targetVol: number, durationMs: number): Promise<void> => {
-      if (mobileFadeRafRef.current !== null) {
-        cancelAnimationFrame(mobileFadeRafRef.current);
-        mobileFadeRafRef.current = null;
-      }
-
-      return new Promise((resolve) => {
-        const startVol = el.volume;
-        if (Math.abs(startVol - targetVol) <= 0.01 || durationMs <= 0) {
-          el.volume = Math.max(0, Math.min(1, targetVol));
-          resolve();
-          return;
-        }
-
-        const startTime = performance.now();
-        const tick = (now: number) => {
-          const progress = Math.min(1, (now - startTime) / durationMs);
-          el.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * progress));
-          if (progress < 1) {
-            mobileFadeRafRef.current = requestAnimationFrame(tick);
-          } else {
-            mobileFadeRafRef.current = null;
-            resolve();
-          }
-        };
-
-        mobileFadeRafRef.current = requestAnimationFrame(tick);
-      });
-    },
-    []
-  );
+  const stopMobileHtmlAudio = useCallback(() => {
+    const el = mobileAudioRef.current;
+    if (!el) return;
+    try {
+      el.pause();
+      el.currentTime = 0;
+    } catch {}
+  }, []);
 
   const ensureAudioBuses = useCallback(() => {
     if (!filterRef.current) {
@@ -1355,21 +1335,30 @@ export default function ProdPresetsMarketplace() {
     gainNode.gain.linearRampToValueAtTime(Math.max(0.0001, target), now + rampSec);
   }, []);
 
-  const schedulePlayerCleanup = useCallback((player: Tone.Player | null) => {
-    if (!player) return;
+  const releasePreviewVoice = useCallback((voice: ActivePreviewVoice | null, fadeOutSec: number) => {
+    if (!voice) return;
+    const now = Tone.now();
+    try {
+      voice.gain.gain.cancelScheduledValues(now);
+      voice.gain.gain.setValueAtTime(Math.max(0.0001, voice.gain.gain.value), now);
+      voice.gain.gain.linearRampToValueAtTime(0.0001, now + fadeOutSec);
+    } catch {}
+
     setTimeout(() => {
       try {
-        if (player.state === "started") {
-          player.stop();
+        if (voice.player.state === "started") {
+          voice.player.stop();
         }
-        player.dispose();
+        voice.player.dispose();
+        voice.gain.dispose();
       } catch {}
-    }, Math.ceil(PREVIEW_FADE_OUT_SEC * 1000) + 25);
+    }, Math.ceil(fadeOutSec * 1000) + 15);
   }, []);
 
   const stopPreviewAudio = useCallback(() => {
     previewSwitchTokenRef.current += 1;
     autoPlayAfterLoadRef.current = false;
+    stopMobileHtmlAudio();
 
     if (previewTimeoutRef.current) {
       clearTimeout(previewTimeoutRef.current);
@@ -1381,32 +1370,12 @@ export default function ProdPresetsMarketplace() {
       previewCleanupTimerRef.current = null;
     }
 
-    const el = mobileAudioRef.current;
-    if (el && !el.paused) {
-      void fadeMobileVolumeTo(el, 0, 50).then(() => {
-        try {
-          el.pause();
-          el.currentTime = 0;
-        } catch {}
-        el.volume = 1;
-      });
-    }
-
-    const activePlayer = previewPlayerRef.current;
-    previewPlayerRef.current = null;
-    if (previewGainRef.current) {
-      const now = Tone.now();
-      previewGainRef.current.gain.cancelScheduledValues(now);
-      previewGainRef.current.gain.setValueAtTime(
-        Math.max(0.0001, previewGainRef.current.gain.value),
-        now
-      );
-      previewGainRef.current.gain.linearRampToValueAtTime(0.0001, now + PREVIEW_FADE_OUT_SEC);
-    }
-    schedulePlayerCleanup(activePlayer);
+    const currentVoice = activePreviewVoiceRef.current;
+    activePreviewVoiceRef.current = null;
+    releasePreviewVoice(currentVoice, DESKTOP_PREVIEW_FADE_OUT_SEC);
 
     setIsPlayingPreview(false);
-  }, [fadeMobileVolumeTo, schedulePlayerCleanup]);
+  }, [releasePreviewVoice, stopMobileHtmlAudio]);
 
   const stopSamplerAudio = useCallback(() => {
     rampGain(samplerGainRef.current, 0.0001, FAST_CUT_SEC);
@@ -1416,7 +1385,7 @@ export default function ProdPresetsMarketplace() {
       voices.forEach(({ source, gain }) => {
         try {
           gain.gain.cancelScheduledValues(now);
-          gain.gain.linearRampToValueAtTime(0.0001, now + FAST_CUT_SEC);
+          gain.gain.linearRampToValueAtTime(0, now + FAST_CUT_SEC);
           source.stop(now + FAST_CUT_SEC);
         } catch {}
       });
@@ -1554,62 +1523,67 @@ export default function ProdPresetsMarketplace() {
       el.removeAttribute("src");
       return;
     }
-    if (el.src !== previewUrl && el.paused) {
+    if (el.src !== previewUrl) {
       el.src = previewUrl;
       el.load();
     }
   }, [activeAsset, getPublicStorageUrl]);
 
-  const startSmoothPreviewPlayer = useCallback(
+  const startDesktopPreviewWithFades = useCallback(
     (buf: Tone.ToneAudioBuffer) => {
       const token = ++previewSwitchTokenRef.current;
       ensureAudioBuses();
-      const gain = previewGainRef.current;
-      if (!gain) return;
+      if (!previewGainRef.current) return;
+
+      if (previewTimeoutRef.current) {
+        clearTimeout(previewTimeoutRef.current);
+        previewTimeoutRef.current = null;
+      }
 
       if (previewCleanupTimerRef.current) {
         clearTimeout(previewCleanupTimerRef.current);
         previewCleanupTimerRef.current = null;
       }
 
-      const prevPlayer = previewPlayerRef.current;
-      previewPlayerRef.current = null;
-      const now = Tone.now();
+      const outgoingVoice = activePreviewVoiceRef.current;
+      activePreviewVoiceRef.current = null;
+      const hadOutgoing = Boolean(outgoingVoice);
+      releasePreviewVoice(outgoingVoice, DESKTOP_PREVIEW_FADE_OUT_SEC);
 
-      gain.gain.cancelScheduledValues(now);
-      gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
-      gain.gain.linearRampToValueAtTime(0.0001, now + PREVIEW_FADE_OUT_SEC);
+      const startDelayMs = hadOutgoing ? Math.ceil(DESKTOP_PREVIEW_FADE_OUT_SEC * 1000) + 10 : 0;
 
       previewCleanupTimerRef.current = setTimeout(() => {
         previewCleanupTimerRef.current = null;
-        schedulePlayerCleanup(prevPlayer);
-
         if (token !== previewSwitchTokenRef.current || !previewGainRef.current) return;
 
+        const voiceGain = new Tone.Gain(0.0001).connect(previewGainRef.current);
         const player = new Tone.Player({
           url: buf,
-          fadeIn: 0.015,
-          fadeOut: 0.02,
-        }).connect(previewGainRef.current);
+          fadeIn: 0,
+          fadeOut: 0,
+        }).connect(voiceGain);
 
-        previewPlayerRef.current = player;
+        activePreviewVoiceRef.current = { player, gain: voiceGain };
+
         const startAt = Tone.now();
-        previewGainRef.current.gain.cancelScheduledValues(startAt);
-        previewGainRef.current.gain.setValueAtTime(0.0001, startAt);
-        previewGainRef.current.gain.linearRampToValueAtTime(1, startAt + PREVIEW_FADE_IN_SEC);
+        voiceGain.gain.cancelScheduledValues(startAt);
+        voiceGain.gain.setValueAtTime(0.0001, startAt);
+        voiceGain.gain.linearRampToValueAtTime(1, startAt + DESKTOP_PREVIEW_FADE_IN_SEC);
 
         const playDur = buf.duration || 8;
         player.start(startAt, 0, playDur);
         setIsPlayingPreview(true);
-        if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
+
         previewTimeoutRef.current = setTimeout(() => {
           if (token === previewSwitchTokenRef.current) {
+            releasePreviewVoice(activePreviewVoiceRef.current, DESKTOP_PREVIEW_FADE_OUT_SEC);
+            activePreviewVoiceRef.current = null;
             setIsPlayingPreview(false);
           }
         }, playDur * 1000);
-      }, Math.ceil(PREVIEW_FADE_OUT_SEC * 1000) + 8);
+      }, startDelayMs);
     },
-    [ensureAudioBuses, schedulePlayerCleanup]
+    [ensureAudioBuses, releasePreviewVoice]
   );
 
   useEffect(() => {
@@ -1663,7 +1637,7 @@ export default function ProdPresetsMarketplace() {
           if (autoPlayAfterLoadRef.current) {
             autoPlayAfterLoadRef.current = false;
             rampGain(samplerGainRef.current, 0.0001, FAST_CUT_SEC);
-            startSmoothPreviewPlayer(previewBuf);
+            startDesktopPreviewWithFades(previewBuf);
           }
         },
         (err) => {
@@ -1715,7 +1689,7 @@ export default function ProdPresetsMarketplace() {
     ensureAudioBuses,
     isMobileViewport,
     rampGain,
-    startSmoothPreviewPlayer,
+    startDesktopPreviewWithFades,
   ]);
 
   const loadUserWallet = useCallback(
@@ -1873,35 +1847,23 @@ export default function ProdPresetsMarketplace() {
 
   const playMobilePreview = useCallback(
     async (asset: AudioAsset) => {
-      const token = ++previewSwitchTokenRef.current;
       const previewUrl = getPublicStorageUrl(asset.previewPath);
       if (!previewUrl) return;
       const el = mobileAudioRef.current;
       if (!el) return;
 
       try {
-        if (!el.paused) {
-          await fadeMobileVolumeTo(el, 0, 50);
-          if (token !== previewSwitchTokenRef.current) return;
-          try {
-            el.pause();
-            el.currentTime = 0;
-          } catch {}
-        }
-        el.volume = 0;
+        el.pause();
         el.src = previewUrl;
         el.currentTime = 0;
         setIsPlayingPreview(true);
         await el.play();
-        if (token !== previewSwitchTokenRef.current) return;
-        await fadeMobileVolumeTo(el, 1, 40);
       } catch (err) {
-        if (token !== previewSwitchTokenRef.current) return;
         console.error("Mobile audio play failed:", err);
         setIsPlayingPreview(false);
       }
     },
-    [fadeMobileVolumeTo, getPublicStorageUrl]
+    [getPublicStorageUrl]
   );
 
   const triggerSpriteSlice = useCallback(
@@ -2264,7 +2226,7 @@ export default function ProdPresetsMarketplace() {
         isSampleReady
       ) {
         rampGain(samplerGainRef.current, 0.0001, FAST_CUT_SEC);
-        startSmoothPreviewPlayer(previewBufferRef.current);
+        startDesktopPreviewWithFades(previewBufferRef.current);
       } else {
         autoPlayAfterLoadRef.current = true;
         setIsPlayingPreview(true);
