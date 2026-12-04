@@ -89,7 +89,8 @@ const SPRITE_LOW_MIDI = 36;
 const SPRITE_HIGH_MIDI = 84;
 const SPRITE_NOTE_COUNT = 49;
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-const FAST_CUT_SEC = 0.015;
+const FAST_CUT_SEC = 0.025;
+const PREVIEW_FADE_SEC = 0.035;
 
 function midiNumberToNoteName(midiNum: number): string {
   const name = NOTE_NAMES[midiNum % 12];
@@ -738,7 +739,6 @@ function LogicPianoRoll({
               {isRollPlaying ? "■ Stop" : "▶ Play 8 Bars"}
             </button>
 
-            {/* Pointer Arrow (Move/Select) vs Pencil (Draw) Tool Switcher */}
             <div className="flex items-center rounded-lg border border-white/10 overflow-hidden bg-zinc-900/90">
               <button
                 onClick={() => setToolMode("pointer")}
@@ -1293,13 +1293,39 @@ export default function ProdPresetsMarketplace() {
     return `${baseUrl}/storage/v1/object/public/Previews/${encodedPath}`;
   }, []);
 
-  const stopMobileHtmlAudio = useCallback(() => {
-    const el = mobileAudioRef.current;
-    if (!el) return;
-    try {
-      el.pause();
-      el.currentTime = 0;
-    } catch {}
+  const fadeOutMobileAudio = useCallback((el: HTMLAudioElement): Promise<void> => {
+    return new Promise((resolve) => {
+      if (el.paused || el.volume <= 0.01) {
+        try {
+          el.pause();
+          el.currentTime = 0;
+        } catch {}
+        el.volume = 1;
+        resolve();
+        return;
+      }
+
+      const startVol = el.volume;
+      const durationMs = 55;
+      const startTime = performance.now();
+
+      const step = (now: number) => {
+        const progress = Math.min(1, (now - startTime) / durationMs);
+        el.volume = Math.max(0, startVol * (1 - progress));
+        if (progress < 1) {
+          requestAnimationFrame(step);
+        } else {
+          try {
+            el.pause();
+            el.currentTime = 0;
+          } catch {}
+          el.volume = 1;
+          resolve();
+        }
+      };
+
+      requestAnimationFrame(step);
+    });
   }, []);
 
   const ensureAudioBuses = useCallback(() => {
@@ -1328,23 +1354,38 @@ export default function ProdPresetsMarketplace() {
 
   const stopPreviewAudio = useCallback(() => {
     autoPlayAfterLoadRef.current = false;
-    stopMobileHtmlAudio();
 
     if (previewTimeoutRef.current) {
       clearTimeout(previewTimeoutRef.current);
       previewTimeoutRef.current = null;
     }
 
-    rampGain(previewGainRef.current, 0, FAST_CUT_SEC);
+    const el = mobileAudioRef.current;
+    if (el) {
+      void fadeOutMobileAudio(el);
+    }
 
-    if (previewPlayerRef.current && previewPlayerRef.current.state === "started") {
+    const activePlayer = previewPlayerRef.current;
+    if (activePlayer) {
+      previewPlayerRef.current = null;
+      const now = Tone.now();
       try {
-        previewPlayerRef.current.stop(Tone.now() + FAST_CUT_SEC);
+        activePlayer.volume.cancelScheduledValues(now);
+        activePlayer.volume.setValueAtTime(activePlayer.volume.value, now);
+        activePlayer.volume.rampTo(-60, PREVIEW_FADE_SEC);
       } catch {}
+      setTimeout(() => {
+        try {
+          if (activePlayer.state === "started") {
+            activePlayer.stop();
+          }
+          activePlayer.dispose();
+        } catch {}
+      }, Math.ceil(PREVIEW_FADE_SEC * 1000) + 15);
     }
 
     setIsPlayingPreview(false);
-  }, [rampGain, stopMobileHtmlAudio]);
+  }, [fadeOutMobileAudio]);
 
   const stopSamplerAudio = useCallback(() => {
     rampGain(samplerGainRef.current, 0, FAST_CUT_SEC);
@@ -1492,11 +1533,53 @@ export default function ProdPresetsMarketplace() {
       el.removeAttribute("src");
       return;
     }
-    if (el.src !== previewUrl) {
+    if (el.src !== previewUrl && el.paused) {
       el.src = previewUrl;
       el.load();
     }
   }, [activeAsset, getPublicStorageUrl]);
+
+  const previewBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
+
+  const startSmoothPreviewPlayer = useCallback(
+    (buf: Tone.ToneAudioBuffer) => {
+      ensureAudioBuses();
+      if (!previewGainRef.current) return;
+
+      const prevPlayer = previewPlayerRef.current;
+      if (prevPlayer) {
+        previewPlayerRef.current = null;
+        const now = Tone.now();
+        try {
+          prevPlayer.volume.cancelScheduledValues(now);
+          prevPlayer.volume.setValueAtTime(prevPlayer.volume.value, now);
+          prevPlayer.volume.rampTo(-60, PREVIEW_FADE_SEC);
+        } catch {}
+        setTimeout(() => {
+          try {
+            if (prevPlayer.state === "started") prevPlayer.stop();
+            prevPlayer.dispose();
+          } catch {}
+        }, Math.ceil(PREVIEW_FADE_SEC * 1000) + 15);
+      }
+
+      const player = new Tone.Player({
+        url: buf,
+        fadeIn: 0.015,
+        fadeOut: PREVIEW_FADE_SEC,
+      }).connect(previewGainRef.current);
+
+      previewPlayerRef.current = player;
+      const playDur = buf.duration || 8;
+      player.start(Tone.now(), 0, playDur);
+      setIsPlayingPreview(true);
+      if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
+      previewTimeoutRef.current = setTimeout(() => {
+        setIsPlayingPreview(false);
+      }, playDur * 1000);
+    },
+    [ensureAudioBuses]
+  );
 
   useEffect(() => {
     if (!activeAsset || isMobileViewport()) return;
@@ -1512,12 +1595,11 @@ export default function ProdPresetsMarketplace() {
     setIsSpriteReady(false);
     setSampleError(null);
 
-    if (previewPlayerRef.current) {
+    if (previewBufferRef.current) {
       try {
-        previewPlayerRef.current.stop();
-        previewPlayerRef.current.dispose();
+        previewBufferRef.current.dispose();
       } catch {}
-      previewPlayerRef.current = null;
+      previewBufferRef.current = null;
     }
 
     if (spriteBufferRef.current) {
@@ -1543,24 +1625,15 @@ export default function ProdPresetsMarketplace() {
             previewBuf?.dispose();
             return;
           }
-          const player = new Tone.Player({
-            url: previewBuf,
-            fadeOut: FAST_CUT_SEC,
-          }).connect(previewGainRef.current!);
-
-          previewPlayerRef.current = player;
+          previewBufferRef.current = previewBuf;
           loadedAssetIdRef.current = targetAssetId;
           setIsSampleReady(true);
 
           if (autoPlayAfterLoadRef.current) {
             autoPlayAfterLoadRef.current = false;
             rampGain(samplerGainRef.current, 0, FAST_CUT_SEC);
-            rampGain(previewGainRef.current, 1, 0.005);
-            const playDur = previewBuf.duration || 8;
-            player.start(Tone.now(), 0, playDur);
-            setIsPlayingPreview(true);
-            if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
-            previewTimeoutRef.current = setTimeout(() => setIsPlayingPreview(false), playDur * 1000);
+            rampGain(previewGainRef.current, 1, 0.01);
+            startSmoothPreviewPlayer(previewBuf);
           }
         },
         (err) => {
@@ -1594,10 +1667,9 @@ export default function ProdPresetsMarketplace() {
       cancelled = true;
       loadedAssetIdRef.current = null;
       try {
-        previewPlayerRef.current?.stop();
-        previewPlayerRef.current?.dispose();
+        previewBufferRef.current?.dispose();
       } catch {}
-      previewPlayerRef.current = null;
+      previewBufferRef.current = null;
       try {
         spriteBufferRef.current?.dispose();
       } catch {}
@@ -1613,6 +1685,7 @@ export default function ProdPresetsMarketplace() {
     ensureAudioBuses,
     isMobileViewport,
     rampGain,
+    startSmoothPreviewPlayer,
   ]);
 
   const loadUserWallet = useCallback(
@@ -1776,9 +1849,10 @@ export default function ProdPresetsMarketplace() {
       if (!el) return;
 
       try {
-        el.pause();
+        await fadeOutMobileAudio(el);
         el.src = previewUrl;
         el.currentTime = 0;
+        el.volume = 1;
         setIsPlayingPreview(true);
         await el.play();
       } catch (err) {
@@ -1786,7 +1860,7 @@ export default function ProdPresetsMarketplace() {
         setIsPlayingPreview(false);
       }
     },
-    [getPublicStorageUrl]
+    [fadeOutMobileAudio, getPublicStorageUrl]
   );
 
   const triggerSpriteSlice = useCallback(
@@ -2174,15 +2248,15 @@ export default function ProdPresetsMarketplace() {
 
     if (asset.previewPath) {
       await Tone.start();
-      if (activeAsset?.id === asset.id && previewPlayerRef.current && isSampleReady) {
-        try {
-          previewPlayerRef.current.stop();
-        } catch {}
-        rampGain(previewGainRef.current, 1, 0.005);
-        const playDur = previewPlayerRef.current.buffer?.duration || 8;
-        previewPlayerRef.current.start(Tone.now(), 0, playDur);
-        setIsPlayingPreview(true);
-        previewTimeoutRef.current = setTimeout(() => setIsPlayingPreview(false), playDur * 1000);
+      if (
+        activeAsset?.id === asset.id &&
+        previewBufferRef.current &&
+        previewBufferRef.current.loaded &&
+        isSampleReady
+      ) {
+        rampGain(samplerGainRef.current, 0, FAST_CUT_SEC);
+        rampGain(previewGainRef.current, 1, 0.01);
+        startSmoothPreviewPlayer(previewBufferRef.current);
       } else {
         autoPlayAfterLoadRef.current = true;
         setIsPlayingPreview(true);
