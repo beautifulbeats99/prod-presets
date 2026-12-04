@@ -1280,7 +1280,6 @@ export default function ProdPresetsMarketplace() {
   const previewTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoPlayAfterLoadRef = useRef<boolean>(false);
 
-  // Always start at the top when navigating to a different page or pack view
   useEffect(() => {
     if (typeof window === "undefined") return;
     window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
@@ -1412,6 +1411,18 @@ export default function ProdPresetsMarketplace() {
     setIsRollPlaying(false);
     setCurrentStep(null);
   }, [stopPreviewAudio, stopSamplerAudio]);
+
+  const togglePianoRollPlayback = useCallback(async () => {
+    await Tone.start();
+    if (isRollPlaying) {
+      stopAllAudio();
+    } else {
+      stopPreviewAudio();
+      rampGain(samplerGainRef.current, 1, 0.005);
+      playheadStepRef.current = currentStep ?? 0;
+      setIsRollPlaying(true);
+    }
+  }, [currentStep, isRollPlaying, rampGain, stopAllAudio, stopPreviewAudio]);
 
   useEffect(() => {
     if (activeTab === "Home" && pianoRollOpen) {
@@ -2408,7 +2419,23 @@ export default function ProdPresetsMarketplace() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
+      if (e.code === "Space" || e.key === " ") {
+        if (e.repeat) return;
+        e.preventDefault();
+        if (isPianoRollVisible) {
+          void togglePianoRollPlayback();
+        } else if (activeAsset) {
+          void handleTogglePlay(activeAsset);
+        }
+        return;
+      }
       if (e.key === "ArrowDown") {
         e.preventDefault();
         handleSelectAdjacentPreset(1);
@@ -2446,7 +2473,17 @@ export default function ProdPresetsMarketplace() {
       window.removeEventListener("keyup", handleKeyUp);
       window.removeEventListener("blur", handleWindowBlur);
     };
-  }, [showSynthDeck, handlePressNote, handleReleaseNote, handleSelectAdjacentPreset, stopSamplerAudio]);
+  }, [
+    activeAsset,
+    showSynthDeck,
+    isPianoRollVisible,
+    togglePianoRollPlayback,
+    handleTogglePlay,
+    handlePressNote,
+    handleReleaseNote,
+    handleSelectAdjacentPreset,
+    stopSamplerAudio,
+  ]);
 
   const navItems: { label: TabType; icon: string }[] = [
     { label: "Home", icon: "⌂" },
@@ -3454,17 +3491,7 @@ export default function ProdPresetsMarketplace() {
                   )
                 }
                 isRollPlaying={isRollPlaying}
-                onTogglePlay={async () => {
-                  await Tone.start();
-                  if (isRollPlaying) {
-                    stopAllAudio();
-                  } else {
-                    stopPreviewAudio();
-                    rampGain(samplerGainRef.current, 1, 0.005);
-                    playheadStepRef.current = currentStep ?? 0;
-                    setIsRollPlaying(true);
-                  }
-                }}
+                onTogglePlay={() => void togglePianoRollPlayback()}
                 currentStep={currentStep}
                 onSeekStep={(step) => {
                   playheadStepRef.current = step;
