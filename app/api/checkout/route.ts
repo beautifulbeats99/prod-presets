@@ -3,7 +3,9 @@ import Stripe from "stripe";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
+  apiVersion: "2025-03-31.basil" as Stripe.LatestApiVersion,
+});
 
 const PLAN_PRICES: Record<"monthly" | "annual", string | undefined> = {
   monthly: process.env.STRIPE_PRICE_MONTHLY,
