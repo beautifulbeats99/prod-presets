@@ -98,6 +98,31 @@ const FAST_CUT_SEC = 0.015;
 const PREVIEW_FADE_OUT_TC = 0.03;
 const PREVIEW_FADE_IN_TC = 0.025;
 
+function slugifyPackTitle(title: string): string {
+  return title
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function getPathForState(tab: TabType, pack: Pack | null): string {
+  if (pack) {
+    return `/packs/${slugifyPackTitle(pack.title)}`;
+  }
+  switch (tab) {
+    case "Presets":
+      return "/presets";
+    case "Packs":
+      return "/packs";
+    case "My Library":
+      return "/library";
+    case "Home":
+    default:
+      return "/";
+  }
+}
+
 function midiNumberToNoteName(midiNum: number): string {
   const name = NOTE_NAMES[midiNum % 12];
   const octave = Math.floor(midiNum / 12) - 2;
@@ -1206,6 +1231,9 @@ export default function ProdPresetsMarketplace() {
   const [assets, setAssets] = useState<AudioAsset[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
 
+  const isApplyingPopStateRef = useRef(false);
+  const hasHydratedUrlRef = useRef(false);
+
   const [searchQuery, setSearchQuery] = useState("");
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [selectedEngine, setSelectedEngine] = useState<SynthEngine>("All");
@@ -1279,6 +1307,31 @@ export default function ProdPresetsMarketplace() {
   const filterRef = useRef<Tone.Filter | null>(null);
   const previewTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoPlayAfterLoadRef = useRef<boolean>(false);
+
+  const applyPathToState = useCallback((pathname: string, availablePacks: Pack[]) => {
+    const cleanPath = pathname.replace(/\/+$/, "") || "/";
+
+    if (cleanPath.startsWith("/packs/")) {
+      const slug = decodeURIComponent(cleanPath.slice("/packs/".length));
+      const matched = availablePacks.find(
+        (p) => slugifyPackTitle(p.title) === slug || p.id === slug
+      );
+      setActiveTab("Presets");
+      setSelectedPack(matched ?? null);
+      return;
+    }
+
+    setSelectedPack(null);
+    if (cleanPath === "/presets") {
+      setActiveTab("Presets");
+    } else if (cleanPath === "/packs") {
+      setActiveTab("Packs");
+    } else if (cleanPath === "/library") {
+      setActiveTab("My Library");
+    } else {
+      setActiveTab("Home");
+    }
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -1452,6 +1505,12 @@ export default function ProdPresetsMarketplace() {
       }));
       setPacks(mappedPacks);
 
+      if (typeof window !== "undefined") {
+        isApplyingPopStateRef.current = true;
+        applyPathToState(window.location.pathname, mappedPacks);
+        hasHydratedUrlRef.current = true;
+      }
+
       const packMap = new Map(mappedPacks.map((p) => [p.id, p]));
 
       const mappedDbAssets: AudioAsset[] = (dbAssets ?? []).map((row) => {
@@ -1491,7 +1550,35 @@ export default function ProdPresetsMarketplace() {
     }
 
     loadCatalog();
-  }, [supabase]);
+  }, [supabase, applyPathToState]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const handlePopState = () => {
+      isApplyingPopStateRef.current = true;
+      applyPathToState(window.location.pathname, packs);
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [packs, applyPathToState]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !hasHydratedUrlRef.current) return;
+
+    if (isApplyingPopStateRef.current) {
+      isApplyingPopStateRef.current = false;
+      return;
+    }
+
+    const nextPath = getPathForState(activeTab, selectedPack);
+    const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
+
+    if (currentPath !== nextPath && !window.location.search.includes("checkout=")) {
+      window.history.pushState({}, "", nextPath);
+    }
+  }, [activeTab, selectedPack]);
 
   const loadPresetMidi = useCallback(
     async (asset: AudioAsset) => {
