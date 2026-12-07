@@ -16,7 +16,10 @@ export async function POST(req: Request) {
     const priceId = PLAN_PRICES[plan];
 
     if (!priceId) {
-      return NextResponse.json({ error: "Invalid subscription plan" }, { status: 400 });
+      return NextResponse.json(
+        { error: `Missing Stripe Price ID for plan: ${plan}` },
+        { status: 400 }
+      );
     }
 
     const cookieStore = await cookies();
@@ -70,6 +73,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ url: session.url });
   } catch (err) {
     console.error("Stripe checkout error:", err);
-    return NextResponse.json({ error: "Failed to create checkout session" }, { status: 500 });
+    const message =
+      err instanceof Error ? err.message : "Failed to create checkout session";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
