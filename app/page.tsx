@@ -6,7 +6,7 @@ import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase";
 
 type TabType = "Home" | "Presets" | "Packs" | "My Library";
-type SynthEngine = "All" | "Analog Lab" | "Serum" | "Vital" | "Omnisphere";
+type SynthEngine = "All" | "Analog Lab" | "Serum" | "Vital";
 type SubscriptionPlan = "monthly" | "annual";
 type PianoRollToolMode = "pointer" | "pencil";
 type LegalDocType = "terms" | "privacy" | "license" | null;
@@ -1503,7 +1503,7 @@ export default function ProdPresetsMarketplace() {
       const mappedPacks: Pack[] = (dbPacks ?? []).map((p) => ({
         id: p.id,
         title: p.title,
-        creator: p.creator || "VirtualPresets",
+        creator: p.creator || "Virtual Presets",
         coverGradient: p.cover_gradient || "from-indigo-600 via-blue-600 to-cyan-500",
         coverImage: p.cover_image ?? null,
         description: p.description || "",
@@ -2787,7 +2787,7 @@ export default function ProdPresetsMarketplace() {
           >
             <img
               src="/logo-wide.png"
-              alt="VirtualPresets"
+              alt="Virtual Presets"
               className="w-full max-w-[175px] h-auto rounded-lg object-contain transition-opacity group-hover:opacity-90"
             />
           </div>
@@ -2842,7 +2842,7 @@ export default function ProdPresetsMarketplace() {
             <div className="px-3 text-[10px] font-semibold uppercase tracking-widest opacity-40">
               Synth Engines
             </div>
-            {(["All", "Analog Lab", "Serum", "Vital", "Omnisphere"] as SynthEngine[]).map((eng) => {
+            {(["All", "Analog Lab", "Serum", "Vital"] as SynthEngine[]).map((eng) => {
               const isSelected = selectedEngine === eng && activeTab === "Presets";
               return (
                 <button
@@ -2889,7 +2889,7 @@ export default function ProdPresetsMarketplace() {
             <div className="flex md:hidden items-center gap-1.5 min-w-0">
               <img
                 src="/logo-square.png"
-                alt="VirtualPresets"
+                alt="Virtual Presets"
                 onClick={() => {
                   setHomeDeckVisible(false);
                   setPianoRollOpen(false);
@@ -2943,7 +2943,7 @@ export default function ProdPresetsMarketplace() {
                     setActiveTab("Presets");
                   }
                 }}
-                placeholder="Search VirtualPresets..."
+                placeholder="Search Virtual Presets..."
                 className={`w-full pl-9 pr-4 py-2 rounded-full text-xs outline-none transition-all border ${
                   darkMode
                     ? "bg-white/[0.04] border-white/[0.06] text-zinc-100 placeholder:text-zinc-500 focus:bg-white/[0.07] focus:border-blue-500/60"
@@ -2970,7 +2970,7 @@ export default function ProdPresetsMarketplace() {
                     setAuthModalOpen(true);
                   }
                 }}
-                title={isSubscribed ? "Membership & Credits" : "Join VirtualPresets Membership"}
+                title={isSubscribed ? "Membership & Credits" : "Join Virtual Presets Membership"}
                 className="px-2.5 sm:px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 border bg-white/[0.04] border-white/[0.08] text-zinc-200 hover:border-blue-500/60 whitespace-nowrap transition-all"
               >
                 <span
@@ -3096,8 +3096,8 @@ export default function ProdPresetsMarketplace() {
                       }`}
                     >
                       Stop spending $50 on packs where you only use 3 sounds. Audition Analog Lab,
-                      Serum 2, Vital, and Omnisphere presets live—then unlock only the exact sounds
-                      you want from $7.50/mo.
+                      Serum 2, and Vital presets live—then unlock only the exact sounds you want from
+                      $7.50/mo.
                     </p>
 
                     <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -3145,7 +3145,7 @@ export default function ProdPresetsMarketplace() {
                               35s Studio Demo
                             </span>
                             <span className="text-[10px] font-mono text-zinc-400">
-                              Analog Lab • Serum • Vital • Omnisphere
+                              Analog Lab • Serum • Vital
                             </span>
                           </div>
 
@@ -3165,7 +3165,7 @@ export default function ProdPresetsMarketplace() {
                               </div>
                               <div>
                                 <div className="text-xs font-bold text-white">
-                                  See &amp; Hear VirtualPresets in Action
+                                  See &amp; Hear Virtual Presets in Action
                                 </div>
                                 <div className="text-[11px] text-zinc-400 mt-0.5">
                                   Tap to preview live sound + MIDI workflow
@@ -3243,7 +3243,7 @@ export default function ProdPresetsMarketplace() {
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
-                    How VirtualPresets Works
+                    How Virtual Presets Works
                   </h2>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -3251,7 +3251,7 @@ export default function ProdPresetsMarketplace() {
                     {
                       step: "01",
                       title: "Audition Before Spending 1 Credit",
-                      desc: "Listen to studio previews on any device—or open VirtualPresets on desktop to play every patch live on your USB MIDI keyboard and interactive Piano Roll.",
+                      desc: "Listen to studio previews on any device—or open Virtual Presets on desktop to play every patch live on your USB MIDI keyboard and interactive Piano Roll.",
                     },
                     {
                       step: "02",
@@ -3261,7 +3261,7 @@ export default function ProdPresetsMarketplace() {
                     {
                       step: "03",
                       title: "Instant DAW Download & License",
-                      desc: "Download native .labx, .SerumPreset, .vital, and .prt_omn files straight to your studio—backed by a 100% royalty-free commercial release license.",
+                      desc: "Download native .labx, .SerumPreset, and .vital files straight to your studio—backed by a 100% royalty-free commercial release license.",
                     },
                   ].map((card) => (
                     <div
@@ -3295,7 +3295,7 @@ export default function ProdPresetsMarketplace() {
                     Browse By Synth Engine
                   </h2>
                 </div>
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   {[
                     {
                       name: "Analog Lab" as SynthEngine,
@@ -3314,12 +3314,6 @@ export default function ProdPresetsMarketplace() {
                       ext: ".vital",
                       desc: "Spectral wavetable leads & futuristic arps",
                       accent: "from-sky-500 to-indigo-600",
-                    },
-                    {
-                      name: "Omnisphere" as SynthEngine,
-                      ext: ".prt_omn",
-                      desc: "Cinematic atmospheres & layered soundscapes",
-                      accent: "from-blue-600 to-slate-800",
                     },
                   ].map((synth) => (
                     <div
@@ -3458,7 +3452,7 @@ export default function ProdPresetsMarketplace() {
                       </p>
                       <ul className="space-y-1.5 text-xs text-zinc-300 pt-2 border-t border-white/10">
                         <li>✓ 55 preset downloads in Month 1 (50/mo after)</li>
-                        <li>✓ Full access to Analog Lab, Serum, Vital &amp; Omnisphere</li>
+                        <li>✓ Full access to Analog Lab, Serum &amp; Vital</li>
                         <li>✓ Unused credits roll over automatically</li>
                       </ul>
                     </div>
@@ -3502,7 +3496,7 @@ export default function ProdPresetsMarketplace() {
                       </p>
                       <ul className="space-y-1.5 text-xs text-zinc-200 pt-2 border-t border-white/10">
                         <li>✓ 605 preset downloads all year long</li>
-                        <li>✓ Full access to Analog Lab, Serum, Vital &amp; Omnisphere</li>
+                        <li>✓ Full access to Analog Lab, Serum &amp; Vital</li>
                         <li>✓ 100% royalty-free commercial license on every sound</li>
                       </ul>
                     </div>
@@ -3539,7 +3533,6 @@ export default function ProdPresetsMarketplace() {
                     <option value="Analog Lab">Analog Lab</option>
                     <option value="Serum">Serum</option>
                     <option value="Vital">Vital</option>
-                    <option value="Omnisphere">Omnisphere</option>
                   </select>
 
                   <select
@@ -3767,7 +3760,7 @@ export default function ProdPresetsMarketplace() {
 
           {/* Clean Legal & Support Footer */}
           <div className="pt-8 border-t border-white/[0.07] flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-zinc-500">
-            <div>© {new Date().getFullYear()} VirtualPresets. All rights reserved.</div>
+            <div>© {new Date().getFullYear()} Virtual Presets. All rights reserved.</div>
             <div className="flex flex-wrap items-center justify-center gap-4">
               <button
                 type="button"
@@ -4105,7 +4098,7 @@ export default function ProdPresetsMarketplace() {
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold">
-                  {authMode === "signin" && "Sign In to VirtualPresets"}
+                  {authMode === "signin" && "Sign In to Virtual Presets"}
                   {authMode === "signup" && "Create Producer Account"}
                   {authMode === "forgot" && "Reset Your Password"}
                   {authMode === "reset" && "Set New Password"}
@@ -4212,7 +4205,7 @@ export default function ProdPresetsMarketplace() {
               <div className="text-center text-xs opacity-75 pt-1">
                 {authMode === "signin" ? (
                   <>
-                    New to VirtualPresets?{" "}
+                    New to Virtual Presets?{" "}
                     <button
                       type="button"
                       onClick={() => {
@@ -4253,7 +4246,7 @@ export default function ProdPresetsMarketplace() {
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold">
-                  {isSubscribed ? "VirtualPresets Membership" : "Join VirtualPresets"}
+                  {isSubscribed ? "Virtual Presets Membership" : "Join Virtual Presets"}
                 </h3>
                 <p className="text-xs opacity-60">
                   +10 Launch Bonus Credits included • Cancel anytime
@@ -4344,7 +4337,7 @@ export default function ProdPresetsMarketplace() {
                 </div>
 
                 <ul className="space-y-1.5 text-xs opacity-75">
-                  <li>✓ Instant access to Analog Lab, Serum, Vital &amp; Omnisphere presets</li>
+                  <li>✓ Instant access to Analog Lab, Serum &amp; Vital presets</li>
                   <li>✓ Unused credits roll over while your membership is active</li>
                   <li>✓ Switch plans or cancel anytime in 1 click</li>
                 </ul>
@@ -4386,7 +4379,7 @@ export default function ProdPresetsMarketplace() {
             {legalModalDoc === "license" && (
               <div className="space-y-3 text-xs text-zinc-300 leading-relaxed">
                 <p>
-                  Every preset unlocked on VirtualPresets includes a worldwide, perpetual,
+                  Every preset unlocked on Virtual Presets includes a worldwide, perpetual,
                   non-exclusive, 100% royalty-free commercial license.
                 </p>
                 <p>
@@ -4397,7 +4390,7 @@ export default function ProdPresetsMarketplace() {
                 <p>
                   <strong className="text-white">Restrictions:</strong> You may not resell, share,
                   redistribute, or repackage individual preset files (.labx, .SerumPreset, .fxp,
-                  .vital, .prt_omn) as part of another sound pack or sample library.
+                  .vital) as part of another sound pack or sample library.
                 </p>
               </div>
             )}
@@ -4405,7 +4398,7 @@ export default function ProdPresetsMarketplace() {
             {legalModalDoc === "terms" && (
               <div className="space-y-3 text-xs text-zinc-300 leading-relaxed">
                 <p>
-                  VirtualPresets memberships are billed recurringly (monthly or annually) via
+                  Virtual Presets memberships are billed recurringly (monthly or annually) via
                   Stripe. Credits are added to your account upon payment and roll over as long as
                   your subscription remains active.
                 </p>
@@ -4433,7 +4426,7 @@ export default function ProdPresetsMarketplace() {
                 </p>
                 <p>
                   Payment card details are processed directly by Stripe and are never stored on
-                  VirtualPresets servers. We never sell your personal data to third parties.
+                  Virtual Presets servers. We never sell your personal data to third parties.
                 </p>
                 <p>
                   To request account or data deletion, contact{" "}
