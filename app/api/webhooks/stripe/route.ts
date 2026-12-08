@@ -2,12 +2,16 @@ import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { createClient } from "@supabase/supabase-js";
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
+  apiVersion: "2025-03-31.basil" as Stripe.LatestApiVersion,
+});
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
+
+const LAUNCH_BONUS_CREDITS = 10;
 
 const CREDITS_BY_PRICE: Record<string, { credits: number; plan: "monthly" | "annual" }> = {
   [process.env.STRIPE_PRICE_MONTHLY || ""]: { credits: 100, plan: "monthly" },
@@ -30,9 +34,60 @@ type FlexibleInvoice = Stripe.Invoice & {
 type FlexibleSubscription = Stripe.Subscription & {
   current_period_end?: number;
   items?: {
-    data?: Array<{ current_period_end?: number }>;
+    data?: Array<{ current_period_end?: number; price?: { id?: string } }>;
   };
 };
+
+/**
+ * Finds an existing Supabase user by user_id, stripe_customer_id, or email.
+ * If none exists, provisions a new confirmed user via auth.admin.createUser.
+ */
+async function resolveOrCreateUser(params: {
+  existingUserId?: string;
+  customerId?: string | null;
+  email?: string | null;
+}): Promise<string | null> {
+  if (params.existingUserId) return params.existingUserId;
+
+  if (params.customerId) {
+    const { data: byCustomer } = await supabaseAdmin
+      .from("profiles")
+      .select("id")
+      .eq("stripe_customer_id", params.customerId)
+      .maybeSingle();
+    if (byCustomer?.id) return byCustomer.id;
+  }
+
+  const normalizedEmail = params.email?.trim().toLowerCase();
+  if (!normalizedEmail) return null;
+
+  // Try creating the user first (fast path for new Pay-First customers)
+  const { data: created, error: createError } =
+    await supabaseAdmin.auth.admin.createUser({
+      email: normalizedEmail,
+      email_confirm: true,
+    });
+
+  if (created?.user?.id) {
+    return created.user.id;
+  }
+
+  // If the email is already registered, look up the existing auth user
+  if (createError) {
+    const { data: listData } = await supabaseAdmin.auth.admin.listUsers({
+      page: 1,
+      perPage: 1000,
+    });
+    const existing = listData?.users?.find(
+      (u) => u.email?.toLowerCase() === normalizedEmail
+    );
+    if (existing?.id) return existing.id;
+
+    console.error("Failed to create or locate Supabase user:", createError);
+  }
+
+  return null;
+}
 
 export async function POST(req: Request) {
   const body = await req.text();
@@ -51,6 +106,63 @@ export async function POST(req: Request) {
   }
 
   try {
+    if (event.type === "checkout.session.completed") {
+      const session = event.data.object as Stripe.Checkout.Session;
+      const customerId =
+        typeof session.customer === "string" ? session.customer : session.customer?.id || null;
+      const customerEmail =
+        session.customer_details?.email || session.customer_email || null;
+      const subId =
+        typeof session.subscription === "string"
+          ? session.subscription
+          : session.subscription?.id;
+
+      const userId = await resolveOrCreateUser({
+        existingUserId: session.client_reference_id || session.metadata?.user_id,
+        customerId,
+        email: customerEmail,
+      });
+
+      if (userId && subId) {
+        const sub = (await stripe.subscriptions.retrieve(subId)) as FlexibleSubscription;
+
+        // Stamp user_id onto the subscription so future renewals & updates resolve cleanly
+        if (!sub.metadata?.user_id) {
+          await stripe.subscriptions.update(subId, {
+            metadata: {
+              ...sub.metadata,
+              user_id: userId,
+            },
+          });
+        }
+
+        const priceId = sub.items?.data?.[0]?.price?.id;
+        const grantInfo = priceId ? CREDITS_BY_PRICE[priceId] : undefined;
+        const invoiceId =
+          typeof session.invoice === "string" ? session.invoice : session.invoice?.id;
+        const periodEndSec =
+          sub.items?.data?.[0]?.current_period_end ?? sub.current_period_end;
+        const periodEndIso = periodEndSec
+          ? new Date(periodEndSec * 1000).toISOString()
+          : null;
+
+        if (grantInfo && invoiceId) {
+          const { error } = await supabaseAdmin.rpc("grant_subscription_credits", {
+            p_invoice_id: invoiceId,
+            p_user_id: userId,
+            p_credits: grantInfo.credits + LAUNCH_BONUS_CREDITS,
+            p_plan: grantInfo.plan,
+            p_customer_id: customerId,
+            p_period_end: periodEndIso,
+          });
+          if (error) {
+            console.error("Failed to grant initial subscription credits:", error);
+            return NextResponse.json({ error: error.message }, { status: 500 });
+          }
+        }
+      }
+    }
+
     if (event.type === "invoice.paid") {
       const invoice = event.data.object as FlexibleInvoice;
       const lineItem = invoice.lines.data[0] as unknown as FlexibleLineItem | undefined;
@@ -67,23 +179,43 @@ export async function POST(req: Request) {
           ? invoice.subscription
           : invoice.subscription?.id);
 
-      let userId: string | undefined;
+      let userId: string | null = null;
       let periodEndIso: string | null = null;
 
       if (rawSub) {
         const sub = (await stripe.subscriptions.retrieve(rawSub)) as FlexibleSubscription;
-        userId = sub.metadata?.user_id;
-        const periodEndSec = sub.items?.data?.[0]?.current_period_end ?? sub.current_period_end;
+        userId = await resolveOrCreateUser({
+          existingUserId: sub.metadata?.user_id,
+          customerId,
+          email: invoice.customer_email,
+        });
+
+        if (userId && !sub.metadata?.user_id) {
+          await stripe.subscriptions.update(rawSub, {
+            metadata: {
+              ...sub.metadata,
+              user_id: userId,
+            },
+          });
+        }
+
+        const periodEndSec =
+          sub.items?.data?.[0]?.current_period_end ?? sub.current_period_end;
         if (periodEndSec) {
           periodEndIso = new Date(periodEndSec * 1000).toISOString();
         }
       }
 
       if (userId && grantInfo && invoice.id) {
+        const isInitialInvoice = invoice.billing_reason === "subscription_create";
+        const totalCredits = isInitialInvoice
+          ? grantInfo.credits + LAUNCH_BONUS_CREDITS
+          : grantInfo.credits;
+
         const { error } = await supabaseAdmin.rpc("grant_subscription_credits", {
           p_invoice_id: invoice.id,
           p_user_id: userId,
-          p_credits: grantInfo.credits,
+          p_credits: totalCredits,
           p_plan: grantInfo.plan,
           p_customer_id: customerId,
           p_period_end: periodEndIso,
@@ -100,17 +232,24 @@ export async function POST(req: Request) {
       event.type === "customer.subscription.deleted"
     ) {
       const sub = event.data.object as FlexibleSubscription;
+      const customerId =
+        typeof sub.customer === "string" ? sub.customer : sub.customer?.id || null;
       const userId = sub.metadata?.user_id;
-      const periodEndSec = sub.items?.data?.[0]?.current_period_end ?? sub.current_period_end;
+      const periodEndSec =
+        sub.items?.data?.[0]?.current_period_end ?? sub.current_period_end;
+
+      const updatePayload = {
+        subscription_status: sub.status,
+        current_period_end: periodEndSec ? new Date(periodEndSec * 1000).toISOString() : null,
+      };
 
       if (userId) {
+        await supabaseAdmin.from("profiles").update(updatePayload).eq("id", userId);
+      } else if (customerId) {
         await supabaseAdmin
           .from("profiles")
-          .update({
-            subscription_status: sub.status,
-            current_period_end: periodEndSec ? new Date(periodEndSec * 1000).toISOString() : null,
-          })
-          .eq("id", userId);
+          .update(updatePayload)
+          .eq("stripe_customer_id", customerId);
       }
     }
 
