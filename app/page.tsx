@@ -5,6 +5,27 @@ import * as Tone from "tone";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase";
 
+declare global {
+  interface Window {
+    fbq?: (
+      command: "track" | "trackCustom" | "init",
+      eventName: string,
+      params?: Record<string, unknown>,
+      options?: { eventID?: string }
+    ) => void;
+  }
+}
+
+function trackPixelEvent(
+  eventName: string,
+  params?: Record<string, unknown>,
+  eventId?: string
+) {
+  if (typeof window !== "undefined" && typeof window.fbq === "function") {
+    window.fbq("track", eventName, params, eventId ? { eventID: eventId } : undefined);
+  }
+}
+
 type TabType = "Home" | "Presets" | "Packs" | "My Library";
 type SynthEngine = "All" | "Analog Lab" | "Serum" | "Vital";
 type SubscriptionPlan = "monthly" | "annual";
@@ -1900,6 +1921,19 @@ export default function ProdPresetsMarketplace() {
             const data = await res.json();
             if (!res.ok || !data.tokenHash) return;
 
+            trackPixelEvent(
+              "Purchase",
+              {
+                currency: "USD",
+                value: data.plan === "annual" ? 89.99 : 9.99,
+                content_name:
+                  data.plan === "annual"
+                    ? "Virtual Presets Annual Membership"
+                    : "Virtual Presets Monthly Membership",
+              },
+              sessionId
+            );
+
             const { data: otpData, error: otpError } = await supabase.auth.verifyOtp({
               token_hash: data.tokenHash,
               type: "magiclink",
@@ -2450,6 +2484,15 @@ export default function ProdPresetsMarketplace() {
   const handleStartSubscription = async (planOverride?: SubscriptionPlan) => {
     const planToStart = planOverride ?? selectedPlan;
     if (planOverride) setSelectedPlan(planOverride);
+
+    trackPixelEvent("InitiateCheckout", {
+      currency: "USD",
+      value: planToStart === "annual" ? 89.99 : 9.99,
+      content_name:
+        planToStart === "annual"
+          ? "Virtual Presets Annual Membership"
+          : "Virtual Presets Monthly Membership",
+    });
 
     setCheckoutLoading(true);
     try {
