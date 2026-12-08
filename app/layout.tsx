@@ -20,7 +20,6 @@ export const metadata: Metadata = {
   description:
     "Audition and download chart-ready Analog Lab, Serum, and Vital presets directly in your browser.",
   icons: {
-    icon: "/logo-square.png",
     apple: "/logo-square.png",
   },
   openGraph: {
