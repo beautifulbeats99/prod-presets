@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -12,10 +13,12 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID;
+
 export const metadata: Metadata = {
   title: "Virtual Presets",
   description:
-    "Audition and download chart-ready Serum, Analog Lab, Vital, and Omnisphere presets directly in your browser.",
+    "Audition and download chart-ready Analog Lab, Serum, and Vital presets directly in your browser.",
   icons: {
     icon: "/logo-square.png",
     apple: "/logo-square.png",
@@ -23,7 +26,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Virtual Presets",
     description:
-      "Play every Serum, Analog Lab, Vital, and Omnisphere preset live in your browser before spending a single credit.",
+      "Play every Analog Lab, Serum, and Vital preset live in your browser before spending a single credit.",
     url: "https://www.virtualpresets.com",
     siteName: "Virtual Presets",
     images: [
@@ -40,7 +43,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Virtual Presets",
     description:
-      "Play every Serum, Analog Lab, Vital, and Omnisphere preset live in your browser before spending a single credit.",
+      "Play every Analog Lab, Serum, and Vital preset live in your browser before spending a single credit.",
     images: ["/logo-wide.png"],
   },
 };
@@ -55,6 +58,37 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
+        {PIXEL_ID && (
+          <>
+            <Script
+              id="meta-pixel-base"
+              strategy="afterInteractive"
+              dangerouslySetInnerHTML={{
+                __html: `
+                  !function(f,b,e,v,n,t,s)
+                  {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+                  n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+                  if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+                  n.queue=[];t=b.createElement(e);t.async=!0;
+                  t.src=v;s=b.getElementsByTagName(e)[0];
+                  s.parentNode.insertBefore(t,s)}(window, document,'script',
+                  'https://connect.facebook.net/en_US/fbevents.js');
+                  fbq('init', '${PIXEL_ID}');
+                  fbq('track', 'PageView');
+                `,
+              }}
+            />
+            <noscript>
+              <img
+                height="1"
+                width="1"
+                style={{ display: "none" }}
+                src={`https://www.facebook.com/tr?id=${PIXEL_ID}&ev=PageView&noscript=1`}
+                alt=""
+              />
+            </noscript>
+          </>
+        )}
         {children}
       </body>
     </html>
