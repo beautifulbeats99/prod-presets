@@ -98,22 +98,6 @@ const FAST_CUT_SEC = 0.015;
 const PREVIEW_FADE_OUT_TC = 0.03;
 const PREVIEW_FADE_IN_TC = 0.025;
 
-const MOBILE_OCTAVE_KEYS = [
-  { semitone: 0, label: "C", isBlack: false },
-  { semitone: 1, label: "C#", isBlack: true },
-  { semitone: 2, label: "D", isBlack: false },
-  { semitone: 3, label: "D#", isBlack: true },
-  { semitone: 4, label: "E", isBlack: false },
-  { semitone: 5, label: "F", isBlack: false },
-  { semitone: 6, label: "F#", isBlack: true },
-  { semitone: 7, label: "G", isBlack: false },
-  { semitone: 8, label: "G#", isBlack: true },
-  { semitone: 9, label: "A", isBlack: false },
-  { semitone: 10, label: "A#", isBlack: true },
-  { semitone: 11, label: "B", isBlack: false },
-  { semitone: 12, label: "C", isBlack: false },
-];
-
 function slugifyPackTitle(title: string): string {
   return title
     .toLowerCase()
@@ -1287,7 +1271,6 @@ export default function ProdPresetsMarketplace() {
   const [activeNotes, setActiveNotes] = useState<string[]>([]);
   const [dockMinimized, setDockMinimized] = useState(false);
   const [homeDeckVisible, setHomeDeckVisible] = useState(false);
-  const [mobileOctave, setMobileOctave] = useState<number>(3);
 
   const mobileAudioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -1355,17 +1338,6 @@ export default function ProdPresetsMarketplace() {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
   }, [activeTab, selectedPack?.id]);
 
-  const isBassAsset = useCallback((asset: AudioAsset | null): boolean => {
-    if (!asset) return false;
-    const cat = (asset.category || "").toLowerCase();
-    const name = (asset.filename || "").toLowerCase();
-    if (cat.includes("bass") || name.startsWith("bs ") || name.startsWith("bass")) return true;
-    return (asset.tags || []).some((t) => {
-      const tag = t.toLowerCase();
-      return tag === "bass" || tag === "sub" || tag === "808";
-    });
-  }, []);
-
   const isDrumOrBassAsset = useCallback((asset: AudioAsset | null): boolean => {
     if (!asset) return false;
     const cat = (asset.category || "").toLowerCase();
@@ -1375,11 +1347,6 @@ export default function ProdPresetsMarketplace() {
       return tag === "drum" || tag === "drums" || tag === "bass";
     });
   }, []);
-
-  useEffect(() => {
-    if (!activeAsset) return;
-    setMobileOctave(isBassAsset(activeAsset) ? 2 : 3);
-  }, [activeAsset?.id, isBassAsset]);
 
   const isMobileViewport = useCallback(() => {
     if (typeof window === "undefined") return false;
@@ -1730,17 +1697,16 @@ export default function ProdPresetsMarketplace() {
   );
 
   useEffect(() => {
-    if (!activeAsset) return;
+    if (!activeAsset || isMobileViewport()) return;
     let cancelled = false;
     const targetAssetId = activeAsset.id;
-    const mobileView = isMobileViewport();
 
     loadedAssetIdRef.current = null;
     sustainPedalDownRef.current = false;
     heldMidiNotesRef.current.clear();
     sustainedNotesRef.current.clear();
     setActiveNotes([]);
-    setIsSampleReady(mobileView && !!activeAsset.previewPath);
+    setIsSampleReady(false);
     setIsSpriteReady(false);
     setSampleError(null);
 
@@ -1766,7 +1732,7 @@ export default function ProdPresetsMarketplace() {
     let previewBuf: Tone.ToneAudioBuffer | null = null;
     let spriteBuf: Tone.ToneAudioBuffer | null = null;
 
-    if (previewUrl && !mobileView) {
+    if (previewUrl) {
       previewBuf = new Tone.ToneAudioBuffer(
         previewUrl,
         () => {
@@ -1793,59 +1759,22 @@ export default function ProdPresetsMarketplace() {
     }
 
     if (spriteUrl) {
-      if (mobileView) {
-        (async () => {
-          try {
-            const response = await fetch(spriteUrl);
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            const arrayBuffer = await response.arrayBuffer();
-            if (cancelled) return;
-            const rawCtx = Tone.getContext().rawContext;
-            const decodedAudioBuffer = await rawCtx.decodeAudioData(arrayBuffer);
-            if (cancelled) return;
-            const wrapped = new Tone.ToneAudioBuffer(decodedAudioBuffer);
-            spriteBufferRef.current = wrapped;
-            loadedAssetIdRef.current = targetAssetId;
-            setIsSpriteReady(true);
-          } catch (err) {
-            if (cancelled) return;
-            console.error("Mobile sprite load failed, falling back:", spriteUrl, err);
-            spriteBuf = new Tone.ToneAudioBuffer(
-              spriteUrl,
-              () => {
-                if (cancelled || !spriteBuf) {
-                  spriteBuf?.dispose();
-                  return;
-                }
-                spriteBufferRef.current = spriteBuf;
-                loadedAssetIdRef.current = targetAssetId;
-                setIsSpriteReady(true);
-              },
-              (fallbackErr) => {
-                if (cancelled) return;
-                console.error("Fallback sprite load failed:", spriteUrl, fallbackErr);
-              }
-            );
+      spriteBuf = new Tone.ToneAudioBuffer(
+        spriteUrl,
+        () => {
+          if (cancelled || !spriteBuf) {
+            spriteBuf?.dispose();
+            return;
           }
-        })();
-      } else {
-        spriteBuf = new Tone.ToneAudioBuffer(
-          spriteUrl,
-          () => {
-            if (cancelled || !spriteBuf) {
-              spriteBuf?.dispose();
-              return;
-            }
-            spriteBufferRef.current = spriteBuf;
-            loadedAssetIdRef.current = targetAssetId;
-            setIsSpriteReady(true);
-          },
-          (err) => {
-            if (cancelled) return;
-            console.error("Failed to load sprite:", spriteUrl, err);
-          }
-        );
-      }
+          spriteBufferRef.current = spriteBuf;
+          loadedAssetIdRef.current = targetAssetId;
+          setIsSpriteReady(true);
+        },
+        (err) => {
+          if (cancelled) return;
+          console.error("Failed to load sprite:", spriteUrl, err);
+        }
+      );
     }
 
     return () => {
@@ -2124,14 +2053,13 @@ export default function ProdPresetsMarketplace() {
   const triggerTimedNote = useCallback(
     async (noteName: string, durationSec: number) => {
       if (!activeAsset || loadedAssetIdRef.current !== activeAsset.id) return;
-      ensureAudioBuses();
       await Tone.start();
-      if (spriteBufferRef.current && spriteBufferRef.current.loaded) {
+      if (spriteBufferRef.current && isSpriteReady) {
         rampGain(samplerGainRef.current, 1, 0.005);
         triggerSpriteSlice(noteName, 0.9, durationSec);
       }
     },
-    [activeAsset, ensureAudioBuses, rampGain, triggerSpriteSlice]
+    [activeAsset, isSpriteReady, rampGain, triggerSpriteSlice]
   );
 
   useEffect(() => {
@@ -2228,12 +2156,11 @@ export default function ProdPresetsMarketplace() {
       setHomeDeckVisible(true);
       setActiveNotes((prev) => (prev.includes(noteName) ? prev : [...prev, noteName]));
 
-      if (!activeAsset) return;
+      if (!activeAsset || loadedAssetIdRef.current !== activeAsset.id) return;
 
       ensureAudioBuses();
       await Tone.start();
-      if (spriteBufferRef.current && spriteBufferRef.current.loaded) {
-        loadedAssetIdRef.current = activeAsset.id;
+      if (spriteBufferRef.current && isSpriteReady) {
         rampGain(samplerGainRef.current, 1, 0.005);
         triggerSpriteSlice(noteName, velocity);
       }
@@ -2241,6 +2168,7 @@ export default function ProdPresetsMarketplace() {
     [
       activeAsset,
       ensureAudioBuses,
+      isSpriteReady,
       rampGain,
       stopPreviewAudio,
       triggerSpriteSlice,
@@ -2813,7 +2741,7 @@ export default function ProdPresetsMarketplace() {
   return (
     <div
       className={`min-h-screen flex transition-colors duration-200 ${
-        !showSynthDeck ? "pb-12" : isPianoRollVisible ? "pb-[430px]" : "pb-44 md:pb-48"
+        !showSynthDeck ? "pb-12" : isPianoRollVisible ? "pb-[430px]" : "pb-36 md:pb-48"
       } bg-[#09090b] text-zinc-100`}
     >
       <audio
@@ -3582,11 +3510,11 @@ export default function ProdPresetsMarketplace() {
 
       {showSynthDeck && activeAsset && (
         <footer className="fixed bottom-0 inset-x-0 z-30 border-t border-white/[0.08] bg-[#09090b]/95 backdrop-blur-2xl shadow-[0_-12px_40px_rgba(0,0,0,0.75)]">
-          <div className="md:hidden px-3 py-2.5 space-y-2 select-none">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
+          <div className="md:hidden px-3.5 py-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <div
-                  className={`relative w-8 h-8 rounded-lg overflow-hidden bg-gradient-to-br ${activeAsset.coverGradient} flex items-center justify-center text-white text-[10px] font-extrabold shrink-0`}
+                  className={`relative w-9 h-9 rounded-lg overflow-hidden bg-gradient-to-br ${activeAsset.coverGradient} flex items-center justify-center text-white text-[10px] font-extrabold shrink-0`}
                 >
                   {activeAsset.coverImage ? (
                     <img
@@ -3599,50 +3527,19 @@ export default function ProdPresetsMarketplace() {
                   )}
                 </div>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-blue-400 font-semibold truncate">
-                      {activeAsset.engine}
-                    </span>
-                    <span
-                      className={`text-[9px] font-mono ${
-                        isSpriteReady ? "text-emerald-400" : "text-amber-400 animate-pulse"
-                      }`}
-                    >
-                      {isSpriteReady ? "• Ready" : "• Loading"}
-                    </span>
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-blue-400 font-semibold truncate">
+                    {activeAsset.engine}
                   </div>
                   <div className="text-xs font-bold text-white truncate">{activeAsset.filename}</div>
                 </div>
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
-                <div className="flex items-center rounded-lg border border-white/10 bg-zinc-900 overflow-hidden text-[10px] font-mono">
-                  <button
-                    onClick={() => setMobileOctave((o) => Math.max(1, o - 1))}
-                    disabled={mobileOctave <= 1}
-                    aria-label="Octave Down"
-                    className="px-2 py-1.5 text-zinc-300 hover:bg-white/10 disabled:opacity-35"
-                  >
-                    −
-                  </button>
-                  <span className="px-1.5 text-blue-300 font-bold">
-                    C{mobileOctave}–C{mobileOctave + 1}
-                  </span>
-                  <button
-                    onClick={() => setMobileOctave((o) => Math.min(4, o + 1))}
-                    disabled={mobileOctave >= 4}
-                    aria-label="Octave Up"
-                    className="px-2 py-1.5 text-zinc-300 hover:bg-white/10 disabled:opacity-35"
-                  >
-                    +
-                  </button>
-                </div>
-
                 <button
                   onClick={() => handleTogglePlay(activeAsset)}
-                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors"
+                  className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors"
                 >
-                  {isPlayingPreview ? "■" : "▶"}
+                  {isPlayingPreview ? "■ Stop" : "▶ Play"}
                 </button>
                 <button
                   onClick={() => {
@@ -3651,81 +3548,17 @@ export default function ProdPresetsMarketplace() {
                     setHomeDeckVisible(false);
                   }}
                   title="Close Player"
-                  className="px-2 py-1.5 rounded-lg border border-white/10 text-xs font-medium text-zinc-400 hover:text-white"
+                  className="px-2.5 py-1.5 rounded-lg border border-white/10 text-xs font-medium text-zinc-400 hover:text-white"
                 >
                   ✕
                 </button>
               </div>
             </div>
 
-            <div className="relative h-16 w-full flex touch-none">
-              {MOBILE_OCTAVE_KEYS.filter((k) => !k.isBlack).map((k) => {
-                const midiNum = (mobileOctave + 2) * 12 + k.semitone;
-                const noteName = midiNumberToNoteName(midiNum);
-                const freq = midiNumberToFreq(midiNum);
-                const isPressed = activeNotes.includes(noteName);
-                const isOctaveRoot = k.semitone === 0 || k.semitone === 12;
-
-                return (
-                  <button
-                    key={noteName}
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      void handlePressNote(noteName, freq);
-                    }}
-                    onPointerUp={() => handleReleaseNote(noteName)}
-                    onPointerLeave={() => handleReleaseNote(noteName)}
-                    onPointerCancel={() => handleReleaseNote(noteName)}
-                    className={`flex-1 h-full border rounded-b-md flex flex-col justify-end items-center pb-1 transition-all touch-none ${
-                      isPressed
-                        ? "bg-blue-600 text-white border-blue-500 shadow-[0_0_12px_rgba(37,99,235,0.75)] translate-y-0.5"
-                        : "bg-zinc-100 text-zinc-800 border-zinc-400 active:bg-blue-100"
-                    }`}
-                  >
-                    <span
-                      className={`text-[9px] font-mono ${
-                        isOctaveRoot ? "font-extrabold text-blue-600" : "opacity-65"
-                      }`}
-                    >
-                      {isOctaveRoot ? noteName : k.label}
-                    </span>
-                  </button>
-                );
-              })}
-
-              <div className="pointer-events-none absolute inset-0 flex">
-                {MOBILE_OCTAVE_KEYS.map((k) => {
-                  if (!k.isBlack) return null;
-                  const whiteKeysBefore = MOBILE_OCTAVE_KEYS.filter(
-                    (w) => !w.isBlack && w.semitone < k.semitone
-                  ).length;
-                  const leftPercent = (whiteKeysBefore / 8) * 100 - 4.25;
-                  const midiNum = (mobileOctave + 2) * 12 + k.semitone;
-                  const noteName = midiNumberToNoteName(midiNum);
-                  const freq = midiNumberToFreq(midiNum);
-                  const isPressed = activeNotes.includes(noteName);
-
-                  return (
-                    <button
-                      key={noteName}
-                      style={{ left: `${leftPercent}%` }}
-                      onPointerDown={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        void handlePressNote(noteName, freq);
-                      }}
-                      onPointerUp={() => handleReleaseNote(noteName)}
-                      onPointerLeave={() => handleReleaseNote(noteName)}
-                      onPointerCancel={() => handleReleaseNote(noteName)}
-                      className={`pointer-events-auto absolute top-0 w-[8.5%] h-[58%] rounded-b z-10 transition-all touch-none ${
-                        isPressed
-                          ? "bg-blue-500 shadow-[0_0_12px_rgba(59,130,246,0.9)] translate-y-0.5"
-                          : "bg-slate-900 active:bg-slate-800 shadow"
-                      }`}
-                    />
-                  );
-                })}
-              </div>
+            <div className="rounded-xl border border-blue-500/25 bg-blue-500/10 px-3 py-2 text-center">
+              <p className="text-xs font-medium text-blue-200 leading-snug">
+                Preview these presets with your midi controller and piano roll on desktop!
+              </p>
             </div>
           </div>
 
