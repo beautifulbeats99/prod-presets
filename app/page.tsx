@@ -9,6 +9,10 @@ type TabType = "Home" | "Presets" | "Packs" | "My Library";
 type SynthEngine = "All" | "Analog Lab" | "Serum" | "Vital" | "Omnisphere";
 type SubscriptionPlan = "monthly" | "annual";
 type PianoRollToolMode = "pointer" | "pencil";
+type LegalDocType = "terms" | "privacy" | "license" | null;
+
+// Paste your hosted 30-45s studio demo .mp4 URL here when ready (e.g. from Supabase Storage)
+const DEMO_VIDEO_URL: string | null = null;
 
 interface AudioAsset {
   id: string;
@@ -236,7 +240,7 @@ function parseMidiFile(buffer: ArrayBuffer): {
           }
           if (metaType === 0x51 && metaLen === 3 && pos + 3 <= trackEnd && detectedBpm === null) {
             const usPerQuarter =
-              (bytes[pos] << 16) | (bytes[pos + 1] << 8) | (bytes[pos + 2]);
+              (bytes[pos] << 16) | (bytes[pos + 1] << 8) | bytes[pos + 2];
             if (usPerQuarter > 0) {
               const bpm = Math.round(60_000_000 / usPerQuarter);
               detectedBpm = Math.min(240, Math.max(40, bpm));
@@ -1226,6 +1230,8 @@ export default function ProdPresetsMarketplace() {
   const [darkMode, setDarkMode] = useState(true);
   const [activeTab, setActiveTab] = useState<TabType>("Home");
   const [selectedPack, setSelectedPack] = useState<Pack | null>(null);
+  const [legalModalDoc, setLegalModalDoc] = useState<LegalDocType>(null);
+  const [demoPreviewActive, setDemoPreviewActive] = useState(false);
 
   const [packs, setPacks] = useState<Pack[]>([]);
   const [assets, setAssets] = useState<AudioAsset[]>([]);
@@ -2421,10 +2427,13 @@ export default function ProdPresetsMarketplace() {
     await triggerFileDownload(asset, user.id);
   };
 
-  const handleStartSubscription = async () => {
+  const handleStartSubscription = async (planOverride?: SubscriptionPlan) => {
+    const planToStart = planOverride ?? selectedPlan;
+    if (planOverride) setSelectedPlan(planOverride);
+
     if (!user) {
       setPaymentModalOpen(false);
-      setAuthMode("signin");
+      setAuthMode("signup");
       setAuthModalOpen(true);
       return;
     }
@@ -2434,7 +2443,7 @@ export default function ProdPresetsMarketplace() {
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan: selectedPlan }),
+        body: JSON.stringify({ plan: planToStart }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -2703,9 +2712,9 @@ export default function ProdPresetsMarketplace() {
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                alert(`Royalty-Free Commercial License Certificate generated for ${item.filename}`);
+                setLegalModalDoc("license");
               }}
-              title="Download Commercial License"
+              title="View Commercial License"
               className={`px-2 py-1.5 rounded-lg border text-[10px] font-mono uppercase shrink-0 ${
                 darkMode
                   ? "border-white/10 text-zinc-400 hover:text-white"
@@ -3034,7 +3043,7 @@ export default function ProdPresetsMarketplace() {
           )}
         </header>
 
-        <main className="max-w-7xl w-full mx-auto px-4 sm:px-7 py-6 space-y-8">
+        <main className="max-w-7xl w-full mx-auto px-4 sm:px-7 py-6 space-y-10">
           {checkoutBanner && (
             <div
               className={`rounded-xl border px-4 py-3 flex items-center justify-between text-xs font-medium ${
@@ -3045,7 +3054,7 @@ export default function ProdPresetsMarketplace() {
             >
               <span>
                 {checkoutBanner === "success"
-                  ? "✓ Membership active! Your credits have been added to your wallet."
+                  ? "✓ Membership active! Your credits and +10 launch bonus have been added to your wallet."
                   : "Checkout canceled — no charges were made."}
               </span>
               <button onClick={() => setCheckoutBanner(null)} className="opacity-70 hover:opacity-100">
@@ -3055,9 +3064,10 @@ export default function ProdPresetsMarketplace() {
           )}
 
           {activeTab === "Home" && (
-            <div className="space-y-9">
+            <div className="space-y-11">
+              {/* Split Hero: Headline + 30-45s Demo Video */}
               <section
-                className={`relative rounded-3xl border overflow-hidden p-7 sm:p-11 ${
+                className={`relative rounded-3xl border overflow-hidden p-6 sm:p-10 ${
                   darkMode
                     ? "bg-gradient-to-br from-[#111522] via-[#0d1018] to-[#09090b] border-white/[0.08]"
                     : "bg-gradient-to-br from-blue-50 via-white to-slate-50 border-slate-200 shadow-sm"
@@ -3066,55 +3076,219 @@ export default function ProdPresetsMarketplace() {
                 <div className="pointer-events-none absolute -top-24 -right-24 w-80 h-80 rounded-full bg-blue-600/20 blur-3xl" />
                 <div className="pointer-events-none absolute -bottom-24 left-1/3 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl" />
 
-                <div className="relative z-10 max-w-2xl space-y-5">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/15 border border-blue-500/30 text-blue-400 text-[11px] font-mono uppercase tracking-wider font-semibold">
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
-                    Audition Live in Browser • Plans from $7.50/mo
-                  </div>
+                <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                  <div className="lg:col-span-7 space-y-5">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-mono uppercase tracking-wider font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                      Launch Offer: +10 Free Bonus Credits on Any Plan
+                    </div>
 
-                  <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.08]">
-                    The Best Presets In The Industry For The Synths You{" "}
-                    <span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
-                      Already Own
-                    </span>
-                  </h1>
+                    <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.08]">
+                      The Best Presets In The Industry For The Synths You{" "}
+                      <span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
+                        Already Own
+                      </span>
+                    </h1>
 
-                  <p
-                    className={`text-sm sm:text-base leading-relaxed max-w-xl ${
-                      darkMode ? "text-zinc-400" : "text-slate-600"
-                    }`}
-                  >
-                    Play every Analog Lab, Serum 2, Vital, and Omnisphere preset directly on your
-                    USB MIDI keyboard, typing keyboard, or interactive piano roll before spending a
-                    single credit.
-                  </p>
-
-                  <div className="flex flex-wrap items-center gap-3 pt-1">
-                    <button
-                      onClick={() => setActiveTab("Presets")}
-                      className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-blue-600/25 transition-all"
-                    >
-                      Browse All Presets →
-                    </button>
-
-                    <button
-                      onClick={() => {
-                        setSelectedPack(null);
-                        setActiveTab("Presets");
-                        setPianoRollOpen(true);
-                      }}
-                      className={`px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold transition-colors ${
-                        darkMode
-                          ? "bg-white/[0.04] border-white/10 text-zinc-200 hover:border-blue-500/60"
-                          : "bg-white border-slate-200 text-slate-800 hover:border-blue-500"
+                    <p
+                      className={`text-sm sm:text-base leading-relaxed max-w-xl ${
+                        darkMode ? "text-zinc-400" : "text-slate-600"
                       }`}
                     >
-                      🎹 Open MIDI Piano Roll
-                    </button>
+                      Stop spending $50 on packs where you only use 3 sounds. Audition Analog Lab,
+                      Serum 2, Vital, and Omnisphere presets live—then unlock only the exact sounds
+                      you want from $7.50/mo.
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      <button
+                        onClick={() => setPaymentModalOpen(true)}
+                        className="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-blue-600/25 transition-all"
+                      >
+                        Claim +10 Bonus Credits →
+                      </button>
+
+                      <button
+                        onClick={() => setActiveTab("Presets")}
+                        className={`px-4 py-3 rounded-xl border text-xs sm:text-sm font-semibold transition-colors ${
+                          darkMode
+                            ? "bg-white/[0.04] border-white/10 text-zinc-200 hover:border-blue-500/60"
+                            : "bg-white border-slate-200 text-slate-800 hover:border-blue-500"
+                        }`}
+                      >
+                        Audition Catalog ({assets.length})
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono opacity-60 pt-1">
+                      <span>✓ 100% Royalty-Free</span>
+                      <span>✓ Unused Credits Roll Over</span>
+                      <span>✓ Cancel Anytime</span>
+                    </div>
+                  </div>
+
+                  {/* Right Column: 30-45s Studio Demo Video Box */}
+                  <div className="lg:col-span-5">
+                    <div className="rounded-2xl border border-white/12 bg-[#0a0c12] overflow-hidden shadow-2xl">
+                      {DEMO_VIDEO_URL ? (
+                        <video
+                          src={DEMO_VIDEO_URL}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          className="w-full aspect-video object-cover bg-black"
+                        />
+                      ) : (
+                        <div className="relative aspect-video w-full bg-gradient-to-br from-[#13192b] via-[#0d111c] to-[#08090d] p-5 flex flex-col justify-between">
+                          <div className="flex items-center justify-between">
+                            <span className="px-2.5 py-1 rounded-md bg-blue-600/20 border border-blue-500/35 text-blue-300 text-[10px] font-mono uppercase tracking-wider font-bold">
+                              35s Studio Demo
+                            </span>
+                            <span className="text-[10px] font-mono text-zinc-400">
+                              Analog Lab • Serum • Vital • Omnisphere
+                            </span>
+                          </div>
+
+                          {!demoPreviewActive ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDemoPreviewActive(true);
+                                if (assets[0]) {
+                                  void handleTogglePlay(assets[0]);
+                                }
+                              }}
+                              className="group my-auto mx-auto flex flex-col items-center gap-2.5 text-center"
+                            >
+                              <div className="w-14 h-14 rounded-full bg-blue-600 group-hover:bg-blue-500 group-hover:scale-105 text-white flex items-center justify-center shadow-lg shadow-blue-600/40 transition-all text-lg pl-0.5">
+                                ▶
+                              </div>
+                              <div>
+                                <div className="text-xs font-bold text-white">
+                                  See &amp; Hear VirtualPresets in Action
+                                </div>
+                                <div className="text-[11px] text-zinc-400 mt-0.5">
+                                  Tap to preview live sound + MIDI workflow
+                                </div>
+                              </div>
+                            </button>
+                          ) : (
+                            <div className="my-auto space-y-2.5 text-left bg-white/[0.03] border border-white/10 rounded-xl p-3.5">
+                              <div className="text-[11px] font-mono text-emerald-400 font-bold">
+                                ● Playing Live Catalog Preview
+                              </div>
+                              <p className="text-xs text-zinc-300 leading-relaxed">
+                                1. Tap any row below to hear instant audio demos.
+                                <br />
+                                2. Open on desktop to play every preset via USB MIDI or our built-in
+                                Piano Roll before spending 1 credit.
+                              </p>
+                              <div className="flex items-center gap-2 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedPack(null);
+                                    setActiveTab("Presets");
+                                    setPianoRollOpen(true);
+                                  }}
+                                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold"
+                                >
+                                  🎹 Try Piano Roll
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDemoPreviewActive(false)}
+                                  className="px-2.5 py-1.5 rounded-lg border border-white/10 text-[11px] text-zinc-400 hover:text-white"
+                                >
+                                  Reset
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="flex items-center justify-between text-[10px] font-mono text-zinc-400 border-t border-white/[0.07] pt-2.5">
+                            <span>💻 Full MIDI + Piano Roll on Desktop</span>
+                            <span className="text-blue-400">2 Credits / Preset</span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </section>
 
+              {/* Playable Trending Presets Immediately Below Hero */}
+              <section className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
+                    Try It Right Now — Tap Any Preset to Audition
+                  </h2>
+                  <button
+                    onClick={() => setActiveTab("Presets")}
+                    className="text-[11px] font-medium text-blue-400 hover:underline"
+                  >
+                    Explore full catalog ({assets.length}) →
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  {loadingCatalog ? (
+                    <div className="py-8 text-center text-xs opacity-50">Loading catalog...</div>
+                  ) : (
+                    assets.slice(0, 6).map((item) => renderAssetRow(item))
+                  )}
+                </div>
+              </section>
+
+              {/* 3-Step How It Works + Desktop Studio Callout */}
+              <section className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
+                    How VirtualPresets Works
+                  </h2>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {[
+                    {
+                      step: "01",
+                      title: "Audition Before Spending 1 Credit",
+                      desc: "Listen to studio previews on any device—or open VirtualPresets on desktop to play every patch live on your USB MIDI keyboard and interactive Piano Roll.",
+                    },
+                    {
+                      step: "02",
+                      title: "Pick Only The Sounds You Need",
+                      desc: "Each preset is just 2 credits. Cherry-pick individual leads, keys, basses, and pads across every pack instead of paying $50 for filler sounds.",
+                    },
+                    {
+                      step: "03",
+                      title: "Instant DAW Download & License",
+                      desc: "Download native .labx, .SerumPreset, .vital, and .prt_omn files straight to your studio—backed by a 100% royalty-free commercial release license.",
+                    },
+                  ].map((card) => (
+                    <div
+                      key={card.step}
+                      className={`rounded-2xl border p-5 space-y-2 ${
+                        darkMode
+                          ? "bg-white/[0.025] border-white/[0.07]"
+                          : "bg-white border-slate-200 shadow-2xs"
+                      }`}
+                    >
+                      <span className="inline-block px-2 py-0.5 rounded bg-blue-500/15 text-blue-400 font-mono text-[11px] font-bold">
+                        STEP {card.step}
+                      </span>
+                      <h3 className="font-bold text-sm sm:text-base">{card.title}</h3>
+                      <p
+                        className={`text-xs leading-relaxed ${
+                          darkMode ? "text-zinc-400" : "text-slate-600"
+                        }`}
+                      >
+                        {card.desc}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              {/* Browse By Synth Engine */}
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
@@ -3183,6 +3357,7 @@ export default function ProdPresetsMarketplace() {
                 </div>
               </section>
 
+              {/* Featured Sound Packs */}
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
@@ -3240,24 +3415,108 @@ export default function ProdPresetsMarketplace() {
                 </div>
               </section>
 
-              <section className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
-                    Trending Presets — Click Any Row to Audition
+              {/* Embedded Membership Pricing Section */}
+              <section
+                id="pricing"
+                className={`rounded-3xl border p-6 sm:p-9 space-y-6 ${
+                  darkMode
+                    ? "bg-white/[0.02] border-white/[0.08]"
+                    : "bg-white border-slate-200 shadow-sm"
+                }`}
+              >
+                <div className="max-w-xl space-y-1.5">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-mono uppercase tracking-wider font-bold">
+                    +10 Launch Bonus Credits Included on Signup
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                    Simple Producer Membership
                   </h2>
-                  <button
-                    onClick={() => setActiveTab("Presets")}
-                    className="text-[11px] font-medium text-blue-400 hover:underline"
-                  >
-                    Explore full catalog ({assets.length}) →
-                  </button>
+                  <p className={`text-xs sm:text-sm ${darkMode ? "text-zinc-400" : "text-slate-600"}`}>
+                    Unlock any preset for 2 credits. Unused credits roll over while active, and you
+                    can switch plans or cancel anytime in 1 click.
+                  </p>
                 </div>
-                <div className="space-y-1">
-                  {loadingCatalog ? (
-                    <div className="py-8 text-center text-xs opacity-50">Loading catalog...</div>
-                  ) : (
-                    assets.slice(0, 6).map((item) => renderAssetRow(item))
-                  )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Monthly Plan Card */}
+                  <div className="rounded-2xl border border-white/10 bg-[#0d0f14] p-6 flex flex-col justify-between space-y-5">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+                          Monthly Plan
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-300 text-[10px] font-mono font-bold">
+                          +10 BONUS CREDITS
+                        </span>
+                      </div>
+                      <div className="text-3xl font-extrabold">
+                        $9.99<span className="text-sm font-medium opacity-60">/month</span>
+                      </div>
+                      <p className="text-xs text-zinc-400">
+                        Start with <strong className="text-white">110 credits in Month 1</strong>{" "}
+                        (100 monthly + 10 bonus), then 100 credits every month.
+                      </p>
+                      <ul className="space-y-1.5 text-xs text-zinc-300 pt-2 border-t border-white/10">
+                        <li>✓ 55 preset downloads in Month 1 (50/mo after)</li>
+                        <li>✓ Full access to Analog Lab, Serum, Vital &amp; Omnisphere</li>
+                        <li>✓ Unused credits roll over automatically</li>
+                      </ul>
+                    </div>
+
+                    <button
+                      onClick={() => void handleStartSubscription("monthly")}
+                      disabled={checkoutLoading}
+                      className="w-full py-3 rounded-xl border border-blue-500/50 bg-blue-600/15 hover:bg-blue-600 hover:text-white text-blue-300 text-xs sm:text-sm font-bold uppercase transition-colors"
+                    >
+                      {checkoutLoading && selectedPlan === "monthly"
+                        ? "Redirecting..."
+                        : "Start Monthly • $9.99/mo"}
+                    </button>
+                  </div>
+
+                  {/* Annual Plan Card */}
+                  <div className="relative rounded-2xl border-2 border-blue-500 bg-gradient-to-b from-blue-600/15 to-[#0d0f14] p-6 flex flex-col justify-between space-y-5 shadow-xl shadow-blue-600/10">
+                    <span className="absolute -top-3 right-5 px-3 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold uppercase tracking-wider">
+                      Best Value • Save 25%
+                    </span>
+
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold uppercase tracking-wider text-blue-300">
+                          Annual Plan
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-bold">
+                          +10 BONUS CREDITS
+                        </span>
+                      </div>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-3xl font-extrabold">$89.99</span>
+                        <span className="text-sm font-medium opacity-60">/year</span>
+                        <span className="text-xs font-semibold text-emerald-400">
+                          ($7.50/mo)
+                        </span>
+                      </div>
+                      <p className="text-xs text-zinc-300">
+                        Get <strong className="text-white">1,210 credits upfront</strong> (1,200
+                        annual + 10 bonus) to download whenever inspiration hits.
+                      </p>
+                      <ul className="space-y-1.5 text-xs text-zinc-200 pt-2 border-t border-white/10">
+                        <li>✓ 605 preset downloads all year long</li>
+                        <li>✓ Full access to Analog Lab, Serum, Vital &amp; Omnisphere</li>
+                        <li>✓ 100% royalty-free commercial license on every sound</li>
+                      </ul>
+                    </div>
+
+                    <button
+                      onClick={() => void handleStartSubscription("annual")}
+                      disabled={checkoutLoading}
+                      className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold uppercase shadow-lg shadow-blue-600/30 transition-colors"
+                    >
+                      {checkoutLoading && selectedPlan === "annual"
+                        ? "Redirecting..."
+                        : "Start Annual • $89.99/yr"}
+                    </button>
+                  </div>
                 </div>
               </section>
             </div>
@@ -3505,6 +3764,40 @@ export default function ProdPresetsMarketplace() {
               )}
             </section>
           )}
+
+          {/* Clean Legal & Support Footer */}
+          <div className="pt-8 border-t border-white/[0.07] flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-zinc-500">
+            <div>© {new Date().getFullYear()} VirtualPresets. All rights reserved.</div>
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <button
+                type="button"
+                onClick={() => setLegalModalDoc("license")}
+                className="hover:text-zinc-200 transition-colors"
+              >
+                Royalty-Free License
+              </button>
+              <button
+                type="button"
+                onClick={() => setLegalModalDoc("terms")}
+                className="hover:text-zinc-200 transition-colors"
+              >
+                Terms of Service
+              </button>
+              <button
+                type="button"
+                onClick={() => setLegalModalDoc("privacy")}
+                className="hover:text-zinc-200 transition-colors"
+              >
+                Privacy Policy
+              </button>
+              <a
+                href="mailto:support@virtualpresets.com"
+                className="hover:text-zinc-200 transition-colors"
+              >
+                support@virtualpresets.com
+              </a>
+            </div>
+          </div>
         </main>
       </div>
 
@@ -3963,7 +4256,7 @@ export default function ProdPresetsMarketplace() {
                   {isSubscribed ? "VirtualPresets Membership" : "Join VirtualPresets"}
                 </h3>
                 <p className="text-xs opacity-60">
-                  Cancel anytime • 100% royalty-free commercial license
+                  +10 Launch Bonus Credits included • Cancel anytime
                 </p>
               </div>
               <button
@@ -4015,9 +4308,9 @@ export default function ProdPresetsMarketplace() {
                     </div>
                     <div className="mt-3 pt-3 border-t border-white/10 space-y-0.5">
                       <div className="text-xs font-bold text-blue-400 uppercase">
-                        100 CREDITS / MO
+                        110 CREDITS MO 1
                       </div>
-                      <div className="text-[11px] opacity-60">50 downloads every month</div>
+                      <div className="text-[11px] opacity-60">100 + 10 bonus credits</div>
                     </div>
                   </button>
 
@@ -4043,9 +4336,9 @@ export default function ProdPresetsMarketplace() {
                     </div>
                     <div className="mt-3 pt-3 border-t border-white/10 space-y-0.5">
                       <div className="text-xs font-bold text-blue-400 uppercase">
-                        1,200 CREDITS UPFRONT
+                        1,210 CREDITS YR 1
                       </div>
-                      <div className="text-[11px] opacity-60">600 downloads all year</div>
+                      <div className="text-[11px] opacity-60">1,200 + 10 bonus upfront</div>
                     </div>
                   </button>
                 </div>
@@ -4057,7 +4350,7 @@ export default function ProdPresetsMarketplace() {
                 </ul>
 
                 <button
-                  onClick={handleStartSubscription}
+                  onClick={() => void handleStartSubscription()}
                   disabled={checkoutLoading}
                   className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-sm font-bold shadow-lg shadow-blue-600/25 transition-colors uppercase"
                 >
@@ -4068,6 +4361,88 @@ export default function ProdPresetsMarketplace() {
                     : "Subscribe Monthly • $9.99/mo"}
                 </button>
               </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {legalModalDoc && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-2xl border p-6 space-y-4 shadow-2xl bg-[#111216] border-white/10 text-zinc-100 max-h-[80vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <h3 className="text-base font-bold">
+                {legalModalDoc === "license" && "Royalty-Free Commercial License"}
+                {legalModalDoc === "terms" && "Terms of Service"}
+                {legalModalDoc === "privacy" && "Privacy Policy"}
+              </h3>
+              <button
+                onClick={() => setLegalModalDoc(null)}
+                className="px-2.5 py-1 rounded-lg hover:bg-white/10 text-sm"
+              >
+                ✕
+              </button>
+            </div>
+
+            {legalModalDoc === "license" && (
+              <div className="space-y-3 text-xs text-zinc-300 leading-relaxed">
+                <p>
+                  Every preset unlocked on VirtualPresets includes a worldwide, perpetual,
+                  non-exclusive, 100% royalty-free commercial license.
+                </p>
+                <p>
+                  <strong className="text-white">Permitted Uses:</strong> You may use downloaded
+                  presets in unlimited commercial and non-commercial music releases, beats, film/TV
+                  sync placements, video games, and live performances without owing royalties.
+                </p>
+                <p>
+                  <strong className="text-white">Restrictions:</strong> You may not resell, share,
+                  redistribute, or repackage individual preset files (.labx, .SerumPreset, .fxp,
+                  .vital, .prt_omn) as part of another sound pack or sample library.
+                </p>
+              </div>
+            )}
+
+            {legalModalDoc === "terms" && (
+              <div className="space-y-3 text-xs text-zinc-300 leading-relaxed">
+                <p>
+                  VirtualPresets memberships are billed recurringly (monthly or annually) via
+                  Stripe. Credits are added to your account upon payment and roll over as long as
+                  your subscription remains active.
+                </p>
+                <p>
+                  You may cancel or change your plan at any time via the Stripe Billing Portal in
+                  your account drawer. Once a preset has been unlocked with credits and made
+                  available for download, credit redemptions are final.
+                </p>
+                <p>
+                  Questions or billing support: reach us anytime at{" "}
+                  <a href="mailto:support@virtualpresets.com" className="text-blue-400 underline">
+                    support@virtualpresets.com
+                  </a>
+                  .
+                </p>
+              </div>
+            )}
+
+            {legalModalDoc === "privacy" && (
+              <div className="space-y-3 text-xs text-zinc-300 leading-relaxed">
+                <p>
+                  We collect only the account information needed to authenticate your studio
+                  library (email address), track your credit balance and unlocked presets, and
+                  process subscription billing securely through Stripe.
+                </p>
+                <p>
+                  Payment card details are processed directly by Stripe and are never stored on
+                  VirtualPresets servers. We never sell your personal data to third parties.
+                </p>
+                <p>
+                  To request account or data deletion, contact{" "}
+                  <a href="mailto:support@virtualpresets.com" className="text-blue-400 underline">
+                    support@virtualpresets.com
+                  </a>
+                  .
+                </p>
+              </div>
             )}
           </div>
         </div>
