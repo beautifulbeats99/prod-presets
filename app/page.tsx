@@ -1793,22 +1793,59 @@ export default function ProdPresetsMarketplace() {
     }
 
     if (spriteUrl) {
-      spriteBuf = new Tone.ToneAudioBuffer(
-        spriteUrl,
-        () => {
-          if (cancelled || !spriteBuf) {
-            spriteBuf?.dispose();
-            return;
+      if (mobileView) {
+        (async () => {
+          try {
+            const response = await fetch(spriteUrl);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const arrayBuffer = await response.arrayBuffer();
+            if (cancelled) return;
+            const rawCtx = Tone.getContext().rawContext;
+            const decodedAudioBuffer = await rawCtx.decodeAudioData(arrayBuffer);
+            if (cancelled) return;
+            const wrapped = new Tone.ToneAudioBuffer(decodedAudioBuffer);
+            spriteBufferRef.current = wrapped;
+            loadedAssetIdRef.current = targetAssetId;
+            setIsSpriteReady(true);
+          } catch (err) {
+            if (cancelled) return;
+            console.error("Mobile sprite load failed, falling back:", spriteUrl, err);
+            spriteBuf = new Tone.ToneAudioBuffer(
+              spriteUrl,
+              () => {
+                if (cancelled || !spriteBuf) {
+                  spriteBuf?.dispose();
+                  return;
+                }
+                spriteBufferRef.current = spriteBuf;
+                loadedAssetIdRef.current = targetAssetId;
+                setIsSpriteReady(true);
+              },
+              (fallbackErr) => {
+                if (cancelled) return;
+                console.error("Fallback sprite load failed:", spriteUrl, fallbackErr);
+              }
+            );
           }
-          spriteBufferRef.current = spriteBuf;
-          loadedAssetIdRef.current = targetAssetId;
-          setIsSpriteReady(true);
-        },
-        (err) => {
-          if (cancelled) return;
-          console.error("Failed to load sprite:", spriteUrl, err);
-        }
-      );
+        })();
+      } else {
+        spriteBuf = new Tone.ToneAudioBuffer(
+          spriteUrl,
+          () => {
+            if (cancelled || !spriteBuf) {
+              spriteBuf?.dispose();
+              return;
+            }
+            spriteBufferRef.current = spriteBuf;
+            loadedAssetIdRef.current = targetAssetId;
+            setIsSpriteReady(true);
+          },
+          (err) => {
+            if (cancelled) return;
+            console.error("Failed to load sprite:", spriteUrl, err);
+          }
+        );
+      }
     }
 
     return () => {
@@ -2087,13 +2124,14 @@ export default function ProdPresetsMarketplace() {
   const triggerTimedNote = useCallback(
     async (noteName: string, durationSec: number) => {
       if (!activeAsset || loadedAssetIdRef.current !== activeAsset.id) return;
+      ensureAudioBuses();
       await Tone.start();
-      if (spriteBufferRef.current && isSpriteReady) {
+      if (spriteBufferRef.current && spriteBufferRef.current.loaded) {
         rampGain(samplerGainRef.current, 1, 0.005);
         triggerSpriteSlice(noteName, 0.9, durationSec);
       }
     },
-    [activeAsset, isSpriteReady, rampGain, triggerSpriteSlice]
+    [activeAsset, ensureAudioBuses, rampGain, triggerSpriteSlice]
   );
 
   useEffect(() => {
@@ -2190,11 +2228,12 @@ export default function ProdPresetsMarketplace() {
       setHomeDeckVisible(true);
       setActiveNotes((prev) => (prev.includes(noteName) ? prev : [...prev, noteName]));
 
-      if (!activeAsset || loadedAssetIdRef.current !== activeAsset.id) return;
+      if (!activeAsset) return;
 
       ensureAudioBuses();
       await Tone.start();
-      if (spriteBufferRef.current && isSpriteReady) {
+      if (spriteBufferRef.current && spriteBufferRef.current.loaded) {
+        loadedAssetIdRef.current = activeAsset.id;
         rampGain(samplerGainRef.current, 1, 0.005);
         triggerSpriteSlice(noteName, velocity);
       }
@@ -2202,7 +2241,6 @@ export default function ProdPresetsMarketplace() {
     [
       activeAsset,
       ensureAudioBuses,
-      isSpriteReady,
       rampGain,
       stopPreviewAudio,
       triggerSpriteSlice,
