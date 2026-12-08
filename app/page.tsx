@@ -1248,7 +1248,7 @@ export default function ProdPresetsMarketplace() {
 
   const [user, setUser] = useState<User | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authMode, setAuthMode] = useState<"signin" | "signup" | "forgot" | "reset">("signin");
+  const [authMode, setAuthMode] = useState<"signin" | "forgot" | "reset" | "welcome_password">("signin");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -1880,9 +1880,50 @@ export default function ProdPresetsMarketplace() {
 
     const params = new URLSearchParams(window.location.search);
     const status = params.get("checkout");
-    if (status === "success" || status === "canceled") {
-      setCheckoutBanner(status);
+    const sessionId = params.get("session_id");
+
+    if (status === "canceled") {
+      setCheckoutBanner("canceled");
       window.history.replaceState({}, "", "/");
+    } else if (status === "success") {
+      setCheckoutBanner("success");
+      window.history.replaceState({}, "", "/");
+
+      if (sessionId) {
+        (async () => {
+          try {
+            const res = await fetch("/api/checkout/claim", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ sessionId }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.tokenHash) return;
+
+            const { data: otpData, error: otpError } = await supabase.auth.verifyOtp({
+              token_hash: data.tokenHash,
+              type: "magiclink",
+            });
+
+            if (!otpError && otpData.user) {
+              setUser(otpData.user);
+              await loadUserWallet(otpData.user.id);
+              // Retry once after 2s in case the Stripe webhook is still finalizing credits
+              setTimeout(() => {
+                void loadUserWallet(otpData.user!.id);
+              }, 2000);
+
+              // Prompt new Pay-First member to set a password (optional/skippable)
+              setAuthMode("welcome_password");
+              setAuthError(null);
+              setAuthNotice(null);
+              setAuthModalOpen(true);
+            }
+          } catch (err) {
+            console.error("Post-checkout auto-login failed:", err);
+          }
+        })();
+      }
     }
 
     return () => subscription.unsubscribe();
@@ -1907,7 +1948,7 @@ export default function ProdPresetsMarketplace() {
       return;
     }
 
-    if (authMode === "reset") {
+    if (authMode === "reset" || authMode === "welcome_password") {
       const { error } = await supabase.auth.updateUser({
         password: newPassword,
       });
@@ -1919,41 +1960,21 @@ export default function ProdPresetsMarketplace() {
       setNewPassword("");
       setAuthModalOpen(false);
       setAuthMode("signin");
-      alert("Password updated! You are now signed in.");
       return;
     }
 
-    if (authMode === "signup") {
-      const { data, error } = await supabase.auth.signUp({
-        email: authEmail,
-        password: authPassword,
-      });
-      setAuthLoading(false);
-      if (error) {
-        setAuthError(error.message);
-        return;
-      }
-      if (data.session) {
-        setAuthModalOpen(false);
-        setAuthEmail("");
-        setAuthPassword("");
-      } else {
-        setAuthNotice("Check your email for a confirmation link, then sign in.");
-      }
-    } else {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: authEmail,
-        password: authPassword,
-      });
-      setAuthLoading(false);
-      if (error) {
-        setAuthError(error.message);
-        return;
-      }
-      setAuthModalOpen(false);
-      setAuthEmail("");
-      setAuthPassword("");
+    const { error } = await supabase.auth.signInWithPassword({
+      email: authEmail,
+      password: authPassword,
+    });
+    setAuthLoading(false);
+    if (error) {
+      setAuthError(error.message);
+      return;
     }
+    setAuthModalOpen(false);
+    setAuthEmail("");
+    setAuthPassword("");
   };
 
   const handleSignOut = async () => {
@@ -2392,8 +2413,7 @@ export default function ProdPresetsMarketplace() {
 
   const handleUnlockAsset = async (asset: AudioAsset) => {
     if (!user) {
-      setAuthMode("signin");
-      setAuthModalOpen(true);
+      setPaymentModalOpen(true);
       return;
     }
     if (ownedIds.includes(asset.id)) {
@@ -2430,13 +2450,6 @@ export default function ProdPresetsMarketplace() {
   const handleStartSubscription = async (planOverride?: SubscriptionPlan) => {
     const planToStart = planOverride ?? selectedPlan;
     if (planOverride) setSelectedPlan(planOverride);
-
-    if (!user) {
-      setPaymentModalOpen(false);
-      setAuthMode("signup");
-      setAuthModalOpen(true);
-      return;
-    }
 
     setCheckoutLoading(true);
     try {
@@ -2962,14 +2975,7 @@ export default function ProdPresetsMarketplace() {
 
             <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
               <button
-                onClick={() => {
-                  if (user) {
-                    setPaymentModalOpen(true);
-                  } else {
-                    setAuthMode("signin");
-                    setAuthModalOpen(true);
-                  }
-                }}
+                onClick={() => setPaymentModalOpen(true)}
                 title={isSubscribed ? "Membership & Credits" : "Join Virtual Presets Membership"}
                 className="px-2.5 sm:px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 border bg-white/[0.04] border-white/[0.08] text-zinc-200 hover:border-blue-500/60 whitespace-nowrap transition-all"
               >
@@ -3000,6 +3006,8 @@ export default function ProdPresetsMarketplace() {
                 <button
                   onClick={() => {
                     setAuthMode("signin");
+                    setAuthError(null);
+                    setAuthNotice(null);
                     setAuthModalOpen(true);
                   }}
                   className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold tracking-wide whitespace-nowrap shrink-0 transition-colors shadow-sm shadow-blue-600/25"
@@ -3348,64 +3356,6 @@ export default function ProdPresetsMarketplace() {
                       </p>
                     </div>
                   ))}
-                </div>
-              </section>
-
-              {/* Featured Sound Packs */}
-              <section className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
-                    Featured Sound Packs
-                  </h2>
-                  <button
-                    onClick={() => setActiveTab("Packs")}
-                    className="text-[11px] font-medium text-blue-400 hover:underline"
-                  >
-                    View all packs →
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
-                  {packs.slice(0, 5).map((pack) => {
-                    const coverUrl = getPublicStorageUrl(pack.coverImage);
-                    return (
-                      <div
-                        key={pack.id}
-                        onClick={() => {
-                          setSelectedPack(pack);
-                          setActiveTab("Presets");
-                        }}
-                        className={`group rounded-xl overflow-hidden cursor-pointer border transition-all hover:-translate-y-0.5 ${
-                          darkMode
-                            ? "border-white/[0.07] bg-white/[0.02] hover:border-blue-500/60"
-                            : "border-slate-200 bg-white hover:border-blue-500 shadow-2xs"
-                        }`}
-                      >
-                        <div
-                          className={`relative aspect-square w-full overflow-hidden bg-gradient-to-br ${pack.coverGradient} p-3 flex flex-col justify-between`}
-                        >
-                          {coverUrl && (
-                            <img
-                              src={coverUrl}
-                              alt={pack.title}
-                              className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                            />
-                          )}
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-black/25" />
-                          <span className="relative z-10 self-start px-2 py-0.5 rounded-md bg-black/45 backdrop-blur-md text-[9px] font-mono uppercase tracking-wider text-white">
-                            {pack.genre}
-                          </span>
-                          <div className="relative z-10">
-                            <h3 className="font-bold text-xs sm:text-sm text-white leading-snug group-hover:translate-x-0.5 transition-transform line-clamp-2">
-                              {pack.title}
-                            </h3>
-                            <p className="text-[9px] font-mono uppercase tracking-wider text-white/75 mt-0.5 truncate">
-                              By {pack.creator}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
                 </div>
               </section>
 
@@ -4099,20 +4049,25 @@ export default function ProdPresetsMarketplace() {
               <div>
                 <h3 className="text-lg font-bold">
                   {authMode === "signin" && "Sign In to Virtual Presets"}
-                  {authMode === "signup" && "Create Producer Account"}
                   {authMode === "forgot" && "Reset Your Password"}
                   {authMode === "reset" && "Set New Password"}
+                  {authMode === "welcome_password" && "You're In! Set a Password"}
                 </h3>
                 <p className="text-xs opacity-60">
                   {authMode === "forgot"
                     ? "We'll email you a secure password reset link"
                     : authMode === "reset"
                     ? "Choose a new password for your studio account"
-                    : "Sync your credits & preset library across devices"}
+                    : authMode === "welcome_password"
+                    ? "Your membership is active. Set a password so you can sign in anytime."
+                    : "Access your credits & unlocked presets"}
                 </p>
               </div>
               <button
-                onClick={() => setAuthModalOpen(false)}
+                onClick={() => {
+                  setAuthModalOpen(false);
+                  setAuthMode("signin");
+                }}
                 className="px-2.5 py-1 rounded-lg hover:bg-white/10 text-sm"
               >
                 ✕
@@ -4120,7 +4075,7 @@ export default function ProdPresetsMarketplace() {
             </div>
 
             <form onSubmit={handleAuthSubmit} className="space-y-3">
-              {authMode !== "reset" && (
+              {authMode !== "reset" && authMode !== "welcome_password" && (
                 <div>
                   <label className="text-xs font-semibold opacity-75 block mb-1">Email</label>
                   <input
@@ -4134,23 +4089,21 @@ export default function ProdPresetsMarketplace() {
                 </div>
               )}
 
-              {(authMode === "signin" || authMode === "signup") && (
+              {authMode === "signin" && (
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-semibold opacity-75">Password</label>
-                    {authMode === "signin" && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAuthMode("forgot");
-                          setAuthError(null);
-                          setAuthNotice(null);
-                        }}
-                        className="text-[11px] text-blue-400 hover:underline font-medium"
-                      >
-                        Forgot password?
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthMode("forgot");
+                        setAuthError(null);
+                        setAuthNotice(null);
+                      }}
+                      className="text-[11px] text-blue-400 hover:underline font-medium"
+                    >
+                      Forgot password?
+                    </button>
                   </div>
                   <input
                     type="password"
@@ -4164,7 +4117,7 @@ export default function ProdPresetsMarketplace() {
                 </div>
               )}
 
-              {authMode === "reset" && (
+              {(authMode === "reset" || authMode === "welcome_password") && (
                 <div>
                   <label className="text-xs font-semibold opacity-75 block mb-1">
                     New Password (min 6 characters)
@@ -4193,15 +4146,26 @@ export default function ProdPresetsMarketplace() {
                   ? "Please wait..."
                   : authMode === "signin"
                   ? "Sign In"
-                  : authMode === "signup"
-                  ? "Create Account"
                   : authMode === "forgot"
                   ? "Send Reset Link"
-                  : "Update Password"}
+                  : "Save Password"}
               </button>
+
+              {authMode === "welcome_password" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthModalOpen(false);
+                    setAuthMode("signin");
+                  }}
+                  className="w-full py-2 rounded-xl border border-white/10 text-xs text-zinc-400 hover:text-white transition-colors"
+                >
+                  Skip for now — start browsing presets
+                </button>
+              )}
             </form>
 
-            {authMode !== "reset" && (
+            {authMode !== "reset" && authMode !== "welcome_password" && (
               <div className="text-center text-xs opacity-75 pt-1">
                 {authMode === "signin" ? (
                   <>
@@ -4209,13 +4173,12 @@ export default function ProdPresetsMarketplace() {
                     <button
                       type="button"
                       onClick={() => {
-                        setAuthMode("signup");
-                        setAuthError(null);
-                        setAuthNotice(null);
+                        setAuthModalOpen(false);
+                        setPaymentModalOpen(true);
                       }}
                       className="text-blue-400 font-semibold hover:underline"
                     >
-                      Create an account
+                      Join Membership (+10 Bonus Credits)
                     </button>
                   </>
                 ) : (
@@ -4455,7 +4418,7 @@ export default function ProdPresetsMarketplace() {
                     <p className="text-xs opacity-60">
                       {isSubscribed
                         ? `${subscriptionPlan === "annual" ? "Annual" : "Monthly"} Member`
-                        : "Free Account"}
+                        : "Inactive Membership"}
                     </p>
                   </div>
                 </div>
