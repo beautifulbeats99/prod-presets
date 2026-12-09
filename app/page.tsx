@@ -102,9 +102,7 @@ function UiIcon({
     | "piano"
     | "midi"
     | "monitor"
-    | "arrow-right"
-    | "chevron-left"
-    | "chevron-right";
+    | "arrow-right";
   className?: string;
 }) {
   switch (name) {
@@ -240,18 +238,6 @@ function UiIcon({
       return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className={className} aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14m0 0l-5-5m5 5l-5 5" />
-        </svg>
-      );
-    case "chevron-left":
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className={className} aria-hidden="true">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M15 18l-6-6 6-6" />
-        </svg>
-      );
-    case "chevron-right":
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className={className} aria-hidden="true">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M9 18l6-6-6-6" />
         </svg>
       );
   }
@@ -1426,8 +1412,6 @@ export default function ProdPresetsMarketplace() {
   const [legalModalDoc, setLegalModalDoc] = useState<LegalDocType>(null);
   const [demoPreviewActive, setDemoPreviewActive] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [producerSlideIdx, setProducerSlideIdx] = useState(0);
-  const [producerPaused, setProducerPaused] = useState(false);
 
   const [packs, setPacks] = useState<Pack[]>([]);
   const [assets, setAssets] = useState<AudioAsset[]>([]);
@@ -1509,14 +1493,6 @@ export default function ProdPresetsMarketplace() {
   const filterRef = useRef<Tone.Filter | null>(null);
   const previewTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoPlayAfterLoadRef = useRef<boolean>(false);
-
-  useEffect(() => {
-    if (activeTab !== "Home" || producerPaused || PRODUCER_SPOTLIGHTS.length <= 1) return;
-    const timer = setInterval(() => {
-      setProducerSlideIdx((prev) => (prev + 1) % PRODUCER_SPOTLIGHTS.length);
-    }, 5500);
-    return () => clearInterval(timer);
-  }, [activeTab, producerPaused]);
 
   const applyPathToState = useCallback((pathname: string, availablePacks: Pack[]) => {
     const cleanPath = pathname.replace(/\/+$/, "") || "/";
@@ -2843,8 +2819,6 @@ export default function ProdPresetsMarketplace() {
     { label: "My Library", icon: "download" },
   ];
 
-  const activeProducer = PRODUCER_SPOTLIGHTS[producerSlideIdx] ?? PRODUCER_SPOTLIGHTS[0];
-
   const renderAssetRow = (item: AudioAsset) => {
     const isCurrent = activeAsset?.id === item.id;
     const isRowPlaying = isCurrent && isPlayingPreview;
@@ -3696,102 +3670,63 @@ export default function ProdPresetsMarketplace() {
                 </div>
               </section>
 
-              {/* Revolving Producer Spotlight Carousel Below Membership */}
+              {/* Continuous Revolving Producer Stream Below Membership */}
               <section
                 id="producers"
                 aria-label="Featured Sound Designers"
-                onMouseEnter={() => setProducerPaused(true)}
-                onMouseLeave={() => setProducerPaused(false)}
-                onFocus={() => setProducerPaused(true)}
-                onBlur={() => setProducerPaused(false)}
-                className="rounded-3xl border p-6 sm:p-8 space-y-5 bg-white/[0.02] border-white/[0.08]"
+                className="vp-marquee-container rounded-3xl border py-6 sm:py-8 space-y-5 overflow-hidden bg-white/[0.02] border-white/[0.08]"
               >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
-                      Sound Designers Behind The Catalog
-                    </h2>
-                    <p className="text-xs sm:text-sm text-zinc-400">
-                      Crafted by producers and sound designers building presets for your workflow.
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setProducerSlideIdx(
-                          (prev) => (prev - 1 + PRODUCER_SPOTLIGHTS.length) % PRODUCER_SPOTLIGHTS.length
-                        )
-                      }
-                      aria-label="Previous producer"
-                      className="w-8 h-8 rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] hover:border-cyan-400/50 text-zinc-300 hover:text-cyan-300 flex items-center justify-center transition-colors"
-                    >
-                      <UiIcon name="chevron-left" className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setProducerSlideIdx((prev) => (prev + 1) % PRODUCER_SPOTLIGHTS.length)
-                      }
-                      aria-label="Next producer"
-                      className="w-8 h-8 rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] hover:border-cyan-400/50 text-zinc-300 hover:text-cyan-300 flex items-center justify-center transition-colors"
-                    >
-                      <UiIcon name="chevron-right" className="w-4 h-4" />
-                    </button>
-                  </div>
+                <div className="px-6 sm:px-8 space-y-1">
+                  <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
+                    Sound Designers Behind The Catalog
+                  </h2>
+                  <p className="text-xs sm:text-sm text-zinc-400">
+                    Crafted by producers and sound designers building presets for your workflow.
+                  </p>
                 </div>
 
-                <div className="rounded-2xl border border-white/[0.08] bg-[#0d0f15] p-5 sm:p-7 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-                  <div className="md:col-span-4 flex items-center gap-4">
-                    <div
-                      className={`relative w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden bg-gradient-to-br ${activeProducer.gradient} flex items-center justify-center text-white font-extrabold text-xl tracking-tight shrink-0 ring-1 ring-white/15 shadow-lg`}
-                    >
-                      {activeProducer.imageUrl ? (
-                        <img
-                          src={activeProducer.imageUrl}
-                          alt={activeProducer.name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <span>VP</span>
-                      )}
-                    </div>
-                    <div className="min-w-0 space-y-1">
-                      <div className="text-[10px] font-mono uppercase tracking-wider text-cyan-400 font-semibold truncate">
-                        {activeProducer.specialty}
-                      </div>
-                      <h3 className="font-bold text-base text-white truncate">
-                        {activeProducer.name}
-                      </h3>
-                      <p className="text-xs text-zinc-400 truncate">{activeProducer.role}</p>
-                    </div>
-                  </div>
+                <div className="relative overflow-hidden">
+                  <div className="pointer-events-none absolute inset-y-0 left-0 w-8 sm:w-14 bg-gradient-to-r from-[#0c0e13] to-transparent z-10" />
+                  <div className="pointer-events-none absolute inset-y-0 right-0 w-8 sm:w-14 bg-gradient-to-l from-[#0c0e13] to-transparent z-10" />
 
-                  <div className="md:col-span-8 space-y-3 md:border-l md:border-white/[0.08] md:pl-6">
-                    <blockquote className="text-sm sm:text-base text-zinc-200 leading-relaxed font-medium">
-                      “{activeProducer.quote}”
-                    </blockquote>
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">
-                        Producer {producerSlideIdx + 1} of {PRODUCER_SPOTLIGHTS.length}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        {PRODUCER_SPOTLIGHTS.map((spot, idx) => (
-                          <button
-                            key={spot.id}
-                            type="button"
-                            onClick={() => setProducerSlideIdx(idx)}
-                            aria-label={`View ${spot.name}`}
-                            className={`h-1.5 rounded-full transition-all ${
-                              idx === producerSlideIdx
-                                ? "w-6 bg-cyan-400"
-                                : "w-2 bg-zinc-700 hover:bg-zinc-500"
-                            }`}
-                          />
-                        ))}
-                      </div>
-                    </div>
+                  <div className="vp-marquee-track gap-4 px-4 sm:px-6">
+                    {[...PRODUCER_SPOTLIGHTS, ...PRODUCER_SPOTLIGHTS].map((spot, index) => (
+                      <article
+                        key={`${spot.id}-${index}`}
+                        className="w-[310px] sm:w-[370px] shrink-0 rounded-2xl border border-white/[0.08] bg-[#0d0f15] p-5 flex flex-col justify-between gap-4"
+                      >
+                        <div className="flex items-center gap-3.5">
+                          <div
+                            className={`relative w-14 h-14 rounded-xl overflow-hidden bg-gradient-to-br ${spot.gradient} flex items-center justify-center text-white font-extrabold text-sm tracking-tight shrink-0 ring-1 ring-white/15`}
+                          >
+                            {spot.imageUrl ? (
+                              <img
+                                src={spot.imageUrl}
+                                alt={spot.name}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <span>VP</span>
+                            )}
+                          </div>
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="text-[10px] font-mono uppercase tracking-wider text-cyan-400 font-semibold truncate">
+                              {spot.specialty}
+                            </div>
+                            <h3 className="font-bold text-sm text-white truncate">
+                              {spot.name}
+                            </h3>
+                            <p className="text-[11px] text-zinc-400 truncate">
+                              {spot.role}
+                            </p>
+                          </div>
+                        </div>
+
+                        <blockquote className="text-xs sm:text-sm text-zinc-200 leading-relaxed border-t border-white/[0.07] pt-3.5">
+                          “{spot.quote}”
+                        </blockquote>
+                      </article>
+                    ))}
                   </div>
                 </div>
               </section>
