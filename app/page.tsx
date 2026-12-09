@@ -46,26 +46,32 @@ const PRODUCER_STREAM_IMAGES: ProducerImageItem[] = [
   {
     id: "prod-img-1",
     alt: "Sound designer studio showcase 1",
-    imageUrl: null,
+    imageUrl: "/producer-1.jpg",
     gradient: "from-blue-600 via-indigo-600 to-cyan-500",
   },
   {
     id: "prod-img-2",
     alt: "Sound designer studio showcase 2",
-    imageUrl: null,
+    imageUrl: "/producer-2.jpg",
     gradient: "from-cyan-500 via-blue-600 to-indigo-700",
   },
   {
     id: "prod-img-3",
     alt: "Sound designer studio showcase 3",
-    imageUrl: null,
+    imageUrl: "/producer-3.jpg",
     gradient: "from-sky-500 via-blue-600 to-violet-600",
   },
   {
     id: "prod-img-4",
     alt: "Sound designer studio showcase 4",
-    imageUrl: null,
+    imageUrl: "/producer-4.jpg",
     gradient: "from-indigo-600 via-blue-500 to-cyan-400",
+  },
+  {
+    id: "prod-img-5",
+    alt: "Sound designer studio showcase 5",
+    imageUrl: "/producer-5.jpg",
+    gradient: "from-blue-500 via-cyan-500 to-indigo-600",
   },
 ];
 
@@ -3699,11 +3705,11 @@ export default function ProdPresetsMarketplace() {
                   <div className="pointer-events-none absolute inset-y-0 left-0 w-8 sm:w-14 bg-gradient-to-r from-[#0c0e13] to-transparent z-10" />
                   <div className="pointer-events-none absolute inset-y-0 right-0 w-8 sm:w-14 bg-gradient-to-l from-[#0c0e13] to-transparent z-10" />
 
-                  <div className="vp-stream-row flex flex-row flex-nowrap items-stretch gap-4 px-4 sm:px-6">
+                  <div className="vp-stream-row flex flex-row flex-nowrap items-stretch gap-5 px-4 sm:px-6">
                     {[...PRODUCER_STREAM_IMAGES, ...PRODUCER_STREAM_IMAGES].map((item, index) => (
                       <div
                         key={`${item.id}-${index}`}
-                        className={`relative w-44 h-44 sm:w-52 sm:h-52 shrink-0 rounded-2xl overflow-hidden border border-white/[0.08] bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-lg`}
+                        className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[355px] lg:h-[355px] shrink-0 rounded-2xl overflow-hidden border border-white/[0.08] bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-lg`}
                       >
                         {item.imageUrl ? (
                           <img
@@ -3712,7 +3718,7 @@ export default function ProdPresetsMarketplace() {
                             className="w-full h-full object-cover"
                           />
                         ) : (
-                          <span className="text-lg font-extrabold tracking-tight text-white/90">
+                          <span className="text-2xl font-extrabold tracking-tight text-white/90">
                             VP
                           </span>
                         )}
