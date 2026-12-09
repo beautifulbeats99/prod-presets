@@ -3695,9 +3695,12 @@ export default function ProdPresetsMarketplace() {
                   }
                 `}</style>
 
-                <div className="px-6 sm:px-8">
-                  <p className="text-xs sm:text-sm text-zinc-300 font-medium">
-                    Each preset Is hand crafted by leading sound designers in the industry
+                <div className="px-6 sm:px-8 space-y-1.5">
+                  <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+                    NOT JUST RANDOM SOUNDS…
+                  </h2>
+                  <p className="text-xs sm:text-sm text-zinc-400">
+                    Each presets is hand crafted by experienced sound designers in the industry...
                   </p>
                 </div>
 
