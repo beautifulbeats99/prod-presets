@@ -35,6 +35,171 @@ type LegalDocType = "terms" | "privacy" | "license" | null;
 // Paste your hosted 30-45s studio demo .mp4 URL here when ready (e.g. from Supabase Storage)
 const DEMO_VIDEO_URL: string | null = null;
 
+function UiIcon({
+  name,
+  className = "w-3.5 h-3.5 shrink-0",
+}: {
+  name:
+    | "home"
+    | "sliders"
+    | "layers"
+    | "download"
+    | "search"
+    | "play"
+    | "stop"
+    | "close"
+    | "check"
+    | "lock"
+    | "pencil"
+    | "reset"
+    | "follow"
+    | "expand"
+    | "shrink"
+    | "upload"
+    | "piano"
+    | "midi"
+    | "monitor"
+    | "arrow-right";
+  className?: string;
+}) {
+  switch (name) {
+    case "home":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z" />
+        </svg>
+      );
+    case "sliders":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          <circle cx="9" cy="6" r="2" fill="currentColor" stroke="none" />
+          <circle cx="15" cy="12" r="2" fill="currentColor" stroke="none" />
+          <circle cx="11" cy="18" r="2" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case "layers":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 3L2 8l10 5 10-5-10-5z" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M2 12l10 5 10-5" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M2 16l10 5 10-5" />
+        </svg>
+      );
+    case "download":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16" />
+        </svg>
+      );
+    case "search":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M20 20l-3.5-3.5" />
+        </svg>
+      );
+    case "play":
+      return (
+        <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+          <path d="M7 5.5v13l11-6.5-11-6.5z" />
+        </svg>
+      );
+    case "stop":
+      return (
+        <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+          <rect x="6" y="6" width="12" height="12" rx="1.5" />
+        </svg>
+      );
+    case "close":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className={className} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M18 6L6 18" />
+        </svg>
+      );
+    case "check":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} className={className} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+        </svg>
+      );
+    case "lock":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+          <rect x="5" y="11" width="14" height="10" rx="2" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M8 11V7a4 4 0 018 0v4" />
+        </svg>
+      );
+    case "pencil":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4L16.5 3.5z" />
+        </svg>
+      );
+    case "reset":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 3v5h5" />
+        </svg>
+      );
+    case "follow":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M4 12h14m0 0l-4-4m4 4l-4 4" />
+        </svg>
+      );
+    case "expand":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+        </svg>
+      );
+    case "shrink":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M9 9H4V4M15 15h5v5M4 9l6-6M20 15l-6 6" />
+        </svg>
+      );
+    case "upload":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 19h16" />
+        </svg>
+      );
+    case "piano":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path strokeLinecap="round" d="M8 5v6.5M12 5v6.5M16 5v6.5M8 19v-7.5M16 19v-7.5" />
+        </svg>
+      );
+    case "midi":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <circle cx="8.5" cy="10.5" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="8.5" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="15.5" cy="10.5" r="1.2" fill="currentColor" stroke="none" />
+          <path strokeLinecap="round" d="M8.5 15h7" />
+        </svg>
+      );
+    case "monitor":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+          <rect x="3" y="4" width="18" height="12" rx="2" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M8 20h8M12 16v4" />
+        </svg>
+      );
+    case "arrow-right":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className={className} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14m0 0l-5-5m5 5l-5 5" />
+        </svg>
+      );
+  }
+}
+
 interface AudioAsset {
   id: string;
   filename: string;
@@ -754,7 +919,7 @@ function LogicPianoRoll({
         className="absolute top-2 right-3 z-30 w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold transition-colors text-zinc-400 hover:text-white hover:bg-white/10"
         title="Close Piano Roll & Stop Audio"
       >
-        ✕
+        <UiIcon name="close" className="w-3.5 h-3.5" />
       </button>
 
       <div
@@ -778,13 +943,14 @@ function LogicPianoRoll({
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={onTogglePlay}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors ${
+              className={`px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
                 isRollPlaying
                   ? "bg-rose-600 hover:bg-rose-700 text-white"
                   : "bg-emerald-600 hover:bg-emerald-500 text-white"
               }`}
             >
-              {isRollPlaying ? "■ Stop" : "▶ Play 8 Bars"}
+              <UiIcon name={isRollPlaying ? "stop" : "play"} className="w-3 h-3" />
+              <span>{isRollPlaying ? "Stop" : "Play 8 Bars"}</span>
             </button>
 
             <div className="flex items-center rounded-lg border border-white/10 overflow-hidden bg-zinc-900/90">
@@ -810,13 +976,13 @@ function LogicPianoRoll({
               <button
                 onClick={() => setToolMode("pencil")}
                 title="Pencil Tool: Click grid to draw notes"
-                className={`px-2.5 py-1 text-xs font-semibold flex items-center gap-1 transition-colors ${
+                className={`px-2.5 py-1 text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                   toolMode === "pencil"
                     ? "bg-blue-600 text-white"
                     : "text-zinc-400 hover:text-white hover:bg-white/5"
                 }`}
               >
-                <span>✎</span>
+                <UiIcon name="pencil" className="w-3 h-3" />
                 <span className="hidden sm:inline text-[11px]">Draw</span>
               </button>
             </div>
@@ -827,8 +993,9 @@ function LogicPianoRoll({
               }}
               className="flex items-center gap-1.5 text-xs"
             >
-              <span className="opacity-50 font-mono text-[11px]">
-                {isPresetMidiLocked ? "🔒 BPM" : "BPM"}
+              <span className="opacity-50 font-mono text-[11px] inline-flex items-center gap-1">
+                {isPresetMidiLocked && <UiIcon name="lock" className="w-3 h-3" />}
+                <span>BPM</span>
               </span>
               <input
                 type="text"
@@ -895,30 +1062,33 @@ function LogicPianoRoll({
               <button
                 onClick={onResetToPresetMidi}
                 title="Reload this preset's original MIDI file"
-                className="px-2 py-1 rounded-md text-[11px] font-semibold bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25 transition-colors"
+                className="px-2 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25 transition-colors"
               >
-                ↺ Preset MIDI
+                <UiIcon name="reset" className="w-3 h-3" />
+                <span>Preset MIDI</span>
               </button>
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {importedMidiName && (
-              <span className="text-[11px] font-mono text-blue-400 max-w-[140px] truncate mr-1">
-                🎵 {importedMidiName}
+              <span className="inline-flex items-center gap-1 text-[11px] font-mono text-blue-400 max-w-[140px] truncate mr-1">
+                <UiIcon name="midi" className="w-3 h-3" />
+                <span className="truncate">{importedMidiName}</span>
               </span>
             )}
 
             <button
               onClick={() => setAutoScroll((prev) => !prev)}
               title="Auto-scroll Piano Roll to follow the playhead"
-              className={`px-2 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
+              className={`px-2 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 transition-colors ${
                 autoScroll
                   ? "bg-blue-600/20 border-blue-500 text-blue-400"
                   : "bg-white/[0.03] border-white/10 text-zinc-400 hover:text-white"
               }`}
             >
-              ⇢ Follow
+              <UiIcon name="follow" className="w-3 h-3" />
+              <span>Follow</span>
             </button>
 
             <div className="flex items-center rounded-lg border border-white/10 overflow-hidden text-[11px] font-mono">
@@ -945,16 +1115,18 @@ function LogicPianoRoll({
                 setRowHeight((r) => (r < 22 ? 22 : 16));
               }}
               title="Toggle Enlarged / Compact Piano Roll"
-              className="px-2.5 py-1 rounded-lg border text-xs font-medium bg-white/[0.03] border-white/10 text-zinc-300 hover:border-blue-500"
+              className="px-2.5 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 bg-white/[0.03] border-white/10 text-zinc-300 hover:border-blue-500"
             >
-              {panelHeight < 420 ? "⤢ Enlarge" : "⤡ Shrink"}
+              <UiIcon name={panelHeight < 420 ? "expand" : "shrink"} className="w-3 h-3" />
+              <span>{panelHeight < 420 ? "Enlarge" : "Shrink"}</span>
             </button>
 
             <button
               onClick={onClickImportButton}
-              className="px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors bg-white/[0.04] border-white/10 text-blue-400 hover:border-blue-500"
+              className="px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors bg-white/[0.04] border-white/10 text-blue-400 hover:border-blue-500"
             >
-              ↑ Import .MID
+              <UiIcon name="upload" className="w-3 h-3" />
+              <span>Import .MID</span>
             </button>
 
             <button
@@ -2597,11 +2769,11 @@ export default function ProdPresetsMarketplace() {
     stopSamplerAudio,
   ]);
 
-  const navItems: { label: TabType; icon: string }[] = [
-    { label: "Home", icon: "⌂" },
-    { label: "Presets", icon: "🎛" },
-    { label: "Packs", icon: "▤" },
-    { label: "My Library", icon: "↓" },
+  const navItems: { label: TabType; icon: "home" | "sliders" | "layers" | "download" }[] = [
+    { label: "Home", icon: "home" },
+    { label: "Presets", icon: "sliders" },
+    { label: "Packs", icon: "layers" },
+    { label: "My Library", icon: "download" },
   ];
 
   const renderAssetRow = (item: AudioAsset) => {
@@ -2651,11 +2823,11 @@ export default function ProdPresetsMarketplace() {
               </span>
             )}
             <span
-              className={`absolute inset-0 bg-black/50 backdrop-blur-[1px] flex items-center justify-center text-xs transition-opacity ${
+              className={`absolute inset-0 bg-black/50 backdrop-blur-[1px] flex items-center justify-center transition-opacity ${
                 isRowPlaying ? "opacity-100" : "opacity-0 group-hover:opacity-100"
               }`}
             >
-              {isRowPlaying ? "■" : "▶"}
+              <UiIcon name={isRowPlaying ? "stop" : "play"} className="w-3.5 h-3.5 text-white" />
             </span>
           </button>
 
@@ -2740,9 +2912,12 @@ export default function ProdPresetsMarketplace() {
                 : "bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
             }`}
           >
-            {isOwned
-              ? "↓ DOWNLOAD"
-              : `↓ ${item.credits} ${item.credits === 1 ? "CREDIT" : "CREDITS"}`}
+            <UiIcon name="download" className="w-3 h-3" />
+            <span>
+              {isOwned
+                ? "DOWNLOAD"
+                : `${item.credits} ${item.credits === 1 ? "CREDIT" : "CREDITS"}`}
+            </span>
           </button>
         </div>
       </div>
@@ -2811,7 +2986,7 @@ export default function ProdPresetsMarketplace() {
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
-                    <span className="text-xs opacity-75">{item.icon}</span>
+                    <UiIcon name={item.icon} className="w-3.5 h-3.5 opacity-75" />
                     <span>{item.label}</span>
                   </span>
                   {item.label === "My Library" && (
@@ -2896,7 +3071,7 @@ export default function ProdPresetsMarketplace() {
               aria-label="Close navigation menu"
               className="w-8 h-8 rounded-lg flex items-center justify-center text-xs text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
             >
-              ✕
+              <UiIcon name="close" className="w-3.5 h-3.5" />
             </button>
           </div>
 
@@ -2923,7 +3098,7 @@ export default function ProdPresetsMarketplace() {
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
-                    <span className="text-xs opacity-75">{item.icon}</span>
+                    <UiIcon name={item.icon} className="w-3.5 h-3.5 opacity-75" />
                     <span>{item.label}</span>
                   </span>
                   {item.label === "My Library" && (
@@ -2993,19 +3168,19 @@ export default function ProdPresetsMarketplace() {
               <button
                 onClick={() => setMobileSearchOpen((prev) => !prev)}
                 aria-label="Toggle Search"
-                className={`w-8 h-8 rounded-full flex items-center justify-center text-xs border shrink-0 transition-colors ${
+                className={`w-8 h-8 rounded-full flex items-center justify-center border shrink-0 transition-colors ${
                   mobileSearchOpen || searchQuery
                     ? "bg-blue-600/20 border-blue-500 text-blue-300"
                     : "bg-white/[0.05] border-white/10 text-zinc-300"
                 }`}
               >
-                🔍
+                <UiIcon name="search" className="w-3.5 h-3.5" />
               </button>
             </div>
 
             <div className="relative hidden md:block flex-1 max-w-md">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs opacity-45">
-                🔍
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-45">
+                <UiIcon name="search" className="w-3.5 h-3.5" />
               </span>
               <input
                 type="text"
@@ -3022,9 +3197,9 @@ export default function ProdPresetsMarketplace() {
               {searchQuery && (
                 <button
                   onClick={() => setSearchQuery("")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] opacity-50 hover:opacity-100"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 opacity-50 hover:opacity-100"
                 >
-                  ✕
+                  <UiIcon name="close" className="w-3 h-3" />
                 </button>
               )}
             </div>
@@ -3077,8 +3252,8 @@ export default function ProdPresetsMarketplace() {
           {mobileSearchOpen && (
             <div className="md:hidden px-3 pb-2.5">
               <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs opacity-45">
-                  🔍
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-45">
+                  <UiIcon name="search" className="w-3.5 h-3.5" />
                 </span>
                 <input
                   type="text"
@@ -3098,9 +3273,9 @@ export default function ProdPresetsMarketplace() {
                     setSearchQuery("");
                     setMobileSearchOpen(false);
                   }}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-zinc-400 hover:text-white"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white"
                 >
-                  ✕
+                  <UiIcon name="close" className="w-3 h-3" />
                 </button>
               </div>
             </div>
@@ -3116,13 +3291,16 @@ export default function ProdPresetsMarketplace() {
                   : "bg-zinc-900 border-white/10 text-zinc-300"
               }`}
             >
-              <span>
-                {checkoutBanner === "success"
-                  ? "✓ Membership active! Your credits and +10 launch bonus have been added to your wallet."
-                  : "Checkout canceled — no charges were made."}
+              <span className="inline-flex items-center gap-2">
+                {checkoutBanner === "success" && <UiIcon name="check" className="w-3.5 h-3.5" />}
+                <span>
+                  {checkoutBanner === "success"
+                    ? "Membership active! Your credits and +10 launch bonus have been added to your wallet."
+                    : "Checkout canceled — no charges were made."}
+                </span>
               </span>
               <button onClick={() => setCheckoutBanner(null)} className="opacity-70 hover:opacity-100">
-                ✕
+                <UiIcon name="close" className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
@@ -3157,16 +3335,26 @@ export default function ProdPresetsMarketplace() {
                     <div className="flex flex-wrap items-center gap-3 pt-1">
                       <button
                         onClick={() => setPaymentModalOpen(true)}
-                        className="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-blue-600/25 transition-all"
+                        className="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-lg shadow-blue-600/25 transition-all"
                       >
-                        Claim 10 Bonus Credits →
+                        <span>Claim 10 Bonus Credits</span>
+                        <UiIcon name="arrow-right" className="w-4 h-4" />
                       </button>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono opacity-60 pt-1">
-                      <span>✓ 100% Royalty-Free</span>
-                      <span>✓ Unused Credits Roll Over</span>
-                      <span>✓ Cancel Anytime</span>
+                      <span className="inline-flex items-center gap-1">
+                        <UiIcon name="check" className="w-3 h-3" />
+                        <span>100% Royalty-Free</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <UiIcon name="check" className="w-3 h-3" />
+                        <span>Unused Credits Roll Over</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <UiIcon name="check" className="w-3 h-3" />
+                        <span>Cancel Anytime</span>
+                      </span>
                     </div>
                   </div>
 
@@ -3203,8 +3391,8 @@ export default function ProdPresetsMarketplace() {
                               }}
                               className="group my-auto mx-auto flex flex-col items-center gap-2.5 text-center"
                             >
-                              <div className="w-14 h-14 rounded-full bg-blue-600 group-hover:bg-blue-500 group-hover:scale-105 text-white flex items-center justify-center shadow-lg shadow-blue-600/40 transition-all text-lg pl-0.5">
-                                ▶
+                              <div className="w-14 h-14 rounded-full bg-blue-600 group-hover:bg-blue-500 group-hover:scale-105 text-white flex items-center justify-center shadow-lg shadow-blue-600/40 transition-all">
+                                <UiIcon name="play" className="w-5 h-5 ml-0.5" />
                               </div>
                               <div>
                                 <div className="text-xs font-bold text-white">
@@ -3234,9 +3422,10 @@ export default function ProdPresetsMarketplace() {
                                     setActiveTab("Presets");
                                     setPianoRollOpen(true);
                                   }}
-                                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold"
+                                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold inline-flex items-center gap-1.5"
                                 >
-                                  🎹 Try Piano Roll
+                                  <UiIcon name="piano" className="w-3 h-3" />
+                                  <span>Try Piano Roll</span>
                                 </button>
                                 <button
                                   type="button"
@@ -3250,7 +3439,10 @@ export default function ProdPresetsMarketplace() {
                           )}
 
                           <div className="flex items-center justify-between text-[10px] font-mono text-zinc-400 border-t border-white/[0.07] pt-2.5">
-                            <span>💻 Full MIDI + Piano Roll on Desktop</span>
+                            <span className="inline-flex items-center gap-1.5">
+                              <UiIcon name="monitor" className="w-3 h-3" />
+                              <span>Full MIDI + Piano Roll on Desktop</span>
+                            </span>
                             <span className="text-blue-400">2 Credits / Preset</span>
                           </div>
                         </div>
@@ -3268,9 +3460,10 @@ export default function ProdPresetsMarketplace() {
                   </h2>
                   <button
                     onClick={() => setActiveTab("Presets")}
-                    className="text-[11px] font-medium text-blue-400 hover:underline"
+                    className="text-[11px] font-medium text-blue-400 hover:underline inline-flex items-center gap-1"
                   >
-                    Explore full catalog →
+                    <span>Explore full catalog</span>
+                    <UiIcon name="arrow-right" className="w-3 h-3" />
                   </button>
                 </div>
                 <div className="space-y-1">
@@ -3361,8 +3554,14 @@ export default function ProdPresetsMarketplace() {
                         (100 monthly + 10 bonus), then 100 credits every month.
                       </p>
                       <ul className="space-y-1.5 text-xs text-zinc-300 pt-2 border-t border-white/10">
-                        <li>✓ 55 preset downloads in Month 1 (50/mo after)</li>
-                        <li>✓ Unused credits roll over automatically</li>
+                        <li className="flex items-center gap-1.5">
+                          <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>55 preset downloads in Month 1 (50/mo after)</span>
+                        </li>
+                        <li className="flex items-center gap-1.5">
+                          <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Unused credits roll over automatically</span>
+                        </li>
                       </ul>
                     </div>
 
@@ -3404,8 +3603,14 @@ export default function ProdPresetsMarketplace() {
                         annual + 10 bonus) to download whenever inspiration hits.
                       </p>
                       <ul className="space-y-1.5 text-xs text-zinc-200 pt-2 border-t border-white/10">
-                        <li>✓ 605 preset downloads all year long</li>
-                        <li>✓ 100% royalty-free commercial license on every sound</li>
+                        <li className="flex items-center gap-1.5">
+                          <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>605 preset downloads all year long</span>
+                        </li>
+                        <li className="flex items-center gap-1.5">
+                          <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>100% royalty-free commercial license on every sound</span>
+                        </li>
                       </ul>
                     </div>
 
@@ -3483,13 +3688,20 @@ export default function ProdPresetsMarketplace() {
                     <button
                       key={tag}
                       onClick={() => setSelectedTag(active ? null : tag)}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-mono uppercase tracking-wider whitespace-nowrap border transition-all ${
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-mono uppercase tracking-wider whitespace-nowrap border inline-flex items-center gap-1 transition-all ${
                         active
                           ? "bg-blue-600 border-blue-500 text-white font-semibold"
                           : "bg-white/[0.02] border-white/[0.06] text-zinc-400 hover:text-white hover:border-white/15"
                       }`}
                     >
-                      {active ? `✓ ${tag}` : `+ ${tag}`}
+                      {active ? (
+                        <>
+                          <UiIcon name="check" className="w-3 h-3" />
+                          <span>{tag}</span>
+                        </>
+                      ) : (
+                        <span>+ {tag}</span>
+                      )}
                     </button>
                   );
                 })}
@@ -3505,9 +3717,10 @@ export default function ProdPresetsMarketplace() {
                 </h2>
                 <button
                   onClick={() => setActiveTab("Packs")}
-                  className="text-[11px] font-medium text-blue-400 hover:underline"
+                  className="text-[11px] font-medium text-blue-400 hover:underline inline-flex items-center gap-1"
                 >
-                  View all packs →
+                  <span>View all packs</span>
+                  <UiIcon name="arrow-right" className="w-3 h-3" />
                 </button>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
@@ -3579,9 +3792,10 @@ export default function ProdPresetsMarketplace() {
               </div>
               <button
                 onClick={() => setSelectedPack(null)}
-                className="px-3 py-1.5 rounded-lg border text-xs font-medium shrink-0 border-white/10 bg-white/[0.04] hover:bg-white/[0.08]"
+                className="px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 shrink-0 border-white/10 bg-white/[0.04] hover:bg-white/[0.08]"
               >
-                ✕ Clear Pack
+                <UiIcon name="close" className="w-3 h-3" />
+                <span>Clear Pack</span>
               </button>
             </section>
           )}
@@ -3705,9 +3919,10 @@ export default function ProdPresetsMarketplace() {
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   onClick={() => handleTogglePlay(activeAsset)}
-                  className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors"
+                  className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
-                  {isPlayingPreview ? "■ Stop" : "▶ Play"}
+                  <UiIcon name={isPlayingPreview ? "stop" : "play"} className="w-3 h-3" />
+                  <span>{isPlayingPreview ? "Stop" : "Play"}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -3718,7 +3933,7 @@ export default function ProdPresetsMarketplace() {
                   title="Close Player"
                   className="px-2.5 py-1.5 rounded-lg border border-white/10 text-xs font-medium text-zinc-400 hover:text-white"
                 >
-                  ✕
+                  <UiIcon name="close" className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
@@ -3828,9 +4043,10 @@ export default function ProdPresetsMarketplace() {
                   <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
                     <button
                       onClick={() => handleTogglePlay(activeAsset)}
-                      className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors"
+                      className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                     >
-                      {isPlayingPreview ? "■ Stop" : "▶ Play"}
+                      <UiIcon name={isPlayingPreview ? "stop" : "play"} className="w-3 h-3" />
+                      <span>{isPlayingPreview ? "Stop" : "Play"}</span>
                     </button>
 
                     <button
@@ -3847,13 +4063,14 @@ export default function ProdPresetsMarketplace() {
                           setPianoRollOpen(true);
                         }
                       }}
-                      className={`px-3.5 py-2 rounded-lg border text-xs font-bold transition-colors ${
+                      className={`px-3.5 py-2 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
                         isPianoRollVisible
                           ? "bg-blue-600 text-white border-blue-500 shadow-sm shadow-blue-600/30"
                           : "border-blue-500/40 bg-blue-600/15 text-blue-300 hover:bg-blue-600/25 hover:border-blue-400"
                       }`}
                     >
-                      🎹 Piano Roll
+                      <UiIcon name="piano" className="w-3.5 h-3.5" />
+                      <span>Piano Roll</span>
                     </button>
 
                     {midiSupported && midiDevices.length > 0 && (
@@ -3881,9 +4098,10 @@ export default function ProdPresetsMarketplace() {
                       <button
                         onClick={connectHardwareMidi}
                         title="Connect a USB or Bluetooth MIDI keyboard to preview presets"
-                        className="px-3.5 py-2 rounded-lg border text-xs font-bold transition-colors border-white/15 bg-white/[0.07] text-white hover:border-blue-400 hover:bg-white/[0.12]"
+                        className="px-3.5 py-2 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 transition-colors border-white/15 bg-white/[0.07] text-white hover:border-blue-400 hover:bg-white/[0.12]"
                       >
-                        🎛 Connect MIDI
+                        <UiIcon name="sliders" className="w-3.5 h-3.5" />
+                        <span>Connect MIDI</span>
                       </button>
                     )}
 
@@ -3897,7 +4115,7 @@ export default function ProdPresetsMarketplace() {
                         title="Close Synth Deck"
                         className="px-2.5 py-2 rounded-lg border border-white/10 text-xs font-medium text-zinc-400 hover:text-white"
                       >
-                        ✕
+                        <UiIcon name="close" className="w-3.5 h-3.5" />
                       </button>
                     )}
                     <button
@@ -3999,9 +4217,9 @@ export default function ProdPresetsMarketplace() {
                   setAuthModalOpen(false);
                   setAuthMode("signin");
                 }}
-                className="px-2.5 py-1 rounded-lg hover:bg-white/10 text-sm"
+                className="px-2.5 py-1 rounded-lg hover:bg-white/10"
               >
-                ✕
+                <UiIcon name="close" className="w-3.5 h-3.5" />
               </button>
             </div>
 
@@ -4148,17 +4366,18 @@ export default function ProdPresetsMarketplace() {
               </div>
               <button
                 onClick={() => setPaymentModalOpen(false)}
-                className="px-2.5 py-1 rounded-lg hover:bg-white/10 text-sm"
+                className="px-2.5 py-1 rounded-lg hover:bg-white/10"
               >
-                ✕
+                <UiIcon name="close" className="w-3.5 h-3.5" />
               </button>
             </div>
 
             {isSubscribed ? (
               <div className="space-y-4">
                 <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 space-y-1">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-bold">
-                    ✓ Active {subscriptionPlan === "annual" ? "Annual" : "Monthly"} Member
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-bold inline-flex items-center gap-1.5">
+                    <UiIcon name="check" className="w-3.5 h-3.5" />
+                    <span>Active {subscriptionPlan === "annual" ? "Annual" : "Monthly"} Member</span>
                   </div>
                   <p className="text-xs opacity-80">
                     Switch between Monthly and Annual plans, update your payment method, or cancel
@@ -4231,9 +4450,18 @@ export default function ProdPresetsMarketplace() {
                 </div>
 
                 <ul className="space-y-1.5 text-xs opacity-75">
-                  <li>✓ Instant access to Analog Lab, Serum &amp; Vital presets</li>
-                  <li>✓ Unused credits roll over while your membership is active</li>
-                  <li>✓ Switch plans or cancel anytime in 1 click</li>
+                  <li className="flex items-center gap-1.5">
+                    <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Instant access to Analog Lab, Serum &amp; Vital presets</span>
+                  </li>
+                  <li className="flex items-center gap-1.5">
+                    <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Unused credits roll over while your membership is active</span>
+                  </li>
+                  <li className="flex items-center gap-1.5">
+                    <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Switch plans or cancel anytime in 1 click</span>
+                  </li>
                 </ul>
 
                 <button
@@ -4264,9 +4492,9 @@ export default function ProdPresetsMarketplace() {
               </h3>
               <button
                 onClick={() => setLegalModalDoc(null)}
-                className="px-2.5 py-1 rounded-lg hover:bg-white/10 text-sm"
+                className="px-2.5 py-1 rounded-lg hover:bg-white/10"
               >
-                ✕
+                <UiIcon name="close" className="w-3.5 h-3.5" />
               </button>
             </div>
 
@@ -4355,9 +4583,9 @@ export default function ProdPresetsMarketplace() {
                 </div>
                 <button
                   onClick={() => setAccountOpen(false)}
-                  className="px-2.5 py-1 rounded-lg hover:bg-white/10 text-sm"
+                  className="px-2.5 py-1 rounded-lg hover:bg-white/10"
                 >
-                  ✕
+                  <UiIcon name="close" className="w-3.5 h-3.5" />
                 </button>
               </div>
 
