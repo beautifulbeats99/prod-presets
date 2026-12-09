@@ -1253,6 +1253,7 @@ export default function ProdPresetsMarketplace() {
   const [selectedPack, setSelectedPack] = useState<Pack | null>(null);
   const [legalModalDoc, setLegalModalDoc] = useState<LegalDocType>(null);
   const [demoPreviewActive, setDemoPreviewActive] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [packs, setPacks] = useState<Pack[]>([]);
   const [assets, setAssets] = useState<AudioAsset[]>([]);
@@ -1359,6 +1360,24 @@ export default function ProdPresetsMarketplace() {
       setActiveTab("Home");
     }
   }, []);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMobileMenuOpen(false);
+      }
+    };
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [mobileMenuOpen]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -1942,12 +1961,10 @@ export default function ProdPresetsMarketplace() {
             if (!otpError && otpData.user) {
               setUser(otpData.user);
               await loadUserWallet(otpData.user.id);
-              // Retry once after 2s in case the Stripe webhook is still finalizing credits
               setTimeout(() => {
                 void loadUserWallet(otpData.user!.id);
               }, 2000);
 
-              // Prompt new Pay-First member to set a password (optional/skippable)
               setAuthMode("welcome_password");
               setAuthError(null);
               setAuthNotice(null);
@@ -2939,39 +2956,163 @@ export default function ProdPresetsMarketplace() {
         </div>
       </aside>
 
+      {mobileMenuOpen && (
+        <div
+          onClick={() => setMobileMenuOpen(false)}
+          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-xs md:hidden"
+          aria-hidden="true"
+        />
+      )}
+
+      <aside
+        aria-label="Mobile Navigation Sidebar"
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col justify-between w-60 max-w-[82vw] border-r px-3.5 py-5 select-none shadow-2xl transition-transform duration-200 ease-out md:hidden ${
+          mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
+        } ${darkMode ? "bg-[#09090b] border-white/[0.08]" : "bg-white border-slate-200"}`}
+      >
+        <div className="space-y-6 overflow-y-auto pr-0.5">
+          <div className="flex items-center justify-between px-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedPack(null);
+                setHomeDeckVisible(false);
+                setPianoRollOpen(false);
+                setActiveTab("Home");
+                setMobileMenuOpen(false);
+              }}
+              className="text-left group min-w-0"
+            >
+              <img
+                src="/logo-wide.png"
+                alt="Virtual Presets"
+                className="w-full max-w-[155px] h-auto rounded-lg object-contain transition-opacity group-hover:opacity-90"
+              />
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Close navigation menu"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-xs text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
+            >
+              ✕
+            </button>
+          </div>
+
+          <nav className="space-y-1">
+            {navItems.map((item) => {
+              const active = activeTab === item.label;
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => {
+                    setSelectedPack(null);
+                    if (item.label === "Home") {
+                      setHomeDeckVisible(false);
+                      setPianoRollOpen(false);
+                    }
+                    setActiveTab(item.label);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all ${
+                    active
+                      ? darkMode
+                        ? "bg-white/[0.08] text-white font-semibold shadow-xs"
+                        : "bg-blue-50 text-blue-700 font-semibold"
+                      : darkMode
+                      ? "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]"
+                      : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <span className="text-xs opacity-75">{item.icon}</span>
+                    <span>{item.label}</span>
+                  </span>
+                  {item.label === "My Library" && (
+                    <span
+                      className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md ${
+                        active
+                          ? "bg-blue-600 text-white"
+                          : darkMode
+                          ? "bg-white/[0.06] text-zinc-400"
+                          : "bg-slate-200 text-slate-700"
+                      }`}
+                    >
+                      {ownedIds.length}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
+            <div className="px-3 text-[10px] font-semibold uppercase tracking-widest opacity-40">
+              Synth Engines
+            </div>
+            {(["All", "Analog Lab", "Serum", "Vital"] as SynthEngine[]).map((eng) => {
+              const isSelected = selectedEngine === eng && activeTab === "Presets";
+              return (
+                <button
+                  key={eng}
+                  type="button"
+                  onClick={() => {
+                    setSelectedPack(null);
+                    setActiveTab("Presets");
+                    setSelectedEngine(eng);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between ${
+                    isSelected
+                      ? "text-blue-400 font-semibold bg-blue-500/10"
+                      : darkMode
+                      ? "text-zinc-500 hover:text-zinc-300"
+                      : "text-slate-500 hover:text-slate-900"
+                  }`}
+                >
+                  <span>{eng === "All" ? "All Engines" : eng}</span>
+                  {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="space-y-2 pt-4 border-t border-white/[0.06]">
+          <button
+            type="button"
+            onClick={() => setDarkMode(!darkMode)}
+            className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium border transition-colors ${
+              darkMode
+                ? "border-white/[0.06] bg-white/[0.02] text-zinc-400 hover:text-white"
+                : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <span>Appearance</span>
+            <span className="font-mono text-[11px]">{darkMode ? "☀ Light" : "☾ Dark"}</span>
+          </button>
+        </div>
+      </aside>
+
       <div className="flex-1 min-w-0 flex flex-col">
         <header className="sticky top-0 z-20 backdrop-blur-xl border-b bg-[#09090b]/90 border-white/[0.06]">
           <div className="max-w-7xl mx-auto px-3 sm:px-7 h-16 flex items-center justify-between gap-2 sm:gap-4">
-            <div className="flex md:hidden items-center gap-1.5 min-w-0">
-              <img
-                src="/logo-square.png"
-                alt="Virtual Presets"
-                onClick={() => {
-                  setHomeDeckVisible(false);
-                  setPianoRollOpen(false);
-                  setActiveTab("Home");
-                }}
-                className="w-8 h-8 rounded-lg object-cover cursor-pointer shrink-0"
-              />
-              <select
-                value={activeTab}
-                onChange={(e) => {
-                  const next = e.target.value as TabType;
-                  setSelectedPack(null);
-                  if (next === "Home") {
-                    setHomeDeckVisible(false);
-                    setPianoRollOpen(false);
-                  }
-                  setActiveTab(next);
-                }}
-                className="px-2 py-1.5 rounded-lg text-xs font-semibold border bg-zinc-900 border-white/10 text-zinc-100 max-w-[98px]"
+            <div className="flex md:hidden items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                aria-label="Open navigation sidebar"
+                aria-expanded={mobileMenuOpen}
+                className="flex items-center gap-1.5 rounded-lg p-1 -ml-1 hover:bg-white/[0.06] active:scale-[0.98] transition-all shrink-0"
               >
-                {navItems.map((n) => (
-                  <option key={n.label} value={n.label}>
-                    {n.label}
-                  </option>
-                ))}
-              </select>
+                <img
+                  src="/logo-square.png"
+                  alt="Virtual Presets"
+                  className="w-8 h-8 rounded-lg object-cover shrink-0 ring-1 ring-white/10"
+                />
+                <span className="text-xs font-semibold text-zinc-200 pr-1">{activeTab}</span>
+              </button>
 
               <button
                 onClick={() => setMobileSearchOpen((prev) => !prev)}
@@ -3167,7 +3308,7 @@ export default function ProdPresetsMarketplace() {
                             : "bg-white border-slate-200 text-slate-800 hover:border-blue-500"
                         }`}
                       >
-                        Audition Catalog ({assets.length})
+                        Audition Catalog
                       </button>
                     </div>
 
@@ -3278,7 +3419,7 @@ export default function ProdPresetsMarketplace() {
                     onClick={() => setActiveTab("Presets")}
                     className="text-[11px] font-medium text-blue-400 hover:underline"
                   >
-                    Explore full catalog ({assets.length}) →
+                    Explore full catalog →
                   </button>
                 </div>
                 <div className="space-y-1">
