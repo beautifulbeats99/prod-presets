@@ -19,11 +19,6 @@ export const metadata: Metadata = {
   title: "Virtual Presets",
   description:
     "Audition and download chart-ready Analog Lab, Serum, and Vital presets directly in your browser.",
-  icons: {
-    icon: [{ url: "/icon.png?v=2", type: "image/png" }],
-    shortcut: ["/icon.png?v=2"],
-    apple: [{ url: "/icon.png?v=2", type: "image/png" }],
-  },
   openGraph: {
     title: "Virtual Presets",
     description:
