@@ -35,46 +35,37 @@ type LegalDocType = "terms" | "privacy" | "license" | null;
 // Paste your hosted 30-45s studio demo .mp4 URL here when ready (e.g. from Supabase Storage)
 const DEMO_VIDEO_URL: string | null = null;
 
-interface ProducerSpot {
+interface ProducerImageItem {
   id: string;
-  name: string;
-  role: string;
-  specialty: string;
-  quote: string;
+  alt: string;
   imageUrl?: string | null;
   gradient: string;
 }
 
-const PRODUCER_SPOTLIGHTS: ProducerSpot[] = [
+const PRODUCER_STREAM_IMAGES: ProducerImageItem[] = [
   {
-    id: "prod-1",
-    name: "Featured Sound Designer I",
-    role: "Analog Lab & Keys Specialist",
-    specialty: "Analog Lab • Vintage Keys & Pads",
-    quote:
-      "Being able to audition presets right in the browser before unlocking means producers actually use every sound they grab.",
+    id: "prod-img-1",
+    alt: "Sound designer studio showcase 1",
     imageUrl: null,
     gradient: "from-blue-600 via-indigo-600 to-cyan-500",
   },
   {
-    id: "prod-2",
-    name: "Featured Sound Designer II",
-    role: "EDM & Melodic Lead Designer",
-    specialty: "Serum • Leads & Plucks",
-    quote:
-      "Built for sessions where speed matters—test the voicing against your own MIDI right away and drop straight into the mix.",
+    id: "prod-img-2",
+    alt: "Sound designer studio showcase 2",
     imageUrl: null,
     gradient: "from-cyan-500 via-blue-600 to-indigo-700",
   },
   {
-    id: "prod-3",
-    name: "Featured Sound Designer III",
-    role: "Wavetable & Bass Architect",
-    specialty: "Vital • Bass & Textures",
-    quote:
-      "No more buying massive bundles for two patches. Producers can pick the exact basses and textures that fit their track.",
+    id: "prod-img-3",
+    alt: "Sound designer studio showcase 3",
     imageUrl: null,
     gradient: "from-sky-500 via-blue-600 to-violet-600",
+  },
+  {
+    id: "prod-img-4",
+    alt: "Sound designer studio showcase 4",
+    imageUrl: null,
+    gradient: "from-indigo-600 via-blue-500 to-cyan-400",
   },
 ];
 
@@ -3670,10 +3661,10 @@ export default function ProdPresetsMarketplace() {
                 </div>
               </section>
 
-              {/* Continuous Revolving Producer Stream Below Membership */}
+              {/* Continuous Revolving Image Stream Below Membership */}
               <section
                 id="producers"
-                aria-label="Featured Sound Designers"
+                aria-label="Sound Designers"
                 className="group/marquee rounded-3xl border py-6 sm:py-8 space-y-5 overflow-hidden bg-white/[0.02] border-white/[0.08]"
               >
                 <style>{`
@@ -3698,12 +3689,9 @@ export default function ProdPresetsMarketplace() {
                   }
                 `}</style>
 
-                <div className="px-6 sm:px-8 space-y-1">
-                  <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
-                    Sound Designers Behind The Catalog
-                  </h2>
-                  <p className="text-xs sm:text-sm text-zinc-400">
-                    Crafted by producers and sound designers building presets for your workflow.
+                <div className="px-6 sm:px-8">
+                  <p className="text-xs sm:text-sm text-zinc-300 font-medium">
+                    Each preset Is hand crafted by leading sound designers in the industry
                   </p>
                 </div>
 
@@ -3712,42 +3700,23 @@ export default function ProdPresetsMarketplace() {
                   <div className="pointer-events-none absolute inset-y-0 right-0 w-8 sm:w-14 bg-gradient-to-l from-[#0c0e13] to-transparent z-10" />
 
                   <div className="vp-stream-row flex flex-row flex-nowrap items-stretch gap-4 px-4 sm:px-6">
-                    {[...PRODUCER_SPOTLIGHTS, ...PRODUCER_SPOTLIGHTS].map((spot, index) => (
-                      <article
-                        key={`${spot.id}-${index}`}
-                        className="w-[300px] sm:w-[360px] shrink-0 rounded-2xl border border-white/[0.08] bg-[#0d0f15] p-5 flex flex-col justify-between gap-4"
+                    {[...PRODUCER_STREAM_IMAGES, ...PRODUCER_STREAM_IMAGES].map((item, index) => (
+                      <div
+                        key={`${item.id}-${index}`}
+                        className={`relative w-44 h-44 sm:w-52 sm:h-52 shrink-0 rounded-2xl overflow-hidden border border-white/[0.08] bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-lg`}
                       >
-                        <div className="flex items-center gap-3.5">
-                          <div
-                            className={`relative w-14 h-14 rounded-xl overflow-hidden bg-gradient-to-br ${spot.gradient} flex items-center justify-center text-white font-extrabold text-sm tracking-tight shrink-0 ring-1 ring-white/15`}
-                          >
-                            {spot.imageUrl ? (
-                              <img
-                                src={spot.imageUrl}
-                                alt={spot.name}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <span>VP</span>
-                            )}
-                          </div>
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="text-[10px] font-mono uppercase tracking-wider text-cyan-400 font-semibold truncate">
-                              {spot.specialty}
-                            </div>
-                            <h3 className="font-bold text-sm text-white truncate">
-                              {spot.name}
-                            </h3>
-                            <p className="text-[11px] text-zinc-400 truncate">
-                              {spot.role}
-                            </p>
-                          </div>
-                        </div>
-
-                        <blockquote className="text-xs sm:text-sm text-zinc-200 leading-relaxed border-t border-white/[0.07] pt-3.5">
-                          “{spot.quote}”
-                        </blockquote>
-                      </article>
+                        {item.imageUrl ? (
+                          <img
+                            src={item.imageUrl}
+                            alt={item.alt}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span className="text-lg font-extrabold tracking-tight text-white/90">
+                            VP
+                          </span>
+                        )}
+                      </div>
                     ))}
                   </div>
                 </div>
