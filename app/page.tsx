@@ -3671,7 +3671,7 @@ export default function ProdPresetsMarketplace() {
               <section
                 id="producers"
                 aria-label="Sound Designers"
-                className="group/marquee rounded-3xl border py-6 sm:py-8 space-y-5 overflow-hidden bg-white/[0.02] border-white/[0.08]"
+                className="rounded-3xl border py-6 sm:py-8 space-y-5 overflow-hidden bg-white/[0.02] border-white/[0.08]"
               >
                 <style>{`
                   @keyframes vpMarqueeStream {
@@ -3688,10 +3688,7 @@ export default function ProdPresetsMarketplace() {
                     flex-wrap: nowrap;
                     width: max-content;
                     animation: vpMarqueeStream 36s linear infinite;
-                  }
-                  .group\\/marquee:hover .vp-stream-row,
-                  .group\\/marquee:focus-within .vp-stream-row {
-                    animation-play-state: paused;
+                    will-change: transform;
                   }
                 `}</style>
 
