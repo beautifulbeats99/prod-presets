@@ -3674,8 +3674,30 @@ export default function ProdPresetsMarketplace() {
               <section
                 id="producers"
                 aria-label="Featured Sound Designers"
-                className="vp-marquee-container rounded-3xl border py-6 sm:py-8 space-y-5 overflow-hidden bg-white/[0.02] border-white/[0.08]"
+                className="group/marquee rounded-3xl border py-6 sm:py-8 space-y-5 overflow-hidden bg-white/[0.02] border-white/[0.08]"
               >
+                <style>{`
+                  @keyframes vpMarqueeStream {
+                    0% {
+                      transform: translate3d(0, 0, 0);
+                    }
+                    100% {
+                      transform: translate3d(-50%, 0, 0);
+                    }
+                  }
+                  .vp-stream-row {
+                    display: flex;
+                    flex-direction: row;
+                    flex-wrap: nowrap;
+                    width: max-content;
+                    animation: vpMarqueeStream 36s linear infinite;
+                  }
+                  .group\\/marquee:hover .vp-stream-row,
+                  .group\\/marquee:focus-within .vp-stream-row {
+                    animation-play-state: paused;
+                  }
+                `}</style>
+
                 <div className="px-6 sm:px-8 space-y-1">
                   <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
                     Sound Designers Behind The Catalog
@@ -3685,15 +3707,15 @@ export default function ProdPresetsMarketplace() {
                   </p>
                 </div>
 
-                <div className="relative overflow-hidden">
+                <div className="relative w-full overflow-hidden">
                   <div className="pointer-events-none absolute inset-y-0 left-0 w-8 sm:w-14 bg-gradient-to-r from-[#0c0e13] to-transparent z-10" />
                   <div className="pointer-events-none absolute inset-y-0 right-0 w-8 sm:w-14 bg-gradient-to-l from-[#0c0e13] to-transparent z-10" />
 
-                  <div className="vp-marquee-track gap-4 px-4 sm:px-6">
+                  <div className="vp-stream-row flex flex-row flex-nowrap items-stretch gap-4 px-4 sm:px-6">
                     {[...PRODUCER_SPOTLIGHTS, ...PRODUCER_SPOTLIGHTS].map((spot, index) => (
                       <article
                         key={`${spot.id}-${index}`}
-                        className="w-[310px] sm:w-[370px] shrink-0 rounded-2xl border border-white/[0.08] bg-[#0d0f15] p-5 flex flex-col justify-between gap-4"
+                        className="w-[300px] sm:w-[360px] shrink-0 rounded-2xl border border-white/[0.08] bg-[#0d0f15] p-5 flex flex-col justify-between gap-4"
                       >
                         <div className="flex items-center gap-3.5">
                           <div
