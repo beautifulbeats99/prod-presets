@@ -357,7 +357,6 @@ const PIANO_NOTES = [
 ];
 
 function LogicPianoRoll({
-  darkMode,
   rollNotes,
   setRollNotes,
   rollBpm,
@@ -381,7 +380,6 @@ function LogicPianoRoll({
   onClearNotes,
   onClose,
 }: {
-  darkMode: boolean;
   rollNotes: MidiRollNote[];
   setRollNotes: React.Dispatch<React.SetStateAction<MidiRollNote[]>>;
   rollBpm: number;
@@ -749,17 +747,11 @@ function LogicPianoRoll({
         }
       }}
       onDrop={handleDropMidi}
-      className={`relative border-b select-none ${
-        darkMode ? "bg-[#111216] border-white/[0.08]" : "bg-slate-50 border-slate-200"
-      }`}
+      className="relative border-b select-none bg-[#111216] border-white/[0.08]"
     >
       <button
         onClick={onClose}
-        className={`absolute top-2 right-3 z-30 w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold transition-colors ${
-          darkMode
-            ? "text-zinc-400 hover:text-white hover:bg-white/10"
-            : "text-slate-500 hover:text-slate-900 hover:bg-slate-200"
-        }`}
+        className="absolute top-2 right-3 z-30 w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold transition-colors text-zinc-400 hover:text-white hover:bg-white/10"
         title="Close Piano Roll & Stop Audio"
       >
         ✕
@@ -866,9 +858,7 @@ function LogicPianoRoll({
                 className={`w-14 px-2 py-1 rounded-md border text-xs font-mono text-center outline-none focus:border-blue-500 ${
                   isPresetMidiLocked
                     ? "bg-amber-500/10 border-amber-500/40 text-amber-300 cursor-pointer"
-                    : darkMode
-                    ? "bg-zinc-900 border-white/15 text-zinc-100"
-                    : "bg-white border-slate-300"
+                    : "bg-zinc-900 border-white/15 text-zinc-100"
                 }`}
               />
             </div>
@@ -887,9 +877,7 @@ function LogicPianoRoll({
                   className={`px-2 py-1 rounded-md text-[11px] font-mono font-semibold border ${
                     drawLengthSteps === len.steps
                       ? "bg-blue-600 text-white border-blue-500"
-                      : darkMode
-                      ? "bg-zinc-900 border-white/[0.08] text-zinc-400 hover:text-white"
-                      : "bg-white border-slate-200 text-slate-600"
+                      : "bg-zinc-900 border-white/[0.08] text-zinc-400 hover:text-white"
                   }`}
                 >
                   {len.label}
@@ -927,9 +915,7 @@ function LogicPianoRoll({
               className={`px-2 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
                 autoScroll
                   ? "bg-blue-600/20 border-blue-500 text-blue-400"
-                  : darkMode
-                  ? "bg-white/[0.03] border-white/10 text-zinc-400 hover:text-white"
-                  : "bg-white border-slate-300 text-slate-600"
+                  : "bg-white/[0.03] border-white/10 text-zinc-400 hover:text-white"
               }`}
             >
               ⇢ Follow
@@ -959,22 +945,14 @@ function LogicPianoRoll({
                 setRowHeight((r) => (r < 22 ? 22 : 16));
               }}
               title="Toggle Enlarged / Compact Piano Roll"
-              className={`px-2.5 py-1 rounded-lg border text-xs font-medium ${
-                darkMode
-                  ? "bg-white/[0.03] border-white/10 text-zinc-300 hover:border-blue-500"
-                  : "bg-white border-slate-300 text-slate-700"
-              }`}
+              className="px-2.5 py-1 rounded-lg border text-xs font-medium bg-white/[0.03] border-white/10 text-zinc-300 hover:border-blue-500"
             >
               {panelHeight < 420 ? "⤢ Enlarge" : "⤡ Shrink"}
             </button>
 
             <button
               onClick={onClickImportButton}
-              className={`px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors ${
-                darkMode
-                  ? "bg-white/[0.04] border-white/10 text-blue-400 hover:border-blue-500"
-                  : "bg-white border-slate-300 text-blue-600 hover:border-blue-500"
-              }`}
+              className="px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors bg-white/[0.04] border-white/10 text-blue-400 hover:border-blue-500"
             >
               ↑ Import .MID
             </button>
@@ -984,11 +962,7 @@ function LogicPianoRoll({
                 onClearNotes();
                 setSelectedNoteIds([]);
               }}
-              className={`px-2.5 py-1 rounded-lg border text-xs font-medium ${
-                darkMode
-                  ? "bg-white/[0.03] border-white/[0.08] text-zinc-400 hover:text-rose-400"
-                  : "bg-white border-slate-200 text-slate-600 hover:text-rose-600"
-              }`}
+              className="px-2.5 py-1 rounded-lg border text-xs font-medium bg-white/[0.03] border-white/[0.08] text-zinc-400 hover:text-rose-400"
             >
               Clear
             </button>
@@ -1013,23 +987,11 @@ function LogicPianoRoll({
         <div
           ref={scrollContainerRef}
           style={{ height: `${panelHeight}px` }}
-          className={`rounded-xl border overflow-auto relative ${
-            darkMode ? "border-white/[0.1] bg-[#16181d]" : "border-slate-300 bg-white"
-          }`}
+          className="rounded-xl border overflow-auto relative border-white/[0.1] bg-[#16181d]"
         >
           <div style={{ width: `${56 + gridWidth}px` }} className="relative">
-            <div
-              className={`sticky top-0 z-30 flex h-6 border-b ${
-                darkMode
-                  ? "bg-[#1c1e26] border-white/10 text-zinc-400"
-                  : "bg-slate-100 border-slate-300 text-slate-600"
-              }`}
-            >
-              <div
-                className={`sticky left-0 z-40 w-14 shrink-0 border-r flex items-center justify-center text-[9px] font-mono uppercase opacity-60 ${
-                  darkMode ? "bg-[#1c1e26] border-white/10" : "bg-slate-100 border-slate-300"
-                }`}
-              >
+            <div className="sticky top-0 z-30 flex h-6 border-b bg-[#1c1e26] border-white/10 text-zinc-400">
+              <div className="sticky left-0 z-40 w-14 shrink-0 border-r flex items-center justify-center text-[9px] font-mono uppercase opacity-60 bg-[#1c1e26] border-white/10">
                 C1–C5
               </div>
 
@@ -1050,9 +1012,7 @@ function LogicPianoRoll({
                   <div
                     key={barIdx}
                     style={{ width: `${STEPS_PER_BAR * stepWidth}px` }}
-                    className={`relative border-r flex items-center pl-1.5 text-[10px] font-mono font-bold ${
-                      darkMode ? "border-white/15" : "border-slate-300"
-                    }`}
+                    className="relative border-r flex items-center pl-1.5 text-[10px] font-mono font-bold border-white/15"
                   >
                     <span>{barIdx + 1}</span>
                     {[1, 2, 3].map((beat) => (
@@ -1094,12 +1054,8 @@ function LogicPianoRoll({
                         isActive
                           ? "bg-blue-500 text-white font-bold border-blue-400"
                           : row.isBlack
-                          ? darkMode
-                            ? "bg-[#0e0f13] text-zinc-500 border-white/[0.04] hover:bg-zinc-800"
-                            : "bg-slate-800 text-slate-300 border-slate-700"
-                          : darkMode
-                          ? "bg-[#e4e4e7] text-zinc-800 border-zinc-300 hover:bg-blue-100"
-                          : "bg-white text-slate-700 border-slate-200 hover:bg-blue-50"
+                          ? "bg-[#0e0f13] text-zinc-500 border-white/[0.04] hover:bg-zinc-800"
+                          : "bg-[#e4e4e7] text-zinc-800 border-zinc-300 hover:bg-blue-100"
                       }`}
                     >
                       <span className={row.isC ? "font-extrabold text-blue-600" : ""}>
@@ -1124,16 +1080,10 @@ function LogicPianoRoll({
                     style={{ top: `${rIdx * rowHeight}px`, height: `${rowHeight}px` }}
                     className={`absolute inset-x-0 border-b pointer-events-none ${
                       row.isC
-                        ? darkMode
-                          ? "border-white/15 bg-white/[0.03]"
-                          : "border-slate-300 bg-blue-50/30"
+                        ? "border-white/15 bg-white/[0.03]"
                         : row.isBlack
-                        ? darkMode
-                          ? "border-white/[0.04] bg-[#101216]"
-                          : "border-slate-200/70 bg-slate-100/80"
-                        : darkMode
-                        ? "border-white/[0.04] bg-[#191b22]"
-                        : "border-slate-200/70 bg-white"
+                        ? "border-white/[0.04] bg-[#101216]"
+                        : "border-white/[0.04] bg-[#191b22]"
                     }`}
                   />
                 ))}
@@ -1147,16 +1097,10 @@ function LogicPianoRoll({
                       style={{ left: `${sIdx * stepWidth}px` }}
                       className={`absolute top-0 bottom-0 border-l pointer-events-none ${
                         isBar
-                          ? darkMode
-                            ? "border-white/20"
-                            : "border-slate-400"
+                          ? "border-white/20"
                           : isBeat
-                          ? darkMode
-                            ? "border-white/10"
-                            : "border-slate-300"
-                          : darkMode
-                          ? "border-white/[0.035]"
-                          : "border-slate-200/60"
+                          ? "border-white/10"
+                          : "border-white/[0.035]"
                       }`}
                     />
                   );
@@ -1248,7 +1192,6 @@ function LogicPianoRoll({
 export default function ProdPresetsMarketplace() {
   const supabase = useRef(createClient()).current;
 
-  const [darkMode, setDarkMode] = useState(true);
   const [activeTab, setActiveTab] = useState<TabType>("Home");
   const [selectedPack, setSelectedPack] = useState<Pack | null>(null);
   const [legalModalDoc, setLegalModalDoc] = useState<LegalDocType>(null);
@@ -2680,12 +2623,8 @@ export default function ProdPresetsMarketplace() {
         }}
         className={`group flex items-center justify-between gap-3 sm:gap-4 px-3 py-2.5 rounded-xl transition-all cursor-pointer ${
           isCurrent && showSynthDeck
-            ? darkMode
-              ? "bg-white/[0.06] ring-1 ring-blue-500/40"
-              : "bg-blue-50/80 ring-1 ring-blue-500/30"
-            : darkMode
-            ? "hover:bg-white/[0.035]"
-            : "hover:bg-white hover:shadow-2xs"
+            ? "bg-white/[0.06] ring-1 ring-blue-500/40"
+            : "hover:bg-white/[0.035]"
         }`}
       >
         <div className="flex items-center gap-3.5 min-w-0 flex-1">
@@ -2754,9 +2693,7 @@ export default function ProdPresetsMarketplace() {
                   ? "bg-blue-400 animate-pulse"
                   : isCurrent && showSynthDeck
                   ? "bg-blue-500/85"
-                  : darkMode
-                  ? "bg-zinc-700/90 group-hover:bg-zinc-500"
-                  : "bg-slate-300 group-hover:bg-blue-400"
+                  : "bg-zinc-700/90 group-hover:bg-zinc-500"
               }`}
             />
           ))}
@@ -2771,9 +2708,7 @@ export default function ProdPresetsMarketplace() {
           {item.tags.slice(0, 2).map((t) => (
             <span
               key={t}
-              className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider truncate ${
-                darkMode ? "bg-white/[0.04] text-zinc-400" : "bg-slate-100 text-slate-600"
-              }`}
+              className="px-2 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider truncate bg-white/[0.04] text-zinc-400"
             >
               {t}
             </span>
@@ -2788,11 +2723,7 @@ export default function ProdPresetsMarketplace() {
                 setLegalModalDoc("license");
               }}
               title="View Commercial License"
-              className={`px-2 py-1.5 rounded-lg border text-[10px] font-mono uppercase shrink-0 ${
-                darkMode
-                  ? "border-white/10 text-zinc-400 hover:text-white"
-                  : "border-slate-200 text-slate-600"
-              }`}
+              className="px-2 py-1.5 rounded-lg border text-[10px] font-mono uppercase shrink-0 border-white/10 text-zinc-400 hover:text-white"
             >
               LIC
             </button>
@@ -2805,9 +2736,7 @@ export default function ProdPresetsMarketplace() {
             }}
             className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-bold tracking-wide uppercase inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               isOwned
-                ? darkMode
-                  ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                  : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
                 : "bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
             }`}
           >
@@ -2843,11 +2772,7 @@ export default function ProdPresetsMarketplace() {
         className="hidden"
       />
 
-      <aside
-        className={`hidden md:flex flex-col justify-between w-56 shrink-0 sticky top-0 h-screen border-r px-3.5 py-5 select-none ${
-          darkMode ? "bg-[#09090b] border-white/[0.06]" : "bg-white border-slate-200"
-        }`}
-      >
+      <aside className="hidden md:flex flex-col justify-between w-56 shrink-0 sticky top-0 h-screen border-r px-3.5 py-5 select-none bg-[#09090b] border-white/[0.06]">
         <div className="space-y-6">
           <div
             onClick={() => {
@@ -2881,12 +2806,8 @@ export default function ProdPresetsMarketplace() {
                   }}
                   className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all ${
                     active
-                      ? darkMode
-                        ? "bg-white/[0.08] text-white font-semibold shadow-xs"
-                        : "bg-blue-50 text-blue-700 font-semibold"
-                      : darkMode
-                      ? "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]"
-                      : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                      ? "bg-white/[0.08] text-white font-semibold shadow-xs"
+                      : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]"
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
@@ -2896,11 +2817,7 @@ export default function ProdPresetsMarketplace() {
                   {item.label === "My Library" && (
                     <span
                       className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md ${
-                        active
-                          ? "bg-blue-600 text-white"
-                          : darkMode
-                          ? "bg-white/[0.06] text-zinc-400"
-                          : "bg-slate-200 text-slate-700"
+                        active ? "bg-blue-600 text-white" : "bg-white/[0.06] text-zinc-400"
                       }`}
                     >
                       {ownedIds.length}
@@ -2928,9 +2845,7 @@ export default function ProdPresetsMarketplace() {
                   className={`w-full text-left px-3 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between ${
                     isSelected
                       ? "text-blue-400 font-semibold bg-blue-500/10"
-                      : darkMode
-                      ? "text-zinc-500 hover:text-zinc-300"
-                      : "text-slate-500 hover:text-slate-900"
+                      : "text-zinc-500 hover:text-zinc-300"
                   }`}
                 >
                   <span>{eng === "All" ? "All Engines" : eng}</span>
@@ -2939,20 +2854,6 @@ export default function ProdPresetsMarketplace() {
               );
             })}
           </div>
-        </div>
-
-        <div className="space-y-2 pt-4 border-t border-white/[0.06]">
-          <button
-            onClick={() => setDarkMode(!darkMode)}
-            className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium border transition-colors ${
-              darkMode
-                ? "border-white/[0.06] bg-white/[0.02] text-zinc-400 hover:text-white"
-                : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
-            }`}
-          >
-            <span>Appearance</span>
-            <span className="font-mono text-[11px]">{darkMode ? "☀ Light" : "☾ Dark"}</span>
-          </button>
         </div>
       </aside>
 
@@ -2968,7 +2869,7 @@ export default function ProdPresetsMarketplace() {
         aria-label="Mobile Navigation Sidebar"
         className={`fixed inset-y-0 left-0 z-50 flex flex-col justify-between w-60 max-w-[82vw] border-r px-3.5 py-5 select-none shadow-2xl transition-transform duration-200 ease-out md:hidden ${
           mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
-        } ${darkMode ? "bg-[#09090b] border-white/[0.08]" : "bg-white border-slate-200"}`}
+        } bg-[#09090b] border-white/[0.08]`}
       >
         <div className="space-y-6 overflow-y-auto pr-0.5">
           <div className="flex items-center justify-between px-1.5">
@@ -3017,12 +2918,8 @@ export default function ProdPresetsMarketplace() {
                   }}
                   className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all ${
                     active
-                      ? darkMode
-                        ? "bg-white/[0.08] text-white font-semibold shadow-xs"
-                        : "bg-blue-50 text-blue-700 font-semibold"
-                      : darkMode
-                      ? "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]"
-                      : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                      ? "bg-white/[0.08] text-white font-semibold shadow-xs"
+                      : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]"
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
@@ -3032,11 +2929,7 @@ export default function ProdPresetsMarketplace() {
                   {item.label === "My Library" && (
                     <span
                       className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md ${
-                        active
-                          ? "bg-blue-600 text-white"
-                          : darkMode
-                          ? "bg-white/[0.06] text-zinc-400"
-                          : "bg-slate-200 text-slate-700"
+                        active ? "bg-blue-600 text-white" : "bg-white/[0.06] text-zinc-400"
                       }`}
                     >
                       {ownedIds.length}
@@ -3066,9 +2959,7 @@ export default function ProdPresetsMarketplace() {
                   className={`w-full text-left px-3 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between ${
                     isSelected
                       ? "text-blue-400 font-semibold bg-blue-500/10"
-                      : darkMode
-                      ? "text-zinc-500 hover:text-zinc-300"
-                      : "text-slate-500 hover:text-slate-900"
+                      : "text-zinc-500 hover:text-zinc-300"
                   }`}
                 >
                   <span>{eng === "All" ? "All Engines" : eng}</span>
@@ -3077,21 +2968,6 @@ export default function ProdPresetsMarketplace() {
               );
             })}
           </div>
-        </div>
-
-        <div className="space-y-2 pt-4 border-t border-white/[0.06]">
-          <button
-            type="button"
-            onClick={() => setDarkMode(!darkMode)}
-            className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium border transition-colors ${
-              darkMode
-                ? "border-white/[0.06] bg-white/[0.02] text-zinc-400 hover:text-white"
-                : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
-            }`}
-          >
-            <span>Appearance</span>
-            <span className="font-mono text-[11px]">{darkMode ? "☀ Light" : "☾ Dark"}</span>
-          </button>
         </div>
       </aside>
 
@@ -3141,11 +3017,7 @@ export default function ProdPresetsMarketplace() {
                   }
                 }}
                 placeholder="Search Virtual Presets..."
-                className={`w-full pl-9 pr-4 py-2 rounded-full text-xs outline-none transition-all border ${
-                  darkMode
-                    ? "bg-white/[0.04] border-white/[0.06] text-zinc-100 placeholder:text-zinc-500 focus:bg-white/[0.07] focus:border-blue-500/60"
-                    : "bg-slate-100 border-transparent text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-blue-500"
-                }`}
+                className="w-full pl-9 pr-4 py-2 rounded-full text-xs outline-none transition-all border bg-white/[0.04] border-white/[0.06] text-zinc-100 placeholder:text-zinc-500 focus:bg-white/[0.07] focus:border-blue-500/60"
               />
               {searchQuery && (
                 <button
@@ -3258,13 +3130,7 @@ export default function ProdPresetsMarketplace() {
           {activeTab === "Home" && (
             <div className="space-y-11">
               {/* Split Hero: Headline + 30-45s Demo Video */}
-              <section
-                className={`relative rounded-3xl border overflow-hidden p-6 sm:p-10 ${
-                  darkMode
-                    ? "bg-gradient-to-br from-[#111522] via-[#0d1018] to-[#09090b] border-white/[0.08]"
-                    : "bg-gradient-to-br from-blue-50 via-white to-slate-50 border-slate-200 shadow-sm"
-                }`}
-              >
+              <section className="relative rounded-3xl border overflow-hidden p-6 sm:p-10 bg-gradient-to-br from-[#111522] via-[#0d1018] to-[#09090b] border-white/[0.08]">
                 <div className="pointer-events-none absolute -top-24 -right-24 w-80 h-80 rounded-full bg-blue-600/20 blur-3xl" />
                 <div className="pointer-events-none absolute -bottom-24 left-1/3 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl" />
 
@@ -3282,14 +3148,10 @@ export default function ProdPresetsMarketplace() {
                       </span>
                     </h1>
 
-                    <p
-                      className={`text-sm sm:text-base leading-relaxed max-w-xl ${
-                        darkMode ? "text-zinc-400" : "text-slate-600"
-                      }`}
-                    >
-                      Stop spending $50 on packs where you only use 3 sounds. Audition Analog Lab,
-                      Serum 2, and Vital presets live—then unlock only the exact sounds you want from
-                      $7.50/mo.
+                    <p className="text-sm sm:text-base leading-relaxed max-w-xl text-zinc-400">
+                      Stop spending money on packs and VST’s just to use a few sounds. Audition Analog
+                      Lab, Serum 2, and Vital presets live in your browser with a piano roll or midi
+                      controller before you spend a single credit.
                     </p>
 
                     <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -3297,18 +3159,7 @@ export default function ProdPresetsMarketplace() {
                         onClick={() => setPaymentModalOpen(true)}
                         className="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-blue-600/25 transition-all"
                       >
-                        Claim +10 Bonus Credits →
-                      </button>
-
-                      <button
-                        onClick={() => setActiveTab("Presets")}
-                        className={`px-4 py-3 rounded-xl border text-xs sm:text-sm font-semibold transition-colors ${
-                          darkMode
-                            ? "bg-white/[0.04] border-white/10 text-zinc-200 hover:border-blue-500/60"
-                            : "bg-white border-slate-200 text-slate-800 hover:border-blue-500"
-                        }`}
-                      >
-                        Audition Catalog
+                        Claim 10 Bonus Credits →
                       </button>
                     </div>
 
@@ -3458,85 +3309,14 @@ export default function ProdPresetsMarketplace() {
                   ].map((card) => (
                     <div
                       key={card.step}
-                      className={`rounded-2xl border p-5 space-y-2 ${
-                        darkMode
-                          ? "bg-white/[0.025] border-white/[0.07]"
-                          : "bg-white border-slate-200 shadow-2xs"
-                      }`}
+                      className="rounded-2xl border p-5 space-y-2 bg-white/[0.025] border-white/[0.07]"
                     >
                       <span className="inline-block px-2 py-0.5 rounded bg-blue-500/15 text-blue-400 font-mono text-[11px] font-bold">
                         STEP {card.step}
                       </span>
                       <h3 className="font-bold text-sm sm:text-base">{card.title}</h3>
-                      <p
-                        className={`text-xs leading-relaxed ${
-                          darkMode ? "text-zinc-400" : "text-slate-600"
-                        }`}
-                      >
+                      <p className="text-xs leading-relaxed text-zinc-400">
                         {card.desc}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </section>
-
-              {/* Browse By Synth Engine */}
-              <section className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
-                    Browse By Synth Engine
-                  </h2>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                  {[
-                    {
-                      name: "Analog Lab" as SynthEngine,
-                      ext: ".labx",
-                      desc: "Warm vintage keys, pads & analog textures",
-                      accent: "from-indigo-500 to-purple-600",
-                    },
-                    {
-                      name: "Serum" as SynthEngine,
-                      ext: ".SerumPreset / .fxp",
-                      desc: "Chart-ready EDM leads, basses & plucks",
-                      accent: "from-cyan-500 to-blue-600",
-                    },
-                    {
-                      name: "Vital" as SynthEngine,
-                      ext: ".vital",
-                      desc: "Spectral wavetable leads & futuristic arps",
-                      accent: "from-sky-500 to-indigo-600",
-                    },
-                  ].map((synth) => (
-                    <div
-                      key={synth.name}
-                      onClick={() => {
-                        setSelectedEngine(synth.name);
-                        setActiveTab("Presets");
-                      }}
-                      className={`group rounded-2xl border p-4 cursor-pointer transition-all hover:-translate-y-0.5 ${
-                        darkMode
-                          ? "bg-white/[0.025] border-white/[0.07] hover:border-blue-500/60"
-                          : "bg-white border-slate-200 hover:border-blue-500 shadow-2xs"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-3">
-                        <div
-                          className={`w-8 h-8 rounded-lg bg-gradient-to-br ${synth.accent} flex items-center justify-center text-white text-xs font-extrabold`}
-                        >
-                          {synth.name.slice(0, 2).toUpperCase()}
-                        </div>
-                        <span className="text-[10px] font-mono opacity-45">{synth.ext}</span>
-                      </div>
-                      <h3 className="font-bold text-sm group-hover:text-blue-400 transition-colors">
-                        {synth.name}
-                      </h3>
-                      <p
-                        className={`text-xs mt-1 leading-relaxed ${
-                          darkMode ? "text-zinc-400" : "text-slate-500"
-                        }`}
-                      >
-                        {synth.desc}
                       </p>
                     </div>
                   ))}
@@ -3546,11 +3326,7 @@ export default function ProdPresetsMarketplace() {
               {/* Embedded Membership Pricing Section */}
               <section
                 id="pricing"
-                className={`rounded-3xl border p-6 sm:p-9 space-y-6 ${
-                  darkMode
-                    ? "bg-white/[0.02] border-white/[0.08]"
-                    : "bg-white border-slate-200 shadow-sm"
-                }`}
+                className="rounded-3xl border p-6 sm:p-9 space-y-6 bg-white/[0.02] border-white/[0.08]"
               >
                 <div className="max-w-xl space-y-1.5">
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-mono uppercase tracking-wider font-bold">
@@ -3559,7 +3335,7 @@ export default function ProdPresetsMarketplace() {
                   <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
                     Simple Producer Membership
                   </h2>
-                  <p className={`text-xs sm:text-sm ${darkMode ? "text-zinc-400" : "text-slate-600"}`}>
+                  <p className="text-xs sm:text-sm text-zinc-400">
                     Unlock any preset for 2 credits. Unused credits roll over while active, and you
                     can switch plans or cancel anytime in 1 click.
                   </p>
@@ -3586,7 +3362,6 @@ export default function ProdPresetsMarketplace() {
                       </p>
                       <ul className="space-y-1.5 text-xs text-zinc-300 pt-2 border-t border-white/10">
                         <li>✓ 55 preset downloads in Month 1 (50/mo after)</li>
-                        <li>✓ Full access to Analog Lab, Serum &amp; Vital</li>
                         <li>✓ Unused credits roll over automatically</li>
                       </ul>
                     </div>
@@ -3630,7 +3405,6 @@ export default function ProdPresetsMarketplace() {
                       </p>
                       <ul className="space-y-1.5 text-xs text-zinc-200 pt-2 border-t border-white/10">
                         <li>✓ 605 preset downloads all year long</li>
-                        <li>✓ Full access to Analog Lab, Serum &amp; Vital</li>
                         <li>✓ 100% royalty-free commercial license on every sound</li>
                       </ul>
                     </div>
@@ -3657,11 +3431,7 @@ export default function ProdPresetsMarketplace() {
                   <select
                     value={selectedEngine}
                     onChange={(e) => setSelectedEngine(e.target.value as SynthEngine)}
-                    className={`px-3 py-1.5 rounded-lg border text-xs font-medium outline-none cursor-pointer transition-colors ${
-                      darkMode
-                        ? "bg-white/[0.04] border-white/[0.07] text-zinc-200 hover:border-white/20"
-                        : "bg-white border-slate-200 text-slate-700"
-                    }`}
+                    className="px-3 py-1.5 rounded-lg border text-xs font-medium outline-none cursor-pointer transition-colors bg-white/[0.04] border-white/[0.07] text-zinc-200 hover:border-white/20"
                   >
                     <option value="All">Synth: All</option>
                     <option value="Analog Lab">Analog Lab</option>
@@ -3672,11 +3442,7 @@ export default function ProdPresetsMarketplace() {
                   <select
                     value={selectedKey}
                     onChange={(e) => setSelectedKey(e.target.value)}
-                    className={`px-3 py-1.5 rounded-lg border text-xs font-medium outline-none cursor-pointer transition-colors ${
-                      darkMode
-                        ? "bg-white/[0.04] border-white/[0.07] text-zinc-200 hover:border-white/20"
-                        : "bg-white border-slate-200 text-slate-700"
-                    }`}
+                    className="px-3 py-1.5 rounded-lg border text-xs font-medium outline-none cursor-pointer transition-colors bg-white/[0.04] border-white/[0.07] text-zinc-200 hover:border-white/20"
                   >
                     <option value="All">Key: Any</option>
                     <option value="C min">C Minor</option>
@@ -3720,9 +3486,7 @@ export default function ProdPresetsMarketplace() {
                       className={`px-2.5 py-1 rounded-md text-[11px] font-mono uppercase tracking-wider whitespace-nowrap border transition-all ${
                         active
                           ? "bg-blue-600 border-blue-500 text-white font-semibold"
-                          : darkMode
-                          ? "bg-white/[0.02] border-white/[0.06] text-zinc-400 hover:text-white hover:border-white/15"
-                          : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
+                          : "bg-white/[0.02] border-white/[0.06] text-zinc-400 hover:text-white hover:border-white/15"
                       }`}
                     >
                       {active ? `✓ ${tag}` : `+ ${tag}`}
@@ -3753,11 +3517,7 @@ export default function ProdPresetsMarketplace() {
                     <div
                       key={pack.id}
                       onClick={() => setSelectedPack(pack)}
-                      className={`group relative rounded-xl overflow-hidden cursor-pointer border transition-all hover:-translate-y-0.5 ${
-                        darkMode
-                          ? "border-white/[0.07] bg-zinc-900/60 hover:border-blue-500/60"
-                          : "border-slate-200 bg-white hover:border-blue-500 shadow-2xs"
-                      }`}
+                      className="group relative rounded-xl overflow-hidden cursor-pointer border transition-all hover:-translate-y-0.5 border-white/[0.07] bg-zinc-900/60 hover:border-blue-500/60"
                     >
                       <div
                         className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} p-2.5 flex flex-col justify-between relative overflow-hidden`}
@@ -3792,11 +3552,7 @@ export default function ProdPresetsMarketplace() {
           )}
 
           {activeTab !== "Home" && selectedPack && (
-            <section
-              className={`rounded-2xl border p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 ${
-                darkMode ? "bg-white/[0.03] border-white/[0.08]" : "bg-blue-50/60 border-blue-100"
-              }`}
-            >
+            <section className="rounded-2xl border p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white/[0.03] border-white/[0.08]">
               <div className="flex items-center gap-3.5">
                 <div
                   className={`relative w-14 h-14 rounded-xl overflow-hidden bg-gradient-to-br ${selectedPack.coverGradient} flex items-center justify-center text-white shadow-lg shrink-0 font-extrabold text-xs`}
@@ -3816,18 +3572,14 @@ export default function ProdPresetsMarketplace() {
                     {selectedPack.genre}
                   </span>
                   <h1 className="text-base font-bold tracking-tight">{selectedPack.title}</h1>
-                  <p className={`text-xs max-w-xl ${darkMode ? "text-zinc-400" : "text-slate-600"}`}>
+                  <p className="text-xs max-w-xl text-zinc-400">
                     {selectedPack.description}
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setSelectedPack(null)}
-                className={`px-3 py-1.5 rounded-lg border text-xs font-medium shrink-0 ${
-                  darkMode
-                    ? "border-white/10 bg-white/[0.04] hover:bg-white/[0.08]"
-                    : "border-slate-200 bg-white hover:bg-slate-50"
-                }`}
+                className="px-3 py-1.5 rounded-lg border text-xs font-medium shrink-0 border-white/10 bg-white/[0.04] hover:bg-white/[0.08]"
               >
                 ✕ Clear Pack
               </button>
@@ -3842,11 +3594,7 @@ export default function ProdPresetsMarketplace() {
                   <div
                     key={pack.id}
                     onClick={() => setSelectedPack(pack)}
-                    className={`group rounded-xl border p-3 cursor-pointer transition-all hover:-translate-y-0.5 ${
-                      darkMode
-                        ? "bg-white/[0.02] border-white/[0.07] hover:border-blue-500/60"
-                        : "bg-white border-slate-200 hover:border-blue-500 shadow-sm"
-                    }`}
+                    className="group rounded-xl border p-3 cursor-pointer transition-all hover:-translate-y-0.5 bg-white/[0.02] border-white/[0.07] hover:border-blue-500/60"
                   >
                     <div
                       className={`aspect-square w-full rounded-lg bg-gradient-to-br ${pack.coverGradient} mb-2.5 flex items-center justify-center text-white relative overflow-hidden`}
@@ -3869,7 +3617,7 @@ export default function ProdPresetsMarketplace() {
                     <h3 className="font-bold text-sm leading-snug group-hover:text-blue-400 transition-colors line-clamp-1">
                       {pack.title}
                     </h3>
-                    <p className={`text-[11px] mt-1 line-clamp-2 ${darkMode ? "text-zinc-400" : "text-slate-500"}`}>
+                    <p className="text-[11px] mt-1 line-clamp-2 text-zinc-400">
                       {pack.description}
                     </p>
                   </div>
@@ -3985,7 +3733,6 @@ export default function ProdPresetsMarketplace() {
           <div className="hidden md:block">
             {isPianoRollVisible && (
               <LogicPianoRoll
-                darkMode={darkMode}
                 rollNotes={rollNotes}
                 setRollNotes={setRollNotes}
                 rollBpm={rollBpm}
