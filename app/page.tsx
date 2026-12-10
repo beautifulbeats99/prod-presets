@@ -28,6 +28,7 @@ function trackPixelEvent(
 
 type TabType = "Home" | "Presets" | "Packs" | "My Library";
 type SynthEngine = "All" | "Analog Lab" | "Serum" | "Vital";
+type PresetSortMode = "newest" | "for_you" | "popular";
 type SubscriptionPlan = "monthly" | "annual";
 type PianoRollToolMode = "pointer" | "pencil";
 type LegalDocType = "terms" | "privacy" | "license" | null;
@@ -262,6 +263,8 @@ interface AudioAsset {
   credits: number;
   baseFreq: number;
   waveformBars: string;
+  createdAt?: string | null;
+  unlockCount?: number;
 }
 
 interface Pack {
@@ -1406,6 +1409,7 @@ export default function ProdPresetsMarketplace() {
 
   const [activeTab, setActiveTab] = useState<TabType>("Home");
   const [selectedPack, setSelectedPack] = useState<Pack | null>(null);
+  const [presetSort, setPresetSort] = useState<PresetSortMode>("newest");
   const [legalModalDoc, setLegalModalDoc] = useState<LegalDocType>(null);
   const [demoPreviewActive, setDemoPreviewActive] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -1690,10 +1694,20 @@ export default function ProdPresetsMarketplace() {
   useEffect(() => {
     async function loadCatalog() {
       setLoadingCatalog(true);
-      const [{ data: dbPacks }, { data: dbAssets }] = await Promise.all([
+      const [{ data: dbPacks }, { data: dbAssets }, popularityResult] = await Promise.all([
         supabase.from("packs").select("*").order("created_at", { ascending: false }),
-        supabase.from("assets").select("*").order("filename", { ascending: true }),
+        supabase.from("assets").select("*").order("created_at", { ascending: false }),
+        supabase.rpc("get_preset_popularity"),
       ]);
+
+      const popularityMap = new Map<string, number>();
+      if (Array.isArray(popularityResult.data)) {
+        for (const entry of popularityResult.data as { asset_id?: string; unlock_count?: number }[]) {
+          if (entry.asset_id && typeof entry.unlock_count === "number") {
+            popularityMap.set(entry.asset_id, entry.unlock_count);
+          }
+        }
+      }
 
       const mappedPacks: Pack[] = (dbPacks ?? []).map((p) => ({
         id: p.id,
@@ -1716,6 +1730,8 @@ export default function ProdPresetsMarketplace() {
 
       const mappedDbAssets: AudioAsset[] = (dbAssets ?? []).map((row) => {
         const parentPack = packMap.get(row.pack_id);
+        const columnCount = typeof row.unlock_count === "number" ? row.unlock_count : 0;
+        const rpcCount = popularityMap.get(row.id) ?? 0;
         return {
           id: row.id,
           filename: row.filename,
@@ -1740,6 +1756,8 @@ export default function ProdPresetsMarketplace() {
           waveformBars:
             row.waveform_bars ||
             "35,60,85,95,70,50,90,100,80,65,45,75,90,60,40,70,85,55,35,25,65,80,55,40",
+          createdAt: row.created_at ?? null,
+          unlockCount: Math.max(columnCount, rpcCount),
         };
       });
 
@@ -2645,6 +2663,11 @@ export default function ProdPresetsMarketplace() {
     }
 
     setOwnedIds((prev) => (prev.includes(asset.id) ? prev : [...prev, asset.id]));
+    setAssets((prev) =>
+      prev.map((row) =>
+        row.id === asset.id ? { ...row, unlockCount: (row.unlockCount ?? 0) + 1 } : row
+      )
+    );
     setCreditHistory((prev) => [
       { label: `Unlocked ${asset.filename}`, delta: -asset.credits, date: "Just now" },
       ...prev,
@@ -2707,21 +2730,104 @@ export default function ProdPresetsMarketplace() {
     }
   };
 
-  const filteredAssets = assets.filter((item) => {
-    if (activeTab === "My Library" && !ownedIds.includes(item.id)) return false;
-    if (selectedPack && item.packId !== selectedPack.id) return false;
-    if (selectedEngine !== "All" && item.engine !== selectedEngine) return false;
-    if (selectedKey !== "All" && item.musicalKey !== selectedKey) return false;
-    if (selectedTag && !item.tags.includes(selectedTag)) return false;
-    if (
-      searchQuery &&
-      !item.filename.toLowerCase().includes(searchQuery.toLowerCase()) &&
-      !item.tags.some((t) => t.includes(searchQuery.toLowerCase()))
-    ) {
-      return false;
+  const filteredAssets = useMemo(() => {
+    const base = assets.filter((item) => {
+      if (activeTab === "My Library" && !ownedIds.includes(item.id)) return false;
+      if (selectedPack && item.packId !== selectedPack.id) return false;
+      if (selectedEngine !== "All" && item.engine !== selectedEngine) return false;
+      if (selectedKey !== "All" && item.musicalKey !== selectedKey) return false;
+      if (selectedTag && !item.tags.includes(selectedTag)) return false;
+      if (
+        searchQuery &&
+        !item.filename.toLowerCase().includes(searchQuery.toLowerCase()) &&
+        !item.tags.some((t) => t.includes(searchQuery.toLowerCase()))
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    if (activeTab !== "Presets") {
+      return base;
     }
-    return true;
-  });
+
+    if (presetSort === "newest") {
+      return [...base].sort((a, b) => {
+        const aTime = a.createdAt ? Date.parse(a.createdAt) : 0;
+        const bTime = b.createdAt ? Date.parse(b.createdAt) : 0;
+        return bTime - aTime;
+      });
+    }
+
+    if (presetSort === "popular") {
+      return [...base].sort((a, b) => {
+        const diff = (b.unlockCount ?? 0) - (a.unlockCount ?? 0);
+        if (diff !== 0) return diff;
+        const aTime = a.createdAt ? Date.parse(a.createdAt) : 0;
+        const bTime = b.createdAt ? Date.parse(b.createdAt) : 0;
+        return bTime - aTime;
+      });
+    }
+
+    // "for_you": rank by similarity to presets already in the user's library
+    const ownedSet = new Set(ownedIds);
+    const ownedAssets = assets.filter((a) => ownedSet.has(a.id));
+
+    if (ownedAssets.length === 0) {
+      return [...base].sort((a, b) => {
+        const diff = (b.unlockCount ?? 0) - (a.unlockCount ?? 0);
+        if (diff !== 0) return diff;
+        const aTime = a.createdAt ? Date.parse(a.createdAt) : 0;
+        const bTime = b.createdAt ? Date.parse(b.createdAt) : 0;
+        return bTime - aTime;
+      });
+    }
+
+    const tagWeights = new Map<string, number>();
+    const categoryWeights = new Map<string, number>();
+    const engineWeights = new Map<string, number>();
+    const packWeights = new Map<string, number>();
+
+    for (const owned of ownedAssets) {
+      categoryWeights.set(owned.category, (categoryWeights.get(owned.category) ?? 0) + 3);
+      engineWeights.set(owned.engine, (engineWeights.get(owned.engine) ?? 0) + 2);
+      if (owned.packId) {
+        packWeights.set(owned.packId, (packWeights.get(owned.packId) ?? 0) + 1.5);
+      }
+      for (const tag of owned.tags) {
+        const normalized = tag.toLowerCase();
+        tagWeights.set(normalized, (tagWeights.get(normalized) ?? 0) + 2);
+      }
+    }
+
+    const scoreAsset = (item: AudioAsset) => {
+      let score = 0;
+      score += categoryWeights.get(item.category) ?? 0;
+      score += engineWeights.get(item.engine) ?? 0;
+      score += packWeights.get(item.packId) ?? 0;
+      for (const tag of item.tags) {
+        score += tagWeights.get(tag.toLowerCase()) ?? 0;
+      }
+      // Subtle popularity tie-breaker and surface unowned recommendations ahead of already-owned items
+      score += Math.min(2, (item.unlockCount ?? 0) * 0.15);
+      if (ownedSet.has(item.id)) {
+        score -= 100;
+      }
+      return score;
+    };
+
+    return [...base].sort((a, b) => scoreAsset(b) - scoreAsset(a));
+  }, [
+    assets,
+    activeTab,
+    ownedIds,
+    selectedPack,
+    selectedEngine,
+    selectedKey,
+    selectedTag,
+    searchQuery,
+    presetSort,
+  ]);
 
   const handleSelectAdjacentPreset = useCallback(
     (direction: 1 | -1) => {
@@ -3734,6 +3840,38 @@ export default function ProdPresetsMarketplace() {
             <section className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex flex-wrap items-center gap-2">
+                  {activeTab === "Presets" && (
+                    <div
+                      role="group"
+                      aria-label="Sort presets"
+                      className="inline-flex items-center rounded-lg border border-white/[0.08] bg-white/[0.03] p-0.5"
+                    >
+                      {(
+                        [
+                          { id: "newest", label: "Newest" },
+                          { id: "for_you", label: "For You" },
+                          { id: "popular", label: "Popular" },
+                        ] as { id: PresetSortMode; label: string }[]
+                      ).map((opt) => {
+                        const isActive = presetSort === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setPresetSort(opt.id)}
+                            className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
+                              isActive
+                                ? "bg-blue-600 text-white shadow-xs"
+                                : "text-zinc-400 hover:text-white"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
                   <select
                     value={selectedEngine}
                     onChange={(e) => setSelectedEngine(e.target.value as SynthEngine)}
