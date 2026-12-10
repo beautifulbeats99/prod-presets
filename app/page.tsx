@@ -31,7 +31,7 @@ type SynthEngine = "All" | "Analog Lab" | "Serum" | "Vital";
 type PresetSortMode = "newest" | "for_you" | "popular";
 type SubscriptionPlan = "monthly" | "annual";
 type PianoRollToolMode = "pointer" | "pencil";
-type LegalDocType = "terms" | "privacy" | "license" | null;
+type LegalDocType = "terms" | "privacy" | "license" | "refund" | null;
 
 // Paste your hosted 30-45s studio demo .mp4 URL here when ready (e.g. from Supabase Storage)
 const DEMO_VIDEO_URL: string | null = null;
@@ -100,7 +100,8 @@ function UiIcon({
     | "piano"
     | "midi"
     | "monitor"
-    | "arrow-right";
+    | "arrow-right"
+    | "chevron-down";
   className?: string;
 }) {
   switch (name) {
@@ -238,7 +239,110 @@ function UiIcon({
           <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14m0 0l-5-5m5 5l-5 5" />
         </svg>
       );
+    case "chevron-down":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className={className} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M6 9l6 6 6-6" />
+        </svg>
+      );
   }
+}
+
+interface DropdownOption {
+  value: string;
+  label: string;
+}
+
+function ThemeDropdown({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: DropdownOption[];
+  onChange: (nextValue: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [open]);
+
+  const selectedOption = options.find((opt) => opt.value === value) ?? options[0];
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-expanded={open}
+        className={`px-3.5 py-2 rounded-xl border text-xs font-medium inline-flex items-center gap-2 transition-all whitespace-nowrap ${
+          open
+            ? "bg-blue-600/15 border-blue-500 text-white shadow-sm shadow-blue-600/20"
+            : "bg-[#0d0f15] border-white/[0.09] text-zinc-200 hover:border-cyan-400/45 hover:bg-white/[0.04]"
+        }`}
+      >
+        <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+          {label}:
+        </span>
+        <span className="font-semibold text-white">{selectedOption?.label}</span>
+        <UiIcon
+          name="chevron-down"
+          className={`w-3.5 h-3.5 text-cyan-400 transition-transform duration-150 ${
+            open ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          className="absolute left-0 mt-1.5 min-w-[185px] z-30 rounded-xl border border-white/[0.1] bg-[#11131a] p-1 shadow-2xl backdrop-blur-xl"
+        >
+          {options.map((opt) => {
+            const isSelected = opt.value === value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                className={`w-full px-3 py-2 rounded-lg text-left text-xs flex items-center justify-between gap-2 transition-colors ${
+                  isSelected
+                    ? "bg-blue-600/20 text-cyan-300 font-semibold"
+                    : "text-zinc-300 hover:bg-white/[0.06] hover:text-white"
+                }`}
+              >
+                <span>{opt.label}</span>
+                {isSelected && <UiIcon name="check" className="w-3.5 h-3.5 text-cyan-400" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 interface AudioAsset {
@@ -1424,7 +1528,7 @@ export default function ProdPresetsMarketplace() {
   const [searchQuery, setSearchQuery] = useState("");
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [selectedEngine, setSelectedEngine] = useState<SynthEngine>("All");
-  const [selectedKey, setSelectedKey] = useState<string>("All");
+  const [selectedType, setSelectedType] = useState<string>("All");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
 
   const [user, setUser] = useState<User | null>(null);
@@ -2730,12 +2834,29 @@ export default function ProdPresetsMarketplace() {
     }
   };
 
+  const typeOptions = useMemo<DropdownOption[]>(() => {
+    const defaults = ["Lead", "Keys", "Pads", "Bass", "Plucks", "Drums", "Vocal", "Texture"];
+    const found = new Set<string>(defaults);
+    for (const item of assets) {
+      if (item.category) found.add(item.category);
+    }
+    return [
+      { value: "All", label: "All Types" },
+      ...Array.from(found).map((cat) => ({ value: cat, label: cat })),
+    ];
+  }, [assets]);
+
   const filteredAssets = useMemo(() => {
     const base = assets.filter((item) => {
       if (activeTab === "My Library" && !ownedIds.includes(item.id)) return false;
       if (selectedPack && item.packId !== selectedPack.id) return false;
       if (selectedEngine !== "All" && item.engine !== selectedEngine) return false;
-      if (selectedKey !== "All" && item.musicalKey !== selectedKey) return false;
+      if (
+        selectedType !== "All" &&
+        item.category.toLowerCase() !== selectedType.toLowerCase()
+      ) {
+        return false;
+      }
       if (selectedTag && !item.tags.includes(selectedTag)) return false;
       if (
         searchQuery &&
@@ -2808,7 +2929,6 @@ export default function ProdPresetsMarketplace() {
       for (const tag of item.tags) {
         score += tagWeights.get(tag.toLowerCase()) ?? 0;
       }
-      // Subtle popularity tie-breaker and surface unowned recommendations ahead of already-owned items
       score += Math.min(2, (item.unlockCount ?? 0) * 0.15);
       if (ownedSet.has(item.id)) {
         score -= 100;
@@ -2823,7 +2943,7 @@ export default function ProdPresetsMarketplace() {
     ownedIds,
     selectedPack,
     selectedEngine,
-    selectedKey,
+    selectedType,
     selectedTag,
     searchQuery,
     presetSort,
@@ -3311,46 +3431,45 @@ export default function ProdPresetsMarketplace() {
                 <span className="text-xs font-semibold text-zinc-200 pr-1">{activeTab}</span>
               </button>
 
-              <button
-                onClick={() => setMobileSearchOpen((prev) => !prev)}
-                aria-label="Toggle Search"
-                className={`w-8 h-8 rounded-full flex items-center justify-center border shrink-0 transition-colors ${
-                  mobileSearchOpen || searchQuery
-                    ? "bg-blue-600/20 border-blue-500 text-blue-300"
-                    : "bg-white/[0.05] border-white/10 text-zinc-300"
-                }`}
-              >
-                <UiIcon name="search" className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="relative hidden md:block flex-1 max-w-md">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-45">
-                <UiIcon name="search" className="w-3.5 h-3.5" />
-              </span>
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  if (activeTab === "Home" && e.target.value.trim()) {
-                    setActiveTab("Presets");
-                  }
-                }}
-                placeholder="Search Virtual Presets..."
-                className="w-full pl-9 pr-4 py-2 rounded-full text-xs outline-none transition-all border bg-white/[0.04] border-white/[0.06] text-zinc-100 placeholder:text-zinc-500 focus:bg-white/[0.07] focus:border-blue-500/60"
-              />
-              {searchQuery && (
+              {activeTab !== "Home" && (
                 <button
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 opacity-50 hover:opacity-100"
+                  onClick={() => setMobileSearchOpen((prev) => !prev)}
+                  aria-label="Toggle Search"
+                  className={`w-8 h-8 rounded-full flex items-center justify-center border shrink-0 transition-colors ${
+                    mobileSearchOpen || searchQuery
+                      ? "bg-blue-600/20 border-blue-500 text-blue-300"
+                      : "bg-white/[0.05] border-white/10 text-zinc-300"
+                  }`}
                 >
-                  <UiIcon name="close" className="w-3 h-3" />
+                  <UiIcon name="search" className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            {activeTab !== "Home" && (
+              <div className="relative hidden md:block flex-1 max-w-md">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-45">
+                  <UiIcon name="search" className="w-3.5 h-3.5" />
+                </span>
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search Virtual Presets..."
+                  className="w-full pl-9 pr-4 py-2 rounded-full text-xs outline-none transition-all border bg-white/[0.04] border-white/[0.06] text-zinc-100 placeholder:text-zinc-500 focus:bg-white/[0.07] focus:border-blue-500/60"
+                />
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery("")}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 opacity-50 hover:opacity-100"
+                  >
+                    <UiIcon name="close" className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 ml-auto">
               <button
                 onClick={() => setPaymentModalOpen(true)}
                 title={isSubscribed ? "Membership & Credits" : "Join Virtual Presets Membership"}
@@ -3395,7 +3514,7 @@ export default function ProdPresetsMarketplace() {
             </div>
           </div>
 
-          {mobileSearchOpen && (
+          {activeTab !== "Home" && mobileSearchOpen && (
             <div className="md:hidden px-3 pb-2.5">
               <div className="relative">
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-45">
@@ -3405,12 +3524,7 @@ export default function ProdPresetsMarketplace() {
                   type="text"
                   autoFocus
                   value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    if (activeTab === "Home" && e.target.value.trim()) {
-                      setActiveTab("Presets");
-                    }
-                  }}
+                  onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search presets or packs..."
                   className="w-full pl-9 pr-8 py-2 rounded-full text-xs outline-none border bg-white/[0.06] border-white/10 text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500"
                 />
@@ -3708,6 +3822,10 @@ export default function ProdPresetsMarketplace() {
                           <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
                           <span>Unused credits roll over automatically</span>
                         </li>
+                        <li className="flex items-center gap-1.5">
+                          <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>100% royalty-free</span>
+                        </li>
                       </ul>
                     </div>
 
@@ -3755,7 +3873,11 @@ export default function ProdPresetsMarketplace() {
                         </li>
                         <li className="flex items-center gap-1.5">
                           <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>100% royalty-free commercial license on every sound</span>
+                          <span>Unused credits roll over automatically</span>
+                        </li>
+                        <li className="flex items-center gap-1.5">
+                          <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>100% royalty-free</span>
                         </li>
                       </ul>
                     </div>
@@ -3840,71 +3962,46 @@ export default function ProdPresetsMarketplace() {
             <section className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex flex-wrap items-center gap-2">
+                  <ThemeDropdown
+                    label="Synth"
+                    value={selectedEngine}
+                    options={[
+                      { value: "All", label: "All Engines" },
+                      { value: "Analog Lab", label: "Analog Lab" },
+                      { value: "Serum", label: "Serum" },
+                      { value: "Vital", label: "Vital" },
+                    ]}
+                    onChange={(val) => setSelectedEngine(val as SynthEngine)}
+                  />
+
+                  <ThemeDropdown
+                    label="Type"
+                    value={selectedType}
+                    options={typeOptions}
+                    onChange={(val) => setSelectedType(val)}
+                  />
+
                   {activeTab === "Presets" && (
-                    <div
-                      role="group"
-                      aria-label="Sort presets"
-                      className="inline-flex items-center rounded-lg border border-white/[0.08] bg-white/[0.03] p-0.5"
-                    >
-                      {(
-                        [
-                          { id: "newest", label: "Newest" },
-                          { id: "for_you", label: "For You" },
-                          { id: "popular", label: "Popular" },
-                        ] as { id: PresetSortMode; label: string }[]
-                      ).map((opt) => {
-                        const isActive = presetSort === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => setPresetSort(opt.id)}
-                            className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
-                              isActive
-                                ? "bg-blue-600 text-white shadow-xs"
-                                : "text-zinc-400 hover:text-white"
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <ThemeDropdown
+                      label="Sort"
+                      value={presetSort}
+                      options={[
+                        { value: "newest", label: "Newest" },
+                        { value: "for_you", label: "For You" },
+                        { value: "popular", label: "Popular" },
+                      ]}
+                      onChange={(val) => setPresetSort(val as PresetSortMode)}
+                    />
                   )}
 
-                  <select
-                    value={selectedEngine}
-                    onChange={(e) => setSelectedEngine(e.target.value as SynthEngine)}
-                    className="px-3 py-1.5 rounded-lg border text-xs font-medium outline-none cursor-pointer transition-colors bg-white/[0.04] border-white/[0.07] text-zinc-200 hover:border-white/20"
-                  >
-                    <option value="All">Synth: All</option>
-                    <option value="Analog Lab">Analog Lab</option>
-                    <option value="Serum">Serum</option>
-                    <option value="Vital">Vital</option>
-                  </select>
-
-                  <select
-                    value={selectedKey}
-                    onChange={(e) => setSelectedKey(e.target.value)}
-                    className="px-3 py-1.5 rounded-lg border text-xs font-medium outline-none cursor-pointer transition-colors bg-white/[0.04] border-white/[0.07] text-zinc-200 hover:border-white/20"
-                  >
-                    <option value="All">Key: Any</option>
-                    <option value="C min">C Minor</option>
-                    <option value="C# min">C# Minor</option>
-                    <option value="D# min">D# Minor</option>
-                    <option value="E min">E Minor</option>
-                    <option value="F min">F Minor</option>
-                    <option value="A min">A Minor</option>
-                  </select>
-
                   {(selectedEngine !== "All" ||
-                    selectedKey !== "All" ||
+                    selectedType !== "All" ||
                     selectedTag ||
                     selectedPack) && (
                     <button
                       onClick={() => {
                         setSelectedEngine("All");
-                        setSelectedKey("All");
+                        setSelectedType("All");
                         setSelectedTag(null);
                         setSelectedPack(null);
                       }}
@@ -3972,29 +4069,19 @@ export default function ProdPresetsMarketplace() {
                       className="group relative rounded-xl overflow-hidden cursor-pointer border transition-all hover:-translate-y-0.5 border-white/[0.07] bg-zinc-900/60 hover:border-blue-500/60"
                     >
                       <div
-                        className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} p-2.5 flex flex-col justify-between relative overflow-hidden`}
+                        className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} flex items-center justify-center relative overflow-hidden`}
                       >
-                        {coverUrl && (
+                        {coverUrl ? (
                           <img
                             src={coverUrl}
                             alt={pack.title}
-                            className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                           />
-                        )}
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-black/25" />
-                        <div className="relative z-10 flex items-center justify-between">
-                          <span className="px-1.5 py-0.5 rounded bg-black/40 backdrop-blur-md text-[8px] font-mono uppercase tracking-wider text-white/90 truncate max-w-full">
-                            {pack.genre}
+                        ) : (
+                          <span className="text-lg font-extrabold tracking-tight text-white/90">
+                            VP
                           </span>
-                        </div>
-                        <div className="relative z-10">
-                          <h3 className="font-bold text-xs text-white leading-tight drop-shadow-xs group-hover:translate-x-0.5 transition-transform line-clamp-2">
-                            {pack.title}
-                          </h3>
-                          <p className="text-[9px] font-mono uppercase tracking-wider text-white/75 mt-0.5 truncate">
-                            {pack.creator}
-                          </p>
-                        </div>
+                        )}
                       </div>
                     </div>
                   );
@@ -4020,9 +4107,6 @@ export default function ProdPresetsMarketplace() {
                   )}
                 </div>
                 <div className="space-y-0.5">
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-blue-400">
-                    {selectedPack.genre}
-                  </span>
                   <h1 className="text-base font-bold tracking-tight">{selectedPack.title}</h1>
                   <p className="text-xs max-w-xl text-zinc-400">
                     {selectedPack.description}
@@ -4047,32 +4131,23 @@ export default function ProdPresetsMarketplace() {
                   <div
                     key={pack.id}
                     onClick={() => setSelectedPack(pack)}
-                    className="group rounded-xl border p-3 cursor-pointer transition-all hover:-translate-y-0.5 bg-white/[0.02] border-white/[0.07] hover:border-blue-500/60"
+                    className="group rounded-xl overflow-hidden border cursor-pointer transition-all hover:-translate-y-0.5 bg-white/[0.02] border-white/[0.07] hover:border-blue-500/60 shadow-sm"
                   >
                     <div
-                      className={`aspect-square w-full rounded-lg bg-gradient-to-br ${pack.coverGradient} mb-2.5 flex items-center justify-center text-white relative overflow-hidden`}
+                      className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} flex items-center justify-center text-white relative overflow-hidden`}
                     >
                       {coverUrl ? (
                         <img
                           src={coverUrl}
                           alt={pack.title}
-                          className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
                       ) : (
                         <span className="text-xl font-extrabold tracking-tight opacity-85 group-hover:scale-105 transition-transform">
                           VP
                         </span>
                       )}
-                      <span className="absolute bottom-2 left-2 z-10 px-2 py-0.5 rounded bg-black/50 backdrop-blur-md text-[9px] font-mono uppercase tracking-wider font-semibold">
-                        {pack.genre}
-                      </span>
                     </div>
-                    <h3 className="font-bold text-sm leading-snug group-hover:text-blue-400 transition-colors line-clamp-1">
-                      {pack.title}
-                    </h3>
-                    <p className="text-[11px] mt-1 line-clamp-2 text-zinc-400">
-                      {pack.description}
-                    </p>
                   </div>
                 );
               })}
@@ -4117,6 +4192,13 @@ export default function ProdPresetsMarketplace() {
                 className="hover:text-zinc-200 transition-colors"
               >
                 Privacy Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => setLegalModalDoc("refund")}
+                className="hover:text-zinc-200 transition-colors"
+              >
+                Refund Policy
               </button>
               <a
                 href="mailto:support@virtualpresets.com"
@@ -4728,6 +4810,7 @@ export default function ProdPresetsMarketplace() {
                 {legalModalDoc === "license" && "Royalty-Free Commercial License"}
                 {legalModalDoc === "terms" && "Terms of Service"}
                 {legalModalDoc === "privacy" && "Privacy Policy"}
+                {legalModalDoc === "refund" && "Refund Policy"}
               </h3>
               <button
                 onClick={() => setLegalModalDoc(null)}
@@ -4791,6 +4874,24 @@ export default function ProdPresetsMarketplace() {
                 </p>
                 <p>
                   To request account or data deletion, contact{" "}
+                  <a href="mailto:support@virtualpresets.com" className="text-blue-400 underline">
+                    support@virtualpresets.com
+                  </a>
+                  .
+                </p>
+              </div>
+            )}
+
+            {legalModalDoc === "refund" && (
+              <div className="space-y-3 text-xs text-zinc-300 leading-relaxed">
+                <p>
+                  Thank you for purchasing from Virtual Presets. Due to the nature of digital
+                  products, all sales are final, and we do not offer refunds or exchanges once a
+                  product has been delivered. By completing your purchase, you acknowledge and agree
+                  to this no-refunds policy.
+                </p>
+                <p>
+                  Questions or billing support: reach us anytime at{" "}
                   <a href="mailto:support@virtualpresets.com" className="text-blue-400 underline">
                     support@virtualpresets.com
                   </a>
