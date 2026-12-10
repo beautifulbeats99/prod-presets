@@ -3335,7 +3335,7 @@ export default function ProdPresetsMarketplace() {
                 {checkoutBanner === "success" && <UiIcon name="check" className="w-3.5 h-3.5" />}
                 <span>
                   {checkoutBanner === "success"
-                    ? "Membership active! Your credits and +10 launch bonus have been added to your wallet."
+                    ? "Membership active! Your credits and 5 Bonus Presets have been added to your wallet."
                     : "Checkout canceled — no charges were made."}
                 </span>
               </span>
@@ -3356,7 +3356,7 @@ export default function ProdPresetsMarketplace() {
                   <div className="lg:col-span-7 space-y-5">
                     <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-mono uppercase tracking-wider font-semibold">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                      Launch Offer: +10 Free Bonus Credits on Any Plan
+                      Launch Offer: 5 Bonus Presets on Any Plan
                     </div>
 
                     <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.08]">
@@ -3377,7 +3377,7 @@ export default function ProdPresetsMarketplace() {
                         onClick={() => setPaymentModalOpen(true)}
                         className="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-lg shadow-blue-600/25 transition-all"
                       >
-                        <span>Claim 10 Bonus Credits</span>
+                        <span>Claim 5 Bonus Presets</span>
                         <UiIcon name="arrow-right" className="w-4 h-4" />
                       </button>
                     </div>
@@ -3526,7 +3526,7 @@ export default function ProdPresetsMarketplace() {
                   {[
                     {
                       step: "01",
-                      title: "Audition Before Spending 1 Credit",
+                      title: "Listen and Play Before Spending Credits",
                       desc: "Listen to studio previews on any device—or open Virtual Presets on desktop to play every patch live on your USB MIDI keyboard and interactive Piano Roll.",
                     },
                     {
@@ -3563,7 +3563,7 @@ export default function ProdPresetsMarketplace() {
               >
                 <div className="max-w-xl space-y-1.5">
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-mono uppercase tracking-wider font-bold">
-                    +10 Launch Bonus Credits Included on Signup
+                    5 Bonus Presets Included on Signup
                   </div>
                   <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
                     Simple Producer Membership
@@ -3583,7 +3583,7 @@ export default function ProdPresetsMarketplace() {
                           Monthly Plan
                         </span>
                         <span className="px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-300 text-[10px] font-mono font-bold">
-                          +10 BONUS CREDITS
+                          5 BONUS PRESETS
                         </span>
                       </div>
                       <div className="text-3xl font-extrabold">
@@ -3591,7 +3591,7 @@ export default function ProdPresetsMarketplace() {
                       </div>
                       <p className="text-xs text-zinc-400">
                         Start with <strong className="text-white">110 credits in Month 1</strong>{" "}
-                        (100 monthly + 10 bonus), then 100 credits every month.
+                        (100 monthly + 5 bonus presets), then 100 credits every month.
                       </p>
                       <ul className="space-y-1.5 text-xs text-zinc-300 pt-2 border-t border-white/10">
                         <li className="flex items-center gap-1.5">
@@ -3628,7 +3628,7 @@ export default function ProdPresetsMarketplace() {
                           Annual Plan
                         </span>
                         <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-bold">
-                          +10 BONUS CREDITS
+                          5 BONUS PRESETS
                         </span>
                       </div>
                       <div className="flex items-baseline gap-2">
@@ -3640,7 +3640,7 @@ export default function ProdPresetsMarketplace() {
                       </div>
                       <p className="text-xs text-zinc-300">
                         Get <strong className="text-white">1,210 credits upfront</strong> (1,200
-                        annual + 10 bonus) to download whenever inspiration hits.
+                        annual + 5 bonus presets) to download whenever inspiration hits.
                       </p>
                       <ul className="space-y-1.5 text-xs text-zinc-200 pt-2 border-t border-white/10">
                         <li className="flex items-center gap-1.5">
@@ -4428,7 +4428,7 @@ export default function ProdPresetsMarketplace() {
                       }}
                       className="text-blue-400 font-semibold hover:underline"
                     >
-                      Join Membership (+10 Bonus Credits)
+                      Join Membership (5 Bonus Presets)
                     </button>
                   </>
                 ) : (
@@ -4462,7 +4462,7 @@ export default function ProdPresetsMarketplace() {
                   {isSubscribed ? "Virtual Presets Membership" : "Join Virtual Presets"}
                 </h3>
                 <p className="text-xs opacity-60">
-                  +10 Launch Bonus Credits included • Cancel anytime
+                  5 Bonus Presets included • Cancel anytime
                 </p>
               </div>
               <button
@@ -4517,7 +4517,7 @@ export default function ProdPresetsMarketplace() {
                       <div className="text-xs font-bold text-blue-400 uppercase">
                         110 CREDITS MO 1
                       </div>
-                      <div className="text-[11px] opacity-60">100 + 10 bonus credits</div>
+                      <div className="text-[11px] opacity-60">100 + 5 bonus presets</div>
                     </div>
                   </button>
 
@@ -4545,7 +4545,7 @@ export default function ProdPresetsMarketplace() {
                       <div className="text-xs font-bold text-blue-400 uppercase">
                         1,210 CREDITS YR 1
                       </div>
-                      <div className="text-[11px] opacity-60">1,200 + 10 bonus upfront</div>
+                      <div className="text-[11px] opacity-60">1,200 + 5 bonus presets</div>
                     </div>
                   </button>
                 </div>
