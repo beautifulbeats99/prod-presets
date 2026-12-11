@@ -2037,16 +2037,17 @@ export default function ProdPresetsMarketplace() {
   );
 
   useEffect(() => {
-    if (!activeAsset || isMobileViewport()) return;
+    if (!activeAsset) return;
     let cancelled = false;
     const targetAssetId = activeAsset.id;
+    const shouldLoadPreviewBuffer = !isMobileViewport();
 
     loadedAssetIdRef.current = null;
     sustainPedalDownRef.current = false;
     heldMidiNotesRef.current.clear();
     sustainedNotesRef.current.clear();
     setActiveNotes([]);
-    setIsSampleReady(false);
+    setIsSampleReady(!shouldLoadPreviewBuffer);
     setIsSpriteReady(false);
     setSampleError(null);
 
@@ -2072,7 +2073,7 @@ export default function ProdPresetsMarketplace() {
     let previewBuf: Tone.ToneAudioBuffer | null = null;
     let spriteBuf: Tone.ToneAudioBuffer | null = null;
 
-    if (previewUrl) {
+    if (shouldLoadPreviewBuffer && previewUrl) {
       previewBuf = new Tone.ToneAudioBuffer(
         previewUrl,
         () => {
@@ -4416,8 +4417,17 @@ export default function ProdPresetsMarketplace() {
                   )}
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[10px] font-mono uppercase tracking-wider text-blue-400 font-semibold truncate">
-                    {activeAsset.engine}
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-blue-400 font-semibold truncate">
+                      {activeAsset.engine}
+                    </span>
+                    <span
+                      className={`text-[10px] font-mono ${
+                        isSpriteReady ? "text-emerald-400" : "text-amber-400 animate-pulse"
+                      }`}
+                    >
+                      {isSpriteReady ? "• Keys Ready" : "• Loading keys..."}
+                    </span>
                   </div>
                   <div className="text-xs font-bold text-white truncate">{activeAsset.filename}</div>
                 </div>
@@ -4438,7 +4448,7 @@ export default function ProdPresetsMarketplace() {
                     setHomeDeckVisible(false);
                   }}
                   title="Close Player"
-                  className="px-2 py-1.5 rounded-lg border border-white/10 text-xs font-medium text-zinc-400 hover:text-white"
+                  className="px-2.5 py-1.5 rounded-lg border border-white/10 text-xs font-medium text-zinc-400 hover:text-white"
                 >
                   <UiIcon name="close" className="w-3.5 h-3.5" />
                 </button>
