@@ -3158,7 +3158,8 @@ export default function ProdPresetsMarketplace() {
   const renderPianoStrip = (
     showKeyBindLabel: boolean,
     minWidthClass: string,
-    interactive = true
+    interactive = true,
+    shadowed = false
   ) => (
     <div className={`relative h-14 ${minWidthClass} flex-1 flex select-none`}>
       {pianoKeys
@@ -3184,7 +3185,9 @@ export default function ProdPresetsMarketplace() {
               className={`flex-1 h-full border rounded-b-md flex flex-col justify-end items-center pb-1 transition-all ${
                 interactive ? "touch-none" : "pointer-events-none"
               } ${
-                isPressed
+                shadowed
+                  ? "bg-zinc-800/85 text-zinc-500 border-zinc-700/60"
+                  : isPressed
                   ? "bg-blue-600 text-white border-blue-500 shadow-[0_0_12px_rgba(37,99,235,0.75)] translate-y-0.5"
                   : "bg-zinc-100 text-zinc-800 border-zinc-400 hover:bg-blue-50"
               }`}
@@ -3223,7 +3226,9 @@ export default function ProdPresetsMarketplace() {
               className={`pointer-events-none absolute top-0 w-[6%] h-[58%] rounded-b z-10 flex flex-col justify-end items-center pb-0.5 text-[8px] font-mono uppercase transition-all ${
                 interactive ? "sm:pointer-events-auto touch-none" : ""
               } ${
-                isPressed
+                shadowed
+                  ? "bg-zinc-950 text-zinc-600 border border-white/[0.04]"
+                  : isPressed
                   ? "bg-blue-500 text-white shadow-[0_0_12px_rgba(59,130,246,0.9)] translate-y-0.5"
                   : "bg-slate-900 text-slate-400 hover:bg-slate-800 shadow"
               }`}
@@ -4465,14 +4470,15 @@ export default function ProdPresetsMarketplace() {
               </div>
             </div>
 
-            <div className="relative rounded-xl overflow-hidden border border-white/[0.08]">
-              <div className="flex items-center gap-2 opacity-35 grayscale blur-[0.5px] pointer-events-none">
+            <div className="relative rounded-xl overflow-hidden border border-white/[0.08] bg-[#09090b]">
+              <div className="flex items-center gap-2 opacity-40 pointer-events-none">
                 {renderOctaveControls()}
-                {renderPianoStrip(false, "min-w-0", false)}
+                {renderPianoStrip(false, "min-w-0", false, true)}
               </div>
-              <div className="absolute inset-0 bg-[#09090b]/70 backdrop-blur-[1.5px] flex items-center justify-center px-3 text-center">
+              <div className="absolute inset-0 bg-[#09090b]/65 backdrop-blur-[1.5px] flex items-center justify-center px-3 text-center">
                 <p className="text-[11px] font-medium text-zinc-200 leading-snug">
-                  Play keys, MIDI &amp; Piano Roll on desktop for the full studio experience.
+                  Connect your MIDI, play keyboard keys or use our Built In Piano Roll to preview
+                  presets on Desktop!
                 </p>
               </div>
             </div>
@@ -4664,7 +4670,7 @@ export default function ProdPresetsMarketplace() {
                   <div className="w-full lg:w-[490px] xl:w-[550px] overflow-x-auto select-none">
                     <div className="flex items-center gap-2 min-w-[400px] w-full">
                       {renderOctaveControls()}
-                      {renderPianoStrip(true, "min-w-[340px]", true)}
+                      {renderPianoStrip(true, "min-w-[340px]", true, false)}
                     </div>
                   </div>
                 )}
