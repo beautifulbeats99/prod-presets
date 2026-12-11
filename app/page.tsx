@@ -1550,8 +1550,13 @@ export default function ProdPresetsMarketplace() {
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan>("annual");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [topupLoading, setTopupLoading] = useState(false);
   const [portalLoading, setPortalLoading] = useState(false);
-  const [checkoutBanner, setCheckoutBanner] = useState<"success" | "canceled" | null>(null);
+  const [checkoutBanner, setCheckoutBanner] = useState<{
+    type: "success" | "canceled";
+    isTopup?: boolean;
+  } | null>(null);
+  const [lowBalanceDismissed, setLowBalanceDismissed] = useState(false);
   const [creditHistory, setCreditHistory] = useState<{ label: string; delta: number; date: string }[]>([]);
 
   const [activeAsset, setActiveAsset] = useState<AudioAsset | null>(null);
@@ -1665,6 +1670,7 @@ export default function ProdPresetsMarketplace() {
   const isPianoRollVisible = pianoRollOpen && activeTab !== "Home" && !!activeAsset;
   const showSynthDeck = !!activeAsset && (activeTab !== "Home" || homeDeckVisible);
   const isSubscribed = subscriptionStatus === "active" || subscriptionStatus === "trialing";
+  const isLowCredits = isSubscribed && credits <= 6;
 
   const getPublicStorageUrl = useCallback((path?: string | null) => {
     if (!path) return null;
@@ -2141,7 +2147,11 @@ export default function ProdPresetsMarketplace() {
       ]);
 
       if (profile) {
-        setCredits(profile.credits ?? 0);
+        const nextCredits = profile.credits ?? 0;
+        setCredits(nextCredits);
+        if (nextCredits > 6) {
+          setLowBalanceDismissed(false);
+        }
         setSubscriptionStatus(profile.subscription_status || "inactive");
         setSubscriptionPlan(
           profile.subscription_plan === "monthly" || profile.subscription_plan === "annual"
@@ -2197,13 +2207,15 @@ export default function ProdPresetsMarketplace() {
 
     const params = new URLSearchParams(window.location.search);
     const status = params.get("checkout");
+    const isTopupParam = params.get("topup") === "1";
     const sessionId = params.get("session_id");
 
     if (status === "canceled") {
-      setCheckoutBanner("canceled");
+      setCheckoutBanner({ type: "canceled", isTopup: isTopupParam });
       window.history.replaceState({}, "", "/");
     } else if (status === "success") {
-      setCheckoutBanner("success");
+      setCheckoutBanner({ type: "success", isTopup: isTopupParam });
+      setLowBalanceDismissed(false);
       window.history.replaceState({}, "", "/");
 
       if (sessionId) {
@@ -2215,7 +2227,29 @@ export default function ProdPresetsMarketplace() {
               body: JSON.stringify({ sessionId }),
             });
             const data = await res.json();
-            if (!res.ok || !data.tokenHash) return;
+            if (!res.ok) return;
+
+            if (data.kind === "credit_topup" || isTopupParam) {
+              trackPixelEvent(
+                "Purchase",
+                {
+                  currency: "USD",
+                  value: 7.99,
+                  content_name: "Virtual Presets 100 Credits Member Top-Up",
+                },
+                sessionId
+              );
+              const { data: userRes } = await supabase.auth.getUser();
+              if (userRes.user) {
+                await loadUserWallet(userRes.user.id);
+                setTimeout(() => {
+                  void loadUserWallet(userRes.user!.id);
+                }, 1500);
+              }
+              return;
+            }
+
+            if (!data.tokenHash) return;
 
             trackPixelEvent(
               "Purchase",
@@ -2798,7 +2832,7 @@ export default function ProdPresetsMarketplace() {
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan: planToStart }),
+        body: JSON.stringify({ mode: "subscription", plan: planToStart }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -2812,6 +2846,44 @@ export default function ProdPresetsMarketplace() {
     } catch {
       alert("Network error connecting to Stripe Checkout");
       setCheckoutLoading(false);
+    }
+  };
+
+  const handleTopupCredits = async () => {
+    if (!user) {
+      setPaymentModalOpen(false);
+      setAuthMode("signin");
+      setAuthError(null);
+      setAuthNotice("Sign in to your member account to top up credits.");
+      setAuthModalOpen(true);
+      return;
+    }
+
+    trackPixelEvent("InitiateCheckout", {
+      currency: "USD",
+      value: 7.99,
+      content_name: "Virtual Presets 100 Credits Member Top-Up",
+    });
+
+    setTopupLoading(true);
+    try {
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "topup" }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || "Unable to start credit top-up");
+        setTopupLoading(false);
+        return;
+      }
+      if (data.url) {
+        window.location.href = data.url;
+      }
+    } catch {
+      alert("Network error connecting to Stripe Checkout");
+      setTopupLoading(false);
     }
   };
 
@@ -2890,7 +2962,6 @@ export default function ProdPresetsMarketplace() {
       });
     }
 
-    // "for_you": rank by similarity to presets already in the user's library
     const ownedSet = new Set(ownedIds);
     const ownedAssets = assets.filter((a) => ownedSet.has(a.id));
 
@@ -3472,12 +3543,16 @@ export default function ProdPresetsMarketplace() {
             <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 ml-auto">
               <button
                 onClick={() => setPaymentModalOpen(true)}
-                title={isSubscribed ? "Membership & Credits" : "Join Virtual Presets Membership"}
+                title={isSubscribed ? "Membership & Credit Top-Up" : "Join Virtual Presets Membership"}
                 className="px-2.5 sm:px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 border bg-white/[0.04] border-white/[0.08] text-zinc-200 hover:border-blue-500/60 whitespace-nowrap transition-all"
               >
                 <span
                   className={`w-2 h-2 rounded-full shrink-0 ${
-                    isSubscribed ? "bg-emerald-400" : "bg-blue-500 animate-pulse"
+                    isLowCredits
+                      ? "bg-amber-400 animate-pulse"
+                      : isSubscribed
+                      ? "bg-emerald-400"
+                      : "bg-blue-500 animate-pulse"
                   }`}
                 />
                 <span className="font-mono tracking-tight">{credits} CR</span>
@@ -3546,22 +3621,56 @@ export default function ProdPresetsMarketplace() {
           {checkoutBanner && (
             <div
               className={`rounded-xl border px-4 py-3 flex items-center justify-between text-xs font-medium ${
-                checkoutBanner === "success"
+                checkoutBanner.type === "success"
                   ? "bg-emerald-950/40 border-emerald-500/30 text-emerald-300"
                   : "bg-zinc-900 border-white/10 text-zinc-300"
               }`}
             >
               <span className="inline-flex items-center gap-2">
-                {checkoutBanner === "success" && <UiIcon name="check" className="w-3.5 h-3.5" />}
+                {checkoutBanner.type === "success" && (
+                  <UiIcon name="check" className="w-3.5 h-3.5" />
+                )}
                 <span>
-                  {checkoutBanner === "success"
-                    ? "Membership active! Your credits and 5 Bonus Presets have been added to your wallet."
+                  {checkoutBanner.type === "success"
+                    ? checkoutBanner.isTopup
+                      ? "100 top-up credits added to your wallet!"
+                      : "Membership active! Your credits and 5 Bonus Presets have been added to your wallet."
                     : "Checkout canceled — no charges were made."}
                 </span>
               </span>
               <button onClick={() => setCheckoutBanner(null)} className="opacity-70 hover:opacity-100">
                 <UiIcon name="close" className="w-3.5 h-3.5" />
               </button>
+            </div>
+          )}
+
+          {isLowCredits && !lowBalanceDismissed && (
+            <div className="rounded-2xl border border-cyan-500/35 bg-gradient-to-r from-blue-950/45 via-[#0d1220] to-[#0d111b] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs">
+                <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                <span className="text-zinc-200">
+                  Running low on credits (<strong className="text-white">{credits} CR</strong> left).
+                  Top up anytime at your member rate:
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleTopupCredits()}
+                  disabled={topupLoading}
+                  className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-bold transition-colors shadow-xs"
+                >
+                  {topupLoading ? "Redirecting..." : "+100 Credits • $7.99"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLowBalanceDismissed(true)}
+                  aria-label="Dismiss low credit notice"
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
+                >
+                  <UiIcon name="close" className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           )}
 
@@ -4679,10 +4788,12 @@ export default function ProdPresetsMarketplace() {
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold">
-                  {isSubscribed ? "Virtual Presets Membership" : "Join Virtual Presets"}
+                  {isSubscribed ? "Instant Credit Top-Up" : "Join Virtual Presets"}
                 </h3>
                 <p className="text-xs opacity-60">
-                  5 Bonus Presets included • Cancel anytime
+                  {isSubscribed
+                    ? `Current balance: ${credits} credits • Member rate: $7.99 / 100 credits`
+                    : "5 Bonus Presets included • Cancel anytime"}
                 </p>
               </div>
               <button
@@ -4695,23 +4806,40 @@ export default function ProdPresetsMarketplace() {
 
             {isSubscribed ? (
               <div className="space-y-4">
-                <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 space-y-1">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-bold inline-flex items-center gap-1.5">
-                    <UiIcon name="check" className="w-3.5 h-3.5" />
-                    <span>Active {subscriptionPlan === "annual" ? "Annual" : "Monthly"} Member</span>
+                <div className="p-4 rounded-xl border border-cyan-500/35 bg-gradient-to-br from-blue-600/15 to-cyan-600/10 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-mono uppercase tracking-wider text-cyan-300 font-bold">
+                      Member Exclusive Bundle
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-bold">
+                      20% OFF MONTHLY RATE
+                    </span>
                   </div>
-                  <p className="text-xs opacity-80">
-                    Switch between Monthly and Annual plans, update your payment method, or cancel
-                    anytime in the Stripe Billing Portal.
+                  <div className="text-2xl font-extrabold text-white">
+                    +100 Credits • <span className="text-cyan-300">$7.99</span>
+                  </div>
+                  <p className="text-xs text-zinc-300 leading-relaxed">
+                    Top up anytime mid-cycle for 50 more preset unlocks. Credits are added
+                    instantly and roll over while your membership is active.
                   </p>
                 </div>
 
                 <button
-                  onClick={handleOpenPortal}
-                  disabled={portalLoading}
+                  onClick={() => void handleTopupCredits()}
+                  disabled={topupLoading}
                   className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-sm font-bold shadow-lg shadow-blue-600/25 transition-colors uppercase"
                 >
-                  {portalLoading ? "Opening Stripe Portal..." : "Manage Subscription"}
+                  {topupLoading
+                    ? "Redirecting to Stripe..."
+                    : "Buy 100 Credits Now • $7.99"}
+                </button>
+
+                <button
+                  onClick={handleOpenPortal}
+                  disabled={portalLoading}
+                  className="w-full py-2.5 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-50 text-zinc-200 text-xs font-semibold transition-colors"
+                >
+                  {portalLoading ? "Opening Stripe Portal..." : "Manage Subscription & Billing"}
                 </button>
               </div>
             ) : (
@@ -4781,7 +4909,7 @@ export default function ProdPresetsMarketplace() {
                   </li>
                   <li className="flex items-center gap-1.5">
                     <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Switch plans or cancel anytime in 1 click</span>
+                    <span>100% royalty-free</span>
                   </li>
                 </ul>
 
@@ -4948,13 +5076,22 @@ export default function ProdPresetsMarketplace() {
                 )}
                 <div className="pt-2 flex flex-wrap gap-2">
                   {isSubscribed ? (
-                    <button
-                      onClick={handleOpenPortal}
-                      disabled={portalLoading}
-                      className="px-3 py-1.5 rounded-lg bg-white text-blue-700 text-xs font-bold hover:bg-blue-50 disabled:opacity-50 transition-colors uppercase"
-                    >
-                      {portalLoading ? "Opening..." : "Manage Subscription"}
-                    </button>
+                    <>
+                      <button
+                        onClick={() => void handleTopupCredits()}
+                        disabled={topupLoading}
+                        className="px-3 py-1.5 rounded-lg bg-white text-blue-700 text-xs font-bold hover:bg-blue-50 disabled:opacity-50 transition-colors uppercase"
+                      >
+                        {topupLoading ? "Redirecting..." : "+100 Credits • $7.99"}
+                      </button>
+                      <button
+                        onClick={handleOpenPortal}
+                        disabled={portalLoading}
+                        className="px-3 py-1.5 rounded-lg bg-black/25 text-white text-xs font-semibold hover:bg-black/35 disabled:opacity-50 transition-colors uppercase"
+                      >
+                        {portalLoading ? "Opening..." : "Manage Subscription"}
+                      </button>
+                    </>
                   ) : (
                     <button
                       onClick={() => {
