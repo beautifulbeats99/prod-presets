@@ -14,17 +14,15 @@ const PLAN_PRICES: Record<"monthly" | "annual", string | undefined> = {
 
 export async function POST(req: Request) {
   try {
-    const { plan } = (await req.json()) as { plan: "monthly" | "annual" };
-    const priceId = PLAN_PRICES[plan];
+    const body = (await req.json()) as {
+      mode?: "subscription" | "topup";
+      plan?: "monthly" | "annual";
+    };
 
-    if (!priceId) {
-      return NextResponse.json(
-        { error: `Missing Stripe Price ID for plan: ${plan}` },
-        { status: 400 }
-      );
-    }
+    const checkoutMode = body.mode === "topup" ? "topup" : "subscription";
+    const plan: "monthly" | "annual" =
+      body.plan === "monthly" ? "monthly" : "annual";
 
-    // Check if the visitor is already signed in (optional for Pay-First flow)
     const cookieStore = await cookies();
     const supabase = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -41,6 +39,87 @@ export async function POST(req: Request) {
       data: { user },
     } = await supabase.auth.getUser();
 
+    const siteUrl =
+      process.env.NEXT_PUBLIC_SITE_URL || "https://www.virtualpresets.com";
+
+    // 1. Member-only Instant Credit Top-Up ($7.99 for 100 Credits)
+    if (checkoutMode === "topup") {
+      if (!user) {
+        return NextResponse.json(
+          { error: "Please sign in to top up credits." },
+          { status: 401 }
+        );
+      }
+
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("subscription_status, stripe_customer_id")
+        .eq("id", user.id)
+        .single();
+
+      const isActiveMember =
+        profile?.subscription_status === "active" ||
+        profile?.subscription_status === "trialing";
+
+      if (profileError || !profile || !isActiveMember) {
+        return NextResponse.json(
+          {
+            error:
+              "Instant credit top-ups ($7.99 / 100 credits) are available exclusively to active members.",
+          },
+          { status: 403 }
+        );
+      }
+
+      const topupPriceId = process.env.STRIPE_PRICE_TOPUP_100;
+      const lineItem: Stripe.Checkout.SessionCreateParams.LineItem = topupPriceId
+        ? { price: topupPriceId, quantity: 1 }
+        : {
+            price_data: {
+              currency: "usd",
+              unit_amount: 799,
+              product_data: {
+                name: "Virtual Presets — 100 Instant Credits Top-Up",
+                description:
+                  "Member-exclusive instant credit bundle (50 presets). Credits roll over while active.",
+              },
+            },
+            quantity: 1,
+          };
+
+      const topupMetadata: Record<string, string> = {
+        kind: "credit_topup",
+        credits: "100",
+        user_id: user.id,
+      };
+
+      const session = await stripe.checkout.sessions.create({
+        mode: "payment",
+        line_items: [lineItem],
+        ...(profile.stripe_customer_id
+          ? { customer: profile.stripe_customer_id }
+          : user.email
+            ? { customer_email: user.email }
+            : {}),
+        client_reference_id: user.id,
+        metadata: topupMetadata,
+        success_url: `${siteUrl}/?checkout=success&topup=1&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${siteUrl}/?checkout=canceled`,
+      });
+
+      return NextResponse.json({ url: session.url });
+    }
+
+    // 2. Recurring Membership Subscription (Monthly / Annual)
+    const priceId = PLAN_PRICES[plan];
+
+    if (!priceId) {
+      return NextResponse.json(
+        { error: `Missing Stripe Price ID for plan: ${plan}` },
+        { status: 400 }
+      );
+    }
+
     let stripeCustomerId: string | undefined;
     if (user) {
       const { data: profile } = await supabase
@@ -52,10 +131,8 @@ export async function POST(req: Request) {
       stripeCustomerId = profile?.stripe_customer_id || undefined;
     }
 
-    const siteUrl =
-      process.env.NEXT_PUBLIC_SITE_URL || "https://www.virtualpresets.com";
-
     const metadata: Record<string, string> = {
+      kind: "membership_subscription",
       plan,
       ...(user ? { user_id: user.id } : {}),
     };
