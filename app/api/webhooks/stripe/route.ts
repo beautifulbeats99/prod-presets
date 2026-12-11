@@ -38,10 +38,6 @@ type FlexibleSubscription = Stripe.Subscription & {
   };
 };
 
-/**
- * Finds an existing Supabase user by user_id, stripe_customer_id, or email.
- * If none exists, provisions a new confirmed user via auth.admin.createUser.
- */
 async function resolveOrCreateUser(params: {
   existingUserId?: string;
   customerId?: string | null;
@@ -61,7 +57,6 @@ async function resolveOrCreateUser(params: {
   const normalizedEmail = params.email?.trim().toLowerCase();
   if (!normalizedEmail) return null;
 
-  // Try creating the user first (fast path for new Pay-First customers)
   const { data: created, error: createError } =
     await supabaseAdmin.auth.admin.createUser({
       email: normalizedEmail,
@@ -72,7 +67,6 @@ async function resolveOrCreateUser(params: {
     return created.user.id;
   }
 
-  // If the email is already registered, look up the existing auth user
   if (createError) {
     const { data: listData } = await supabaseAdmin.auth.admin.listUsers({
       page: 1,
@@ -112,6 +106,56 @@ export async function POST(req: Request) {
         typeof session.customer === "string" ? session.customer : session.customer?.id || null;
       const customerEmail =
         session.customer_details?.email || session.customer_email || null;
+
+      // Handle one-time member instant credit top-up ($7.99 for 100 credits)
+      if (session.metadata?.kind === "credit_topup" && session.payment_status === "paid") {
+        const topupCredits = Math.max(1, Number(session.metadata?.credits || 100));
+        const userId = await resolveOrCreateUser({
+          existingUserId: session.client_reference_id || session.metadata?.user_id,
+          customerId,
+          email: customerEmail,
+        });
+
+        if (userId) {
+          const { data: alreadyProcessed } = await supabaseAdmin
+            .from("stripe_topup_sessions")
+            .select("session_id")
+            .eq("session_id", session.id)
+            .maybeSingle();
+
+          if (!alreadyProcessed) {
+            const { data: profileRow } = await supabaseAdmin
+              .from("profiles")
+              .select("credits")
+              .eq("id", userId)
+              .single();
+
+            const nextCredits = (profileRow?.credits ?? 0) + topupCredits;
+
+            const { error: updateErr } = await supabaseAdmin
+              .from("profiles")
+              .update({
+                credits: nextCredits,
+                ...(customerId ? { stripe_customer_id: customerId } : {}),
+              })
+              .eq("id", userId);
+
+            if (updateErr) {
+              console.error("Failed to add top-up credits:", updateErr);
+              return NextResponse.json({ error: updateErr.message }, { status: 500 });
+            }
+
+            await supabaseAdmin.from("stripe_topup_sessions").insert({
+              session_id: session.id,
+              user_id: userId,
+              credits_added: topupCredits,
+            });
+          }
+        }
+
+        return NextResponse.json({ received: true });
+      }
+
       const subId =
         typeof session.subscription === "string"
           ? session.subscription
@@ -126,7 +170,6 @@ export async function POST(req: Request) {
       if (userId && subId) {
         const sub = (await stripe.subscriptions.retrieve(subId)) as FlexibleSubscription;
 
-        // Stamp user_id onto the subscription so future renewals & updates resolve cleanly
         if (!sub.metadata?.user_id) {
           await stripe.subscriptions.update(subId, {
             metadata: {
