@@ -1587,7 +1587,9 @@ export default function ProdPresetsMarketplace() {
   const previewSwitchTokenRef = useRef<number>(0);
   const spriteBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
   const nativeMobileSpriteRef = useRef<AudioBuffer | null>(null);
-  const nativeMobileVoicesRef = useRef>>(new Map());
+  const nativeMobileVoicesRef = useRef<
+    Map<string, Array<{ source: AudioBufferSourceNode; gain: GainNode }>>
+  >(new Map());
   const activeSpriteVoicesRef = useRef<VoiceMap>(new Map());
   const loadedAssetIdRef = useRef<string | null>(null);
   const samplerGainRef = useRef<Tone.Gain | null>(null);
@@ -2061,6 +2063,7 @@ export default function ProdPresetsMarketplace() {
 
     loadedAssetIdRef.current = null;
     nativeMobileSpriteRef.current = null;
+    nativeMobileVoicesRef.current.clear();
     sustainPedalDownRef.current = false;
     heldMidiNotesRef.current.clear();
     sustainedNotesRef.current.clear();
@@ -2169,6 +2172,7 @@ export default function ProdPresetsMarketplace() {
       cancelled = true;
       loadedAssetIdRef.current = null;
       nativeMobileSpriteRef.current = null;
+      nativeMobileVoicesRef.current.clear();
       try {
         previewBufferRef.current?.dispose();
       } catch {}
