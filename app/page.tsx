@@ -2040,14 +2040,14 @@ export default function ProdPresetsMarketplace() {
     if (!activeAsset) return;
     let cancelled = false;
     const targetAssetId = activeAsset.id;
-    const shouldLoadPreviewBuffer = !isMobileViewport();
+    const mobileView = isMobileViewport();
 
     loadedAssetIdRef.current = null;
     sustainPedalDownRef.current = false;
     heldMidiNotesRef.current.clear();
     sustainedNotesRef.current.clear();
     setActiveNotes([]);
-    setIsSampleReady(!shouldLoadPreviewBuffer);
+    setIsSampleReady(mobileView);
     setIsSpriteReady(false);
     setSampleError(null);
 
@@ -2073,7 +2073,7 @@ export default function ProdPresetsMarketplace() {
     let previewBuf: Tone.ToneAudioBuffer | null = null;
     let spriteBuf: Tone.ToneAudioBuffer | null = null;
 
-    if (shouldLoadPreviewBuffer && previewUrl) {
+    if (!mobileView && previewUrl) {
       previewBuf = new Tone.ToneAudioBuffer(
         previewUrl,
         () => {
@@ -2099,7 +2099,32 @@ export default function ProdPresetsMarketplace() {
       );
     }
 
-    if (spriteUrl) {
+    if (!spriteUrl) {
+      setSampleError("No key sprite");
+    } else if (mobileView) {
+      (async () => {
+        try {
+          const response = await fetch(spriteUrl);
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+          const arrayBuffer = await response.arrayBuffer();
+          const rawCtx = Tone.getContext().rawContext as AudioContext;
+          const decodedBuffer = await new Promise<AudioBuffer>((resolve, reject) => {
+            rawCtx.decodeAudioData(arrayBuffer.slice(0), resolve, reject);
+          });
+          if (cancelled) return;
+          const toneBuf = new Tone.ToneAudioBuffer(decodedBuffer);
+          spriteBufferRef.current = toneBuf;
+          loadedAssetIdRef.current = targetAssetId;
+          setIsSpriteReady(true);
+        } catch (err) {
+          if (cancelled) return;
+          console.error("Failed to load mobile sprite:", spriteUrl, err);
+          setSampleError("Sprite failed");
+        }
+      })();
+    } else {
       spriteBuf = new Tone.ToneAudioBuffer(
         spriteUrl,
         () => {
@@ -2114,6 +2139,7 @@ export default function ProdPresetsMarketplace() {
         (err) => {
           if (cancelled) return;
           console.error("Failed to load sprite:", spriteUrl, err);
+          setSampleError("Sprite failed");
         }
       );
     }
@@ -2557,7 +2583,7 @@ export default function ProdPresetsMarketplace() {
       setHomeDeckVisible(true);
       setActiveNotes((prev) => (prev.includes(noteName) ? prev : [...prev, noteName]));
 
-      if (!activeAsset || loadedAssetIdRef.current !== activeAsset.id) return;
+      if (!activeAsset) return;
 
       ensureAudioBuses();
       await Tone.start();
@@ -4423,10 +4449,18 @@ export default function ProdPresetsMarketplace() {
                     </span>
                     <span
                       className={`text-[10px] font-mono ${
-                        isSpriteReady ? "text-emerald-400" : "text-amber-400 animate-pulse"
+                        sampleError
+                          ? "text-rose-400"
+                          : isSpriteReady
+                          ? "text-emerald-400"
+                          : "text-amber-400 animate-pulse"
                       }`}
                     >
-                      {isSpriteReady ? "• Keys Ready" : "• Loading keys..."}
+                      {sampleError
+                        ? `• ${sampleError}`
+                        : isSpriteReady
+                        ? "• Keys Ready"
+                        : "• Loading keys..."}
                     </span>
                   </div>
                   <div className="text-xs font-bold text-white truncate">{activeAsset.filename}</div>
