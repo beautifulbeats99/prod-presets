@@ -36,6 +36,16 @@ export async function POST(req: Request) {
       );
     }
 
+    const kind = session.metadata?.kind || "membership_subscription";
+
+    // Member top-ups happen while already signed in—no magiclink or password modal needed
+    if (kind === "credit_topup") {
+      return NextResponse.json({
+        kind: "credit_topup",
+        credits: Number(session.metadata?.credits || 100),
+      });
+    }
+
     const email = (
       session.customer_details?.email || session.customer_email
     )
@@ -64,6 +74,7 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json({
+      kind: "membership_subscription",
       tokenHash: data.properties.hashed_token,
       email,
       plan: session.metadata?.plan || "monthly",
