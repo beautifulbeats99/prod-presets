@@ -82,6 +82,7 @@ export async function POST(req: Request) {
                 name: "Virtual Presets — 100 Instant Credits Top-Up",
                 description:
                   "Member-exclusive instant credit bundle (50 presets). Credits roll over while active.",
+                tax_code: "txcd_10402100",
               },
             },
             quantity: 1,
