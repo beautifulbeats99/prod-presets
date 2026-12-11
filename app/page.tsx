@@ -1586,6 +1586,8 @@ export default function ProdPresetsMarketplace() {
   const activePreviewVoiceRef = useRef<ActivePreviewVoice | null>(null);
   const previewSwitchTokenRef = useRef<number>(0);
   const spriteBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
+  const nativeMobileSpriteRef = useRef<AudioBuffer | null>(null);
+  const nativeMobileVoicesRef = useRef>>(new Map());
   const activeSpriteVoicesRef = useRef<VoiceMap>(new Map());
   const loadedAssetIdRef = useRef<string | null>(null);
   const samplerGainRef = useRef<Tone.Gain | null>(null);
@@ -1777,6 +1779,21 @@ export default function ProdPresetsMarketplace() {
       });
     });
     activeSpriteVoicesRef.current.clear();
+
+    try {
+      const rawCtx = Tone.getContext().rawContext as AudioContext;
+      const rawNow = rawCtx.currentTime;
+      nativeMobileVoicesRef.current.forEach((voices) => {
+        voices.forEach(({ source, gain }) => {
+          try {
+            gain.gain.cancelScheduledValues(rawNow);
+            gain.gain.linearRampToValueAtTime(0.0001, rawNow + FAST_CUT_SEC);
+            source.stop(rawNow + FAST_CUT_SEC + 0.01);
+          } catch {}
+        });
+      });
+    } catch {}
+    nativeMobileVoicesRef.current.clear();
 
     sustainPedalDownRef.current = false;
     heldMidiNotesRef.current.clear();
@@ -2043,6 +2060,7 @@ export default function ProdPresetsMarketplace() {
     const mobileView = isMobileViewport();
 
     loadedAssetIdRef.current = null;
+    nativeMobileSpriteRef.current = null;
     sustainPedalDownRef.current = false;
     heldMidiNotesRef.current.clear();
     sustainedNotesRef.current.clear();
@@ -2109,19 +2127,22 @@ export default function ProdPresetsMarketplace() {
             throw new Error(`HTTP ${response.status}`);
           }
           const arrayBuffer = await response.arrayBuffer();
-          const rawCtx = Tone.getContext().rawContext as AudioContext;
+          const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          const tempCtx = new AudioCtx();
           const decodedBuffer = await new Promise<AudioBuffer>((resolve, reject) => {
-            rawCtx.decodeAudioData(arrayBuffer.slice(0), resolve, reject);
+            tempCtx.decodeAudioData(arrayBuffer, resolve, reject);
           });
+          await tempCtx.close().catch(() => {});
           if (cancelled) return;
-          const toneBuf = new Tone.ToneAudioBuffer(decodedBuffer);
-          spriteBufferRef.current = toneBuf;
+          nativeMobileSpriteRef.current = decodedBuffer;
           loadedAssetIdRef.current = targetAssetId;
           setIsSpriteReady(true);
         } catch (err) {
           if (cancelled) return;
           console.error("Failed to load mobile sprite:", spriteUrl, err);
-          setSampleError("Sprite failed");
+          setSampleError(err instanceof Error ? err.message.slice(0, 24) : "Sprite failed");
         }
       })();
     } else {
@@ -2147,6 +2168,7 @@ export default function ProdPresetsMarketplace() {
     return () => {
       cancelled = true;
       loadedAssetIdRef.current = null;
+      nativeMobileSpriteRef.current = null;
       try {
         previewBufferRef.current?.dispose();
       } catch {}
@@ -2585,6 +2607,57 @@ export default function ProdPresetsMarketplace() {
 
       if (!activeAsset) return;
 
+      if (isMobileViewport() && nativeMobileSpriteRef.current) {
+        await Tone.start();
+        const rawCtx = Tone.getContext().rawContext as AudioContext;
+        if (rawCtx.state === "suspended") {
+          await rawCtx.resume();
+        }
+        const audioBuf = nativeMobileSpriteRef.current;
+        const midiNum = getMidiNumberForNoteName(noteName);
+        const sliceDuration = audioBuf.duration / SPRITE_NOTE_COUNT;
+        const noteIndex = Math.min(SPRITE_NOTE_COUNT - 1, Math.max(0, midiNum - SPRITE_LOW_MIDI));
+        const offset = noteIndex * sliceDuration;
+        const maxPlayable = Math.max(0.12, sliceDuration - 0.02);
+        const now = rawCtx.currentTime;
+
+        const priorVoices = nativeMobileVoicesRef.current.get(noteName) ?? [];
+        if (priorVoices.length > 0) {
+          priorVoices.forEach(({ source: oldSrc, gain: oldGain }) => {
+            try {
+              oldGain.gain.cancelScheduledValues(now);
+              oldGain.gain.linearRampToValueAtTime(0.0001, now + FAST_CUT_SEC);
+              oldSrc.stop(now + FAST_CUT_SEC + 0.01);
+            } catch {}
+          });
+          nativeMobileVoicesRef.current.delete(noteName);
+        }
+
+        const src = rawCtx.createBufferSource();
+        const gain = rawCtx.createGain();
+        src.buffer = audioBuf;
+        gain.gain.setValueAtTime(Math.max(0.05, Math.min(1, velocity)), now);
+        src.connect(gain);
+        gain.connect(rawCtx.destination);
+
+        const voice = { source: src, gain };
+        nativeMobileVoicesRef.current.set(noteName, [voice]);
+        src.onended = () => {
+          const list = nativeMobileVoicesRef.current.get(noteName);
+          if (list) {
+            const next = list.filter((v) => v !== voice);
+            if (next.length > 0) nativeMobileVoicesRef.current.set(noteName, next);
+            else nativeMobileVoicesRef.current.delete(noteName);
+          }
+          try {
+            src.disconnect();
+            gain.disconnect();
+          } catch {}
+        };
+        src.start(now, offset, maxPlayable);
+        return;
+      }
+
       ensureAudioBuses();
       await Tone.start();
       if (spriteBufferRef.current && isSpriteReady) {
@@ -2595,6 +2668,7 @@ export default function ProdPresetsMarketplace() {
     [
       activeAsset,
       ensureAudioBuses,
+      isMobileViewport,
       isSpriteReady,
       rampGain,
       stopPreviewAudio,
@@ -2605,6 +2679,27 @@ export default function ProdPresetsMarketplace() {
   const handleReleaseNote = useCallback(
     (noteName: string) => {
       setActiveNotes((prev) => prev.filter((n) => n !== noteName));
+
+      const nativeVoices = nativeMobileVoicesRef.current.get(noteName);
+      if (nativeVoices && nativeVoices.length > 0) {
+        try {
+          const rawCtx = Tone.getContext().rawContext as AudioContext;
+          const rawNow = rawCtx.currentTime;
+          const releaseSec = isDrumOrBassAsset(activeAsset)
+            ? 0.02
+            : 0.22 + (envelope / 100) * 0.55;
+          nativeVoices.forEach(({ source, gain }) => {
+            try {
+              gain.gain.cancelScheduledValues(rawNow);
+              gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), rawNow);
+              gain.gain.linearRampToValueAtTime(0.0001, rawNow + releaseSec);
+              source.stop(rawNow + releaseSec + 0.02);
+            } catch {}
+          });
+        } catch {}
+        nativeMobileVoicesRef.current.delete(noteName);
+      }
+
       const voices = activeSpriteVoicesRef.current.get(noteName);
       if (!voices || voices.length === 0) return;
 
