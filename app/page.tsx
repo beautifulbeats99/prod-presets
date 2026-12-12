@@ -2932,6 +2932,8 @@ export default function ProdPresetsMarketplace() {
   }, [assets]);
 
   const filteredAssets = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+
     const base = assets.filter((item) => {
       if (activeTab === "My Library" && !ownedIds.includes(item.id)) return false;
       if (selectedPack && item.packId !== selectedPack.id) return false;
@@ -2943,12 +2945,15 @@ export default function ProdPresetsMarketplace() {
         return false;
       }
       if (selectedTag && !item.tags.includes(selectedTag)) return false;
-      if (
-        searchQuery &&
-        !item.filename.toLowerCase().includes(searchQuery.toLowerCase()) &&
-        !item.tags.some((t) => t.includes(searchQuery.toLowerCase()))
-      ) {
-        return false;
+      if (q) {
+        const matchesFilename = item.filename.toLowerCase().includes(q);
+        const matchesTag = item.tags.some((t) => t.toLowerCase().includes(q));
+        const matchesCategory = item.category.toLowerCase().includes(q);
+        const matchesEngine = item.engine.toLowerCase().includes(q);
+        const matchesPack = item.packTitle.toLowerCase().includes(q);
+        if (!matchesFilename && !matchesTag && !matchesCategory && !matchesEngine && !matchesPack) {
+          return false;
+        }
       }
       return true;
     });
@@ -3804,22 +3809,12 @@ export default function ProdPresetsMarketplace() {
 
           {activeTab === "Home" && user && (
             <div className="space-y-9">
-              {/* Member Studio Launchpad */}
+              {/* Member Search & Engine Shortcuts */}
               <section className="rounded-3xl border p-6 sm:p-8 bg-gradient-to-br from-[#111522] via-[#0d1018] to-[#09090b] border-white/[0.08] space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <div className="text-[11px] font-mono uppercase tracking-widest text-cyan-400">
-                      Studio Launchpad
-                    </div>
-                    <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-                      Find Your Next Sound
-                    </h1>
-                    <p className="text-xs sm:text-sm text-zinc-400">
-                      You have <strong className="text-white">{credits} credits</strong> available (
-                      {Math.floor(credits / 2)} preset downloads). Jump into a synth engine or
-                      search the catalog below.
-                    </p>
-                  </div>
+                  <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+                    Find Your Next Sound
+                  </h1>
 
                   <div className="flex items-center gap-2 shrink-0">
                     <button
@@ -3863,7 +3858,7 @@ export default function ProdPresetsMarketplace() {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search presets by name, vibe, or sound type..."
+                    placeholder="Search presets by name, engine, type, pack, or tag..."
                     className="w-full pl-11 pr-28 py-3.5 rounded-2xl text-xs sm:text-sm outline-none border bg-[#09090b]/90 border-white/10 text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500 transition-colors"
                   />
                   <button
