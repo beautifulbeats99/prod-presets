@@ -3186,7 +3186,7 @@ export default function ProdPresetsMarketplace() {
                 interactive ? "touch-none" : "pointer-events-none"
               } ${
                 shadowed
-                  ? "bg-zinc-800/85 text-zinc-500 border-zinc-700/60"
+                  ? "bg-zinc-700/80 text-zinc-400 border-zinc-500/70"
                   : isPressed
                   ? "bg-blue-600 text-white border-blue-500 shadow-[0_0_12px_rgba(37,99,235,0.75)] translate-y-0.5"
                   : "bg-zinc-100 text-zinc-800 border-zinc-400 hover:bg-blue-50"
@@ -3227,7 +3227,7 @@ export default function ProdPresetsMarketplace() {
                 interactive ? "sm:pointer-events-auto touch-none" : ""
               } ${
                 shadowed
-                  ? "bg-zinc-950 text-zinc-600 border border-white/[0.04]"
+                  ? "bg-zinc-950 text-zinc-500 border border-white/10"
                   : isPressed
                   ? "bg-blue-500 text-white shadow-[0_0_12px_rgba(59,130,246,0.9)] translate-y-0.5"
                   : "bg-slate-900 text-slate-400 hover:bg-slate-800 shadow"
@@ -3802,7 +3802,210 @@ export default function ProdPresetsMarketplace() {
             </div>
           )}
 
-          {activeTab === "Home" && (
+          {activeTab === "Home" && user && (
+            <div className="space-y-9">
+              {/* Member Studio Launchpad */}
+              <section className="rounded-3xl border p-6 sm:p-8 bg-gradient-to-br from-[#111522] via-[#0d1018] to-[#09090b] border-white/[0.08] space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-mono uppercase tracking-widest text-cyan-400">
+                      Studio Launchpad
+                    </div>
+                    <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+                      Find Your Next Sound
+                    </h1>
+                    <p className="text-xs sm:text-sm text-zinc-400">
+                      You have <strong className="text-white">{credits} credits</strong> available (
+                      {Math.floor(credits / 2)} preset downloads). Jump into a synth engine or
+                      search the catalog below.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedPack(null);
+                        setPresetSort("for_you");
+                        setActiveTab("Presets");
+                      }}
+                      className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm shadow-blue-600/25 transition-colors"
+                    >
+                      <span>For You</span>
+                      <UiIcon name="arrow-right" className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedPack(null);
+                        setActiveTab("My Library");
+                      }}
+                      className="px-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 text-xs font-semibold transition-colors"
+                    >
+                      My Library ({ownedIds.length})
+                    </button>
+                  </div>
+                </div>
+
+                {/* Quick Search Bar */}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setSelectedPack(null);
+                    setActiveTab("Presets");
+                  }}
+                  className="relative"
+                >
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400">
+                    <UiIcon name="search" className="w-4 h-4" />
+                  </span>
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search presets by name, vibe, or sound type..."
+                    className="w-full pl-11 pr-28 py-3.5 rounded-2xl text-xs sm:text-sm outline-none border bg-[#09090b]/90 border-white/10 text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500 transition-colors"
+                  />
+                  <button
+                    type="submit"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors"
+                  >
+                    Search
+                  </button>
+                </form>
+
+                {/* Quick Synth Engine Launchers */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {(
+                    [
+                      {
+                        engine: "Analog Lab" as SynthEngine,
+                        label: "Analog Lab",
+                        sub: "Vintage & Keys",
+                      },
+                      {
+                        engine: "Serum" as SynthEngine,
+                        label: "Serum",
+                        sub: "Modern & Leads",
+                      },
+                      {
+                        engine: "Vital" as SynthEngine,
+                        label: "Vital",
+                        sub: "Textural & Bass",
+                      },
+                      {
+                        engine: "All" as SynthEngine,
+                        label: "Browse All",
+                        sub: `${assets.length} Presets`,
+                      },
+                    ]
+                  ).map((item) => {
+                    const count =
+                      item.engine === "All"
+                        ? assets.length
+                        : assets.filter((a) => a.engine === item.engine).length;
+                    return (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPack(null);
+                          setSelectedEngine(item.engine);
+                          setActiveTab("Presets");
+                        }}
+                        className="p-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] hover:bg-blue-600/15 hover:border-blue-500/50 text-left transition-all group"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-bold text-white group-hover:text-blue-300 transition-colors">
+                            {item.label}
+                          </span>
+                          <span className="text-[10px] font-mono text-zinc-400">{count}</span>
+                        </div>
+                        <div className="text-[11px] text-zinc-400 mt-1">{item.sub}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Featured Sound Packs */}
+              {packs.length > 0 && (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
+                      Sound Packs
+                    </h2>
+                    <button
+                      onClick={() => setActiveTab("Packs")}
+                      className="text-[11px] font-medium text-blue-400 hover:underline inline-flex items-center gap-1"
+                    >
+                      <span>View all packs</span>
+                      <UiIcon name="arrow-right" className="w-3 h-3" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
+                    {packs.slice(0, 6).map((pack) => {
+                      const coverUrl = getPublicStorageUrl(pack.coverImage);
+                      return (
+                        <div
+                          key={pack.id}
+                          onClick={() => {
+                            setSelectedPack(pack);
+                            setActiveTab("Presets");
+                          }}
+                          className="group relative rounded-xl overflow-hidden cursor-pointer border transition-all hover:-translate-y-0.5 border-white/[0.07] bg-zinc-900/60 hover:border-blue-500/60"
+                        >
+                          <div
+                            className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} flex items-center justify-center relative overflow-hidden`}
+                          >
+                            {coverUrl ? (
+                              <img
+                                src={coverUrl}
+                                alt={pack.title}
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                              />
+                            ) : (
+                              <span className="text-lg font-extrabold tracking-tight text-white/90">
+                                VP
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {/* Newest Presets Ready to Audition */}
+              <section className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
+                    New Releases — Tap Any Preset to Audition
+                  </h2>
+                  <button
+                    onClick={() => {
+                      setSelectedPack(null);
+                      setActiveTab("Presets");
+                    }}
+                    className="text-[11px] font-medium text-blue-400 hover:underline inline-flex items-center gap-1"
+                  >
+                    <span>Explore full catalog</span>
+                    <UiIcon name="arrow-right" className="w-3 h-3" />
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  {loadingCatalog ? (
+                    <div className="py-8 text-center text-xs opacity-50">Loading catalog...</div>
+                  ) : (
+                    assets.slice(0, 8).map((item) => renderAssetRow(item))
+                  )}
+                </div>
+              </section>
+            </div>
+          )}
+
+          {activeTab === "Home" && !user && (
             <div className="space-y-11">
               {/* Split Hero: Headline + 30-45s Demo Video */}
               <section className="relative rounded-3xl border overflow-hidden p-6 sm:p-10 bg-gradient-to-br from-[#111522] via-[#0d1018] to-[#09090b] border-white/[0.08]">
@@ -4423,7 +4626,7 @@ export default function ProdPresetsMarketplace() {
       </div>
 
       {showSynthDeck && activeAsset && (
-        <footer className="fixed bottom-0 inset-x-0 z-30 border-t border-white/[0.08] bg-[#09090b]/95 backdrop-blur-2xl shadow-[0_-12px_40px_rgba(0,0,0,0.75)]">
+        <footer className="fixed bottom-0 inset-x-0 z-30 border-t border-white/[0.08] bg-[#09090b] md:bg-[#09090b]/95 md:backdrop-blur-2xl shadow-[0_-12px_40px_rgba(0,0,0,0.75)]">
           <div className="md:hidden px-3.5 py-2.5 space-y-2">
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -4471,12 +4674,12 @@ export default function ProdPresetsMarketplace() {
             </div>
 
             <div className="relative rounded-xl overflow-hidden border border-white/[0.08] bg-[#09090b]">
-              <div className="flex items-center gap-2 opacity-40 pointer-events-none">
+              <div className="flex items-center gap-2 opacity-60 pointer-events-none">
                 {renderOctaveControls()}
                 {renderPianoStrip(false, "min-w-0", false, true)}
               </div>
-              <div className="absolute inset-0 bg-[#09090b]/65 backdrop-blur-[1.5px] flex items-center justify-center px-3 text-center">
-                <p className="text-[11px] font-medium text-zinc-200 leading-snug">
+              <div className="absolute inset-0 bg-[#09090b]/45 flex items-center justify-center px-3 text-center">
+                <p className="text-[11px] font-medium text-zinc-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] leading-snug">
                   Connect your MIDI, play keyboard keys or use our Built In Piano Roll to preview
                   presets on Desktop!
                 </p>
