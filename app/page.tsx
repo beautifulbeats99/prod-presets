@@ -425,7 +425,7 @@ interface MidiAccessLike {
 }
 
 const TOTAL_BARS = 8;
-const STEPS_PER_BAR = 16;
+const STEPS_PER_BAR = 32;
 const TOTAL_STEPS = TOTAL_BARS * STEPS_PER_BAR;
 const SPRITE_LOW_MIDI = 36;
 const SPRITE_HIGH_MIDI = 84;
@@ -517,7 +517,7 @@ function parseMidiFile(buffer: ArrayBuffer): {
 
   const headerLength = readUint32(4);
   const ticksPerQuarter = readUint16(12) || 480;
-  const ticksPer16th = ticksPerQuarter / 4;
+  const ticksPer32nd = ticksPerQuarter / 8;
 
   let cursor = 8 + headerLength;
   const rawEvents: { tick: number; noteNum: number; channel: number; on: boolean }[] = [];
@@ -619,11 +619,11 @@ function parseMidiFile(buffer: ArrayBuffer): {
       const startTick = activeStarts.get(mapKey)!;
       activeStarts.delete(mapKey);
 
-      const startStep = Math.round(startTick / ticksPer16th);
+      const startStep = Math.round(startTick / ticksPer32nd);
       if (startStep >= TOTAL_STEPS) continue;
 
-      const rawSteps = Math.max(1, Math.round((ev.tick - startTick) / ticksPer16th));
-      const durationSteps = Math.min(TOTAL_STEPS - startStep, Math.min(64, rawSteps));
+      const rawSteps = Math.max(1, Math.round((ev.tick - startTick) / ticksPer32nd));
+      const durationSteps = Math.min(TOTAL_STEPS - startStep, Math.min(128, rawSteps));
 
       parsed.push({
         id: `imp-${parsed.length}-${startStep}-${matchedKey.note}`,
@@ -634,7 +634,37 @@ function parseMidiFile(buffer: ArrayBuffer): {
     }
   }
 
-  return { notes: parsed.slice(0, 512), detectedBpm };
+  const cappedNotes = parsed.slice(0, 512);
+
+  // Move MIDI patterns starting on Bar 5 back to Bar 1
+  if (cappedNotes.length > 0) {
+    const earliestStep = Math.min(...cappedNotes.map((n) => n.step));
+    const barFiveStartStep = 4 * STEPS_PER_BAR;
+    const barSixStartStep = 5 * STEPS_PER_BAR;
+
+    if (earliestStep >= barFiveStartStep && earliestStep < barSixStartStep) {
+      for (const n of cappedNotes) {
+        n.step = Math.max(0, n.step - barFiveStartStep);
+      }
+    }
+  }
+
+  // Legato-style gap fill: close short 32nd-note gaps (1-2 steps) up to the next note start
+  // without adding extra release beyond the note's duration
+  if (cappedNotes.length > 1) {
+    const sorted = [...cappedNotes].sort((a, b) => a.step - b.step);
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const curr = sorted[i];
+      const next = sorted[i + 1];
+      const currEnd = curr.step + curr.durationSteps;
+      const gap = next.step - currEnd;
+      if (gap > 0 && gap <= 2) {
+        curr.durationSteps = Math.min(TOTAL_STEPS - curr.step, next.step - curr.step);
+      }
+    }
+  }
+
+  return { notes: cappedNotes, detectedBpm };
 }
 
 const BASE_PIANO_KEYS = [
@@ -705,9 +735,9 @@ function LogicPianoRoll({
   onClose: () => void;
 }) {
   const [panelHeight, setPanelHeight] = useState<number>(320);
-  const [stepWidth, setStepWidth] = useState<number>(20);
+  const [stepWidth, setStepWidth] = useState<number>(16);
   const [rowHeight, setRowHeight] = useState<number>(18);
-  const [drawLengthSteps, setDrawLengthSteps] = useState<number>(4);
+  const [drawLengthSteps, setDrawLengthSteps] = useState<number>(8);
   const [toolMode, setToolMode] = useState<PianoRollToolMode>("pointer");
   const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>([]);
   const [marquee, setMarquee] = useState<{
@@ -1169,10 +1199,10 @@ function LogicPianoRoll({
             <div className="flex items-center gap-1 text-xs">
               <span className="opacity-50 font-mono text-[11px] hidden sm:inline">NOTE</span>
               {[
-                { label: "1/16", steps: 1 },
-                { label: "1/8", steps: 2 },
-                { label: "1/4", steps: 4 },
-                { label: "1/2", steps: 8 },
+                { label: "1/32", steps: 1 },
+                { label: "1/16", steps: 2 },
+                { label: "1/8", steps: 4 },
+                { label: "1/4", steps: 8 },
               ].map((len) => (
                 <button
                   key={len.steps}
@@ -1229,7 +1259,7 @@ function LogicPianoRoll({
 
             <div className="flex items-center rounded-lg border border-white/10 overflow-hidden text-[11px] font-mono">
               <button
-                onClick={() => setStepWidth((w) => Math.max(10, w - 4))}
+                onClick={() => setStepWidth((w) => Math.max(8, w - 3))}
                 title="Zoom Out Horizontally"
                 className="px-2 py-1 hover:bg-white/10"
               >
@@ -1237,7 +1267,7 @@ function LogicPianoRoll({
               </button>
               <span className="px-1.5 opacity-60 text-[10px]">ZOOM</span>
               <button
-                onClick={() => setStepWidth((w) => Math.min(44, w + 4))}
+                onClick={() => setStepWidth((w) => Math.min(36, w + 3))}
                 title="Zoom In Horizontally"
                 className="px-2 py-1 hover:bg-white/10"
               >
@@ -1326,10 +1356,10 @@ function LogicPianoRoll({
                     {[1, 2, 3].map((beat) => (
                       <span
                         key={beat}
-                        style={{ left: `${beat * 4 * stepWidth}px` }}
+                        style={{ left: `${beat * 8 * stepWidth}px` }}
                         className="absolute bottom-0 h-2 border-l border-white/15 text-[8px] pl-1 opacity-40"
                       >
-                        {stepWidth >= 18 ? `${barIdx + 1}.${beat + 1}` : ""}
+                        {stepWidth >= 14 ? `${barIdx + 1}.${beat + 1}` : ""}
                       </span>
                     ))}
                   </div>
@@ -1397,8 +1427,8 @@ function LogicPianoRoll({
                 ))}
 
                 {Array.from({ length: TOTAL_STEPS }).map((_, sIdx) => {
-                  const isBar = sIdx % 16 === 0;
-                  const isBeat = sIdx % 4 === 0;
+                  const isBar = sIdx % STEPS_PER_BAR === 0;
+                  const isBeat = sIdx % 8 === 0;
                   return (
                     <div
                       key={sIdx}
@@ -1487,8 +1517,8 @@ function LogicPianoRoll({
         <div className="flex items-center justify-between text-[10px] font-mono opacity-45">
           <span>
             {toolMode === "pointer"
-              ? "Move tool: Drag empty grid to multi-select • Drag notes to move • Right-click / Delete to remove"
-              : "Draw tool: Click grid to add notes • Drag notes to move • Right-click / Delete to remove"}
+              ? "32-step grid • Move tool: Drag empty grid to multi-select • Drag notes to move • Right-click / Delete to remove"
+              : "32-step grid • Draw tool: Click grid to add notes • Drag notes to move • Right-click / Delete to remove"}
           </span>
           <span className="hidden sm:inline">Drag &amp; drop any .MID file here (auto-detects BPM)</span>
         </div>
@@ -2469,7 +2499,7 @@ export default function ProdPresetsMarketplace() {
     }
 
     rampGain(samplerGainRef.current, 1, 0.005);
-    const stepMs = (60 / rollBpm / 4) * 1000;
+    const stepMs = (60 / rollBpm / 8) * 1000;
 
     const tick = () => {
       const activeStep = playheadStepRef.current % TOTAL_STEPS;
@@ -2479,10 +2509,7 @@ export default function ProdPresetsMarketplace() {
       const activeNames: string[] = [];
 
       for (const item of notesAtStep) {
-        const effectiveSteps = isDrumOrBassAsset(activeAsset)
-          ? item.durationSteps
-          : Math.max(4, item.durationSteps);
-        const durSec = Math.max(0.06, (effectiveSteps * stepMs) / 1000);
+        const durSec = Math.max(0.06, (item.durationSteps * stepMs) / 1000);
         triggerTimedNote(item.note, durSec);
         activeNames.push(item.note);
       }
@@ -2500,8 +2527,6 @@ export default function ProdPresetsMarketplace() {
       setCurrentStep(null);
     };
   }, [
-    activeAsset,
-    isDrumOrBassAsset,
     isRollPlaying,
     rollBpm,
     rollNotes,
