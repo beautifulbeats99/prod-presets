@@ -1231,7 +1231,7 @@ function LogicPianoRoll({
                 }}
                 title={
                   isPresetMidiLocked
-                    ? "Preset Preview will sound best at this BPM. If you’d like to change it, click “Unlock BPM”."
+                    ? "Preset Preview will sound best at this BPM. If you’d like to change it, click “Unlock BPM”"
                     : "Type BPM (40–240) and press Enter"
                 }
                 className={`w-14 px-2 py-1 rounded-md border text-xs font-mono text-center outline-none focus:border-blue-500 ${
@@ -1634,10 +1634,10 @@ export default function ProdPresetsMarketplace() {
   const sustainedNotesRef = useRef<Set<string>>(new Set());
 
   const [pianoRollOpen, setPianoRollOpen] = useState(false);
-  const [isPresetMidiLocked, setIsPresetMidiLocked] = useState<boolean>(false);
+  const [isPresetMidiLocked, setIsPresetMidiLocked] = useState<boolean>(true);
   const [bpmDisclaimer, setBpmDisclaimer] = useState<string | null>(null);
   const [rollNotes, setRollNotes] = useState<MidiRollNote[]>([]);
-  const [rollBpm, setRollBpm] = useState<number>(90);
+  const [rollBpm, setRollBpm] = useState<number>(128);
   const [isRollPlaying, setIsRollPlaying] = useState(false);
   const [currentStep, setCurrentStep] = useState<number | null>(null);
   const playheadStepRef = useRef<number>(0);
@@ -1986,12 +1986,9 @@ export default function ProdPresetsMarketplace() {
     setImportedMidiName(null);
     playheadStepRef.current = 0;
     setRollNotes([]);
-    if (asset.bpm) {
-      setRollBpm(asset.bpm);
-      setIsPresetMidiLocked(true);
-    } else {
-      setIsPresetMidiLocked(false);
-    }
+    const presetBpm = asset.bpm && asset.bpm >= 40 && asset.bpm <= 240 ? asset.bpm : 128;
+    setRollBpm(presetBpm);
+    setIsPresetMidiLocked(true);
   }, []);
 
   useEffect(() => {
@@ -2448,15 +2445,15 @@ export default function ProdPresetsMarketplace() {
       const gain = new Tone.Gain(peakGain).connect(samplerGainRef.current);
       const source = new Tone.ToneBufferSource({
         url: buffer,
-        fadeOut: durationSec !== undefined
-          ? TIMED_NOTE_ANTI_CLICK_SEC
-          : isPercOrBass
-          ? 0.015
-          : Math.min(0.04, heldReleaseSec * 0.2),
+        fadeOut:
+          durationSec !== undefined
+            ? TIMED_NOTE_ANTI_CLICK_SEC
+            : isPercOrBass
+            ? 0.015
+            : Math.min(0.04, heldReleaseSec * 0.2),
       }).connect(gain);
 
       if (durationSec !== undefined) {
-        // Tiny anti-click release tail (30ms) so notes end cleanly without clicking or swelling
         const antiClickTail = isPercOrBass ? 0.015 : TIMED_NOTE_ANTI_CLICK_SEC;
         const holdEnd = Math.min(maxPlayable - antiClickTail, Math.max(0.025, durationSec));
         const totalDur = Math.min(maxPlayable, holdEnd + antiClickTail);
@@ -3043,7 +3040,6 @@ export default function ProdPresetsMarketplace() {
       });
     }
 
-    // "for_you": blend unlocked presets + recently auditioned presets
     const ownedSet = new Set(ownedIds);
     const auditionedSet = new Set(auditionedIds);
     const seedAssets = assets.filter((a) => ownedSet.has(a.id) || auditionedSet.has(a.id));
@@ -4778,7 +4774,6 @@ export default function ProdPresetsMarketplace() {
                   stopAllAudio();
                   setRollNotes([]);
                   setImportedMidiName(null);
-                  setIsPresetMidiLocked(false);
                   setBpmDisclaimer(null);
                 }}
                 onClose={() => {
