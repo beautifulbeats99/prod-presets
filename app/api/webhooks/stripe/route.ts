@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { createClient } from "@supabase/supabase-js";
+import {
+  sendWelcomeEmail,
+  sendPaymentFailedEmail,
+  sendCancellationEmail,
+} from "@/lib/emails";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: "2025-03-31.basil" as Stripe.LatestApiVersion,
@@ -37,6 +42,32 @@ type FlexibleSubscription = Stripe.Subscription & {
     data?: Array<{ current_period_end?: number; price?: { id?: string } }>;
   };
 };
+
+async function resolveCustomerEmail(params: {
+  sessionEmail?: string | null;
+  invoiceEmail?: string | null;
+  customerId?: string | null;
+  userId?: string | null;
+}): Promise<string | null> {
+  if (params.sessionEmail) return params.sessionEmail;
+  if (params.invoiceEmail) return params.invoiceEmail;
+
+  if (params.customerId) {
+    const customer = await stripe.customers.retrieve(params.customerId);
+    if (!("deleted" in customer) && customer.email) {
+      return customer.email;
+    }
+  }
+
+  if (params.userId) {
+    const { data: userRes } = await supabaseAdmin.auth.admin.getUserById(params.userId);
+    if (userRes?.user?.email) {
+      return userRes.user.email;
+    }
+  }
+
+  return null;
+}
 
 async function resolveOrCreateUser(params: {
   existingUserId?: string;
@@ -107,7 +138,7 @@ export async function POST(req: Request) {
       const customerEmail =
         session.customer_details?.email || session.customer_email || null;
 
-      // Handle one-time member instant credit top-up ($7.99 for 100 credits)
+      // Handle one-time member instant credit top-up
       if (session.metadata?.kind === "credit_topup" && session.payment_status === "paid") {
         const topupCredits = Math.max(1, Number(session.metadata?.credits || 100));
         const userId = await resolveOrCreateUser({
@@ -203,6 +234,15 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: error.message }, { status: 500 });
           }
         }
+
+        const welcomeEmail = await resolveCustomerEmail({
+          sessionEmail: customerEmail,
+          customerId,
+          userId,
+        });
+        if (welcomeEmail) {
+          await sendWelcomeEmail(welcomeEmail, event.id);
+        }
       }
     }
 
@@ -270,6 +310,19 @@ export async function POST(req: Request) {
       }
     }
 
+    if (event.type === "invoice.payment_failed") {
+      const invoice = event.data.object as FlexibleInvoice;
+      const customerId =
+        typeof invoice.customer === "string" ? invoice.customer : invoice.customer?.id || null;
+      const failEmail = await resolveCustomerEmail({
+        invoiceEmail: invoice.customer_email,
+        customerId,
+      });
+      if (failEmail) {
+        await sendPaymentFailedEmail(failEmail, event.id);
+      }
+    }
+
     if (
       event.type === "customer.subscription.updated" ||
       event.type === "customer.subscription.deleted"
@@ -293,6 +346,16 @@ export async function POST(req: Request) {
           .from("profiles")
           .update(updatePayload)
           .eq("stripe_customer_id", customerId);
+      }
+
+      if (event.type === "customer.subscription.deleted") {
+        const cancelEmail = await resolveCustomerEmail({
+          customerId,
+          userId,
+        });
+        if (cancelEmail) {
+          await sendCancellationEmail(cancelEmail, event.id);
+        }
       }
     }
 
