@@ -433,7 +433,7 @@ const SPRITE_HIGH_MIDI = 84;
 const SPRITE_NOTE_COUNT = 49;
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const FAST_CUT_SEC = 0.015;
-const LIVE_RELEASE_SEC = 0.015;
+const LIVE_RELEASE_SEC = 0.035;
 const TIMED_NOTE_ANTI_CLICK_SEC = 0.03;
 const PREVIEW_FADE_OUT_TC = 0.03;
 const PREVIEW_FADE_IN_TC = 0.025;
@@ -2615,7 +2615,7 @@ export default function ProdPresetsMarketplace() {
         gain.gain.cancelScheduledValues(now);
         gain.gain.setValueAtTime(gain.gain.value, now);
         gain.gain.linearRampToValueAtTime(0.0001, now + LIVE_RELEASE_SEC);
-        source.stop(now + LIVE_RELEASE_SEC + 0.01);
+        source.stop(now + LIVE_RELEASE_SEC + 0.02);
       } catch {}
     });
     activeSpriteVoicesRef.current.delete(noteName);
