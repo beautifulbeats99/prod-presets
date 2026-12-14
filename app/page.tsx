@@ -433,6 +433,7 @@ const SPRITE_HIGH_MIDI = 84;
 const SPRITE_NOTE_COUNT = 49;
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const FAST_CUT_SEC = 0.015;
+const LIVE_RELEASE_SEC = 0.015;
 const TIMED_NOTE_ANTI_CLICK_SEC = 0.03;
 const PREVIEW_FADE_OUT_TC = 0.03;
 const PREVIEW_FADE_IN_TC = 0.025;
@@ -1644,8 +1645,6 @@ export default function ProdPresetsMarketplace() {
   const [importedMidiName, setImportedMidiName] = useState<string | null>(null);
   const midiFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const envelope = 55;
-
   const previewBufferRef = useRef<Tone.ToneAudioBuffer | null>(null);
   const activePreviewVoiceRef = useRef<ActivePreviewVoice | null>(null);
   const previewSwitchTokenRef = useRef<number>(0);
@@ -1723,16 +1722,6 @@ export default function ProdPresetsMarketplace() {
     if (typeof window === "undefined") return;
     window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
   }, [activeTab, selectedPack?.id]);
-
-  const isDrumOrBassAsset = useCallback((asset: AudioAsset | null): boolean => {
-    if (!asset) return false;
-    const cat = (asset.category || "").toLowerCase();
-    if (cat.includes("drum") || cat.includes("bass")) return true;
-    return (asset.tags || []).some((t) => {
-      const tag = t.toLowerCase();
-      return tag === "drum" || tag === "drums" || tag === "bass";
-    });
-  }, []);
 
   const isMobileViewport = useCallback(() => {
     if (typeof window === "undefined") return false;
@@ -2422,10 +2411,6 @@ export default function ProdPresetsMarketplace() {
       const offset = noteIndex * sliceDuration;
       const maxPlayable = Math.max(0.08, sliceDuration - 0.02);
 
-      const isPercOrBass = isDrumOrBassAsset(activeAsset);
-      const heldReleaseSec = isPercOrBass
-        ? 0.015
-        : Math.min(1.05, Math.max(0.32, 0.25 + (envelope / 100) * 0.75));
       const now = Tone.now();
       const peakGain = Math.max(0.05, Math.min(1, velocity));
 
@@ -2445,16 +2430,11 @@ export default function ProdPresetsMarketplace() {
       const gain = new Tone.Gain(peakGain).connect(samplerGainRef.current);
       const source = new Tone.ToneBufferSource({
         url: buffer,
-        fadeOut:
-          durationSec !== undefined
-            ? TIMED_NOTE_ANTI_CLICK_SEC
-            : isPercOrBass
-            ? 0.015
-            : Math.min(0.04, heldReleaseSec * 0.2),
+        fadeOut: durationSec !== undefined ? TIMED_NOTE_ANTI_CLICK_SEC : LIVE_RELEASE_SEC,
       }).connect(gain);
 
       if (durationSec !== undefined) {
-        const antiClickTail = isPercOrBass ? 0.015 : TIMED_NOTE_ANTI_CLICK_SEC;
+        const antiClickTail = TIMED_NOTE_ANTI_CLICK_SEC;
         const holdEnd = Math.min(maxPlayable - antiClickTail, Math.max(0.025, durationSec));
         const totalDur = Math.min(maxPlayable, holdEnd + antiClickTail);
 
@@ -2488,7 +2468,7 @@ export default function ProdPresetsMarketplace() {
         source.start(now, offset, maxPlayable);
       }
     },
-    [activeAsset, envelope, isDrumOrBassAsset]
+    []
   );
 
   const triggerTimedNote = useCallback(
@@ -2624,28 +2604,22 @@ export default function ProdPresetsMarketplace() {
     ]
   );
 
-  const handleReleaseNote = useCallback(
-    (noteName: string) => {
-      setActiveNotes((prev) => prev.filter((n) => n !== noteName));
-      const voices = activeSpriteVoicesRef.current.get(noteName);
-      if (!voices || voices.length === 0) return;
+  const handleReleaseNote = useCallback((noteName: string) => {
+    setActiveNotes((prev) => prev.filter((n) => n !== noteName));
+    const voices = activeSpriteVoicesRef.current.get(noteName);
+    if (!voices || voices.length === 0) return;
 
-      const releaseSec = isDrumOrBassAsset(activeAsset)
-        ? 0.015
-        : 0.25 + (envelope / 100) * 0.65;
-      const now = Tone.now();
-      voices.forEach(({ source, gain }) => {
-        try {
-          gain.gain.cancelScheduledValues(now);
-          gain.gain.setValueAtTime(gain.gain.value, now);
-          gain.gain.linearRampToValueAtTime(0.0001, now + releaseSec);
-          source.stop(now + releaseSec + 0.02);
-        } catch {}
-      });
-      activeSpriteVoicesRef.current.delete(noteName);
-    },
-    [activeAsset, envelope, isDrumOrBassAsset]
-  );
+    const now = Tone.now();
+    voices.forEach(({ source, gain }) => {
+      try {
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(gain.gain.value, now);
+        gain.gain.linearRampToValueAtTime(0.0001, now + LIVE_RELEASE_SEC);
+        source.stop(now + LIVE_RELEASE_SEC + 0.01);
+      } catch {}
+    });
+    activeSpriteVoicesRef.current.delete(noteName);
+  }, []);
 
   const pressNoteRef = useRef(handlePressNote);
   const releaseNoteRef = useRef(handleReleaseNote);
