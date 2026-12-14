@@ -1565,6 +1565,7 @@ export default function ProdPresetsMarketplace() {
   const [subscriptionPlan, setSubscriptionPlan] = useState<SubscriptionPlan | null>(null);
   const [currentPeriodEnd, setCurrentPeriodEnd] = useState<string | null>(null);
   const [ownedIds, setOwnedIds] = useState<string[]>([]);
+  const [auditionedIds, setAuditionedIds] = useState<string[]>([]);
   const [accountOpen, setAccountOpen] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan>("annual");
@@ -2760,6 +2761,9 @@ export default function ProdPresetsMarketplace() {
     stopAllAudio();
     setHomeDeckVisible(true);
     setActiveAsset(asset);
+    setAuditionedIds((prev) =>
+      prev.includes(asset.id) ? prev : [asset.id, ...prev].slice(0, 25)
+    );
 
     if (wasPlayingSameAsset) {
       return;
@@ -2987,11 +2991,21 @@ export default function ProdPresetsMarketplace() {
       return base;
     }
 
+    const stableHash = (str: string) => {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0) % 1000;
+    };
+
     if (presetSort === "newest") {
       return [...base].sort((a, b) => {
         const aTime = a.createdAt ? Date.parse(a.createdAt) : 0;
         const bTime = b.createdAt ? Date.parse(b.createdAt) : 0;
-        return bTime - aTime;
+        if (bTime !== aTime) return bTime - aTime;
+        return a.filename.localeCompare(b.filename);
       });
     }
 
@@ -2999,39 +3013,32 @@ export default function ProdPresetsMarketplace() {
       return [...base].sort((a, b) => {
         const diff = (b.unlockCount ?? 0) - (a.unlockCount ?? 0);
         if (diff !== 0) return diff;
-        const aTime = a.createdAt ? Date.parse(a.createdAt) : 0;
-        const bTime = b.createdAt ? Date.parse(b.createdAt) : 0;
-        return bTime - aTime;
+        const aPopTie = (a.previewPath ? 50 : 0) + stableHash(`pop:${a.id}`);
+        const bPopTie = (b.previewPath ? 50 : 0) + stableHash(`pop:${b.id}`);
+        return bPopTie - aPopTie;
       });
     }
 
+    // "for_you": blend unlocked presets + recently auditioned presets
     const ownedSet = new Set(ownedIds);
-    const ownedAssets = assets.filter((a) => ownedSet.has(a.id));
-
-    if (ownedAssets.length === 0) {
-      return [...base].sort((a, b) => {
-        const diff = (b.unlockCount ?? 0) - (a.unlockCount ?? 0);
-        if (diff !== 0) return diff;
-        const aTime = a.createdAt ? Date.parse(a.createdAt) : 0;
-        const bTime = b.createdAt ? Date.parse(b.createdAt) : 0;
-        return bTime - aTime;
-      });
-    }
+    const auditionedSet = new Set(auditionedIds);
+    const seedAssets = assets.filter((a) => ownedSet.has(a.id) || auditionedSet.has(a.id));
 
     const tagWeights = new Map<string, number>();
     const categoryWeights = new Map<string, number>();
     const engineWeights = new Map<string, number>();
     const packWeights = new Map<string, number>();
 
-    for (const owned of ownedAssets) {
-      categoryWeights.set(owned.category, (categoryWeights.get(owned.category) ?? 0) + 3);
-      engineWeights.set(owned.engine, (engineWeights.get(owned.engine) ?? 0) + 2);
-      if (owned.packId) {
-        packWeights.set(owned.packId, (packWeights.get(owned.packId) ?? 0) + 1.5);
+    for (const seed of seedAssets) {
+      const mult = ownedSet.has(seed.id) ? 2 : 1;
+      categoryWeights.set(seed.category, (categoryWeights.get(seed.category) ?? 0) + 3 * mult);
+      engineWeights.set(seed.engine, (engineWeights.get(seed.engine) ?? 0) + 2 * mult);
+      if (seed.packId) {
+        packWeights.set(seed.packId, (packWeights.get(seed.packId) ?? 0) + 1.5 * mult);
       }
-      for (const tag of owned.tags) {
+      for (const tag of seed.tags) {
         const normalized = tag.toLowerCase();
-        tagWeights.set(normalized, (tagWeights.get(normalized) ?? 0) + 2);
+        tagWeights.set(normalized, (tagWeights.get(normalized) ?? 0) + 2 * mult);
       }
     }
 
@@ -3043,7 +3050,9 @@ export default function ProdPresetsMarketplace() {
       for (const tag of item.tags) {
         score += tagWeights.get(tag.toLowerCase()) ?? 0;
       }
-      score += Math.min(2, (item.unlockCount ?? 0) * 0.15);
+      score += Math.min(3, (item.unlockCount ?? 0) * 0.25);
+      // Deterministic variety offset distinct from Popular and Newest
+      score += stableHash(`fy:${item.id}`) / 1000;
       if (ownedSet.has(item.id)) {
         score -= 100;
       }
@@ -3055,6 +3064,7 @@ export default function ProdPresetsMarketplace() {
     assets,
     activeTab,
     ownedIds,
+    auditionedIds,
     selectedPack,
     selectedEngine,
     selectedType,
