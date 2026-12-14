@@ -386,6 +386,7 @@ interface MidiRollNote {
   note: string;
   step: number;
   durationSteps: number;
+  velocity?: number;
 }
 
 interface RollKeyInfo {
@@ -460,10 +461,17 @@ function getPathForState(tab: TabType, pack: Pack | null): string {
   }
 }
 
+function foldMidiToSpriteRange(midiNum: number): number {
+  let m = Math.round(midiNum);
+  while (m < SPRITE_LOW_MIDI) m += 12;
+  while (m > SPRITE_HIGH_MIDI) m -= 12;
+  return m;
+}
+
 function midiNumberToNoteName(midiNum: number): string {
-  const clamped = Math.min(SPRITE_HIGH_MIDI, Math.max(SPRITE_LOW_MIDI, midiNum));
-  const name = NOTE_NAMES[clamped % 12];
-  const octave = Math.floor(clamped / 12) - 2;
+  const folded = foldMidiToSpriteRange(midiNum);
+  const name = NOTE_NAMES[folded % 12];
+  const octave = Math.floor(folded / 12) - 2;
   return `${name}${octave}`;
 }
 
@@ -490,10 +498,49 @@ function getMidiNumberForNoteName(noteName: string): number {
   const idx = NOTE_NAMES.indexOf(match[1]);
   const oct = parseInt(match[2], 10);
   if (idx === -1 || Number.isNaN(oct)) return 60;
-  let midi = (oct + 2) * 12 + idx;
-  while (midi < SPRITE_LOW_MIDI) midi += 12;
-  while (midi > SPRITE_HIGH_MIDI) midi -= 12;
-  return midi;
+  return foldMidiToSpriteRange((oct + 2) * 12 + idx);
+}
+
+function keyStringToSemitoneOffset(musicalKey?: string | null): number | null {
+  if (!musicalKey) return null;
+  const trimmed = musicalKey.trim();
+  const match = trimmed.match(/^([A-G])([#b]?)/i);
+  if (!match) return null;
+  const letter = match[1].toUpperCase();
+  const accidental = match[2] || "";
+  const baseMap: Record<string, number> = {
+    C: 0,
+    D: 2,
+    E: 4,
+    F: 5,
+    G: 7,
+    A: 9,
+    B: 11,
+  };
+  let semi = baseMap[letter];
+  if (semi === undefined) return null;
+  if (accidental === "#") semi = (semi + 1) % 12;
+  if (accidental === "b") semi = (semi + 11) % 12;
+  return semi;
+}
+
+function transposeNotesToKey(notes: MidiRollNote[], musicalKey?: string | null): MidiRollNote[] {
+  const targetOffset = keyStringToSemitoneOffset(musicalKey);
+  if (targetOffset === null || targetOffset === 0 || notes.length === 0) {
+    return notes;
+  }
+
+  // Normalize shift into [-6, +6] semitones so octave register stays natural
+  const signedShift = targetOffset > 6 ? targetOffset - 12 : targetOffset;
+
+  return notes.map((n) => {
+    const baseMidi = getMidiNumberForNoteName(n.note);
+    const shiftedNote = midiNumberToNoteName(baseMidi + signedShift);
+    return {
+      ...n,
+      note: shiftedNote,
+    };
+  });
 }
 
 function parseMidiFile(buffer: ArrayBuffer): {
@@ -520,7 +567,13 @@ function parseMidiFile(buffer: ArrayBuffer): {
   const ticksPer32nd = ticksPerQuarter / 8;
 
   let cursor = 8 + headerLength;
-  const rawEvents: { tick: number; noteNum: number; channel: number; on: boolean }[] = [];
+  const rawEvents: {
+    tick: number;
+    noteNum: number;
+    channel: number;
+    on: boolean;
+    velocity: number;
+  }[] = [];
   let detectedBpm: number | null = null;
 
   while (cursor + 8 <= bytes.length) {
@@ -559,7 +612,7 @@ function parseMidiFile(buffer: ArrayBuffer): {
           const noteNum = bytes[pos++];
           const velocity = bytes[pos++];
           const isNoteOn = eventType === 0x90 && velocity > 0;
-          rawEvents.push({ tick: absTick, noteNum, channel, on: isNoteOn });
+          rawEvents.push({ tick: absTick, noteNum, channel, on: isNoteOn, velocity });
         } else if (eventType === 0xa0 || eventType === 0xb0 || eventType === 0xe0) {
           pos += 2;
         } else if (eventType === 0xc0 || eventType === 0xd0) {
@@ -600,36 +653,35 @@ function parseMidiFile(buffer: ArrayBuffer): {
 
   rawEvents.sort((a, b) => a.tick - b.tick);
 
-  const activeStarts = new Map<string, number>();
+  const activeStarts = new Map<string, { tick: number; velocity: number }>();
   const parsed: MidiRollNote[] = [];
 
   for (const ev of rawEvents) {
-    let folded = ev.noteNum;
-    while (folded < SPRITE_LOW_MIDI) folded += 12;
-    while (folded > SPRITE_HIGH_MIDI) folded -= 12;
-
+    const folded = foldMidiToSpriteRange(ev.noteNum);
     const matchedKey = ROLL_KEYS_ASC.find((k) => k.midiNum === folded);
     if (!matchedKey) continue;
 
     const mapKey = `${ev.channel}-${ev.noteNum}`;
 
     if (ev.on) {
-      activeStarts.set(mapKey, ev.tick);
+      activeStarts.set(mapKey, { tick: ev.tick, velocity: ev.velocity });
     } else if (activeStarts.has(mapKey)) {
-      const startTick = activeStarts.get(mapKey)!;
+      const started = activeStarts.get(mapKey)!;
       activeStarts.delete(mapKey);
 
-      const startStep = Math.round(startTick / ticksPer32nd);
+      const startStep = Math.round(started.tick / ticksPer32nd);
       if (startStep >= TOTAL_STEPS) continue;
 
-      const rawSteps = Math.max(1, Math.round((ev.tick - startTick) / ticksPer32nd));
+      const rawSteps = Math.max(1, Math.round((ev.tick - started.tick) / ticksPer32nd));
       const durationSteps = Math.min(TOTAL_STEPS - startStep, Math.min(128, rawSteps));
+      const normalizedVelocity = Math.max(0.15, Math.min(1, started.velocity / 127));
 
       parsed.push({
         id: `imp-${parsed.length}-${startStep}-${matchedKey.note}`,
         note: matchedKey.note,
         step: startStep,
         durationSteps,
+        velocity: normalizedVelocity,
       });
     }
   }
@@ -723,7 +775,7 @@ function LogicPianoRoll({
   currentStep: number | null;
   onSeekStep: (step: number) => void;
   activeNotes: string[];
-  onTriggerNote: (noteName: string, durationSec: number) => void;
+  onTriggerNote: (noteName: string, durationSec: number, velocity?: number) => void;
   importedMidiName: string | null;
   onImportMidiBuffer: (buffer: ArrayBuffer, filename: string) => void;
   onClickImportButton: () => void;
@@ -912,7 +964,7 @@ function LogicPianoRoll({
 
         if (nextRowIdx !== lastAuditionedRow) {
           lastAuditionedRow = nextRowIdx;
-          onTriggerNote(ROLL_ROWS[nextRowIdx].note, 0.22);
+          onTriggerNote(ROLL_ROWS[nextRowIdx].note, 0.22, note.velocity ?? 0.9);
         }
 
         setRollNotes((prev) =>
@@ -1038,12 +1090,13 @@ function LogicPianoRoll({
         note: row.note,
         step,
         durationSteps: clampedDuration,
+        velocity: 0.9,
       };
 
       setRollNotes((prev) => [...prev, newNote]);
       setSelectedNoteIds([newNote.id]);
       onUserEditedNotes();
-      onTriggerNote(row.note, 0.35);
+      onTriggerNote(row.note, 0.35, 0.9);
     };
 
     window.addEventListener("mousemove", onMove);
@@ -1385,7 +1438,7 @@ function LogicPianoRoll({
                       key={row.note}
                       onPointerDown={(e) => {
                         e.preventDefault();
-                        onTriggerNote(row.note, 0.35);
+                        onTriggerNote(row.note, 0.35, 0.9);
                       }}
                       style={{ height: `${rowHeight}px` }}
                       className={`w-full px-1.5 text-[9px] font-mono flex items-center justify-between border-b transition-colors touch-none ${
@@ -1448,6 +1501,7 @@ function LogicPianoRoll({
                   const rowIdx = rowIndexMap.get(n.note);
                   if (rowIdx === undefined) return null;
                   const isSelected = selectedSet.has(n.id);
+                  const velOpacity = Math.max(0.55, Math.min(1, n.velocity ?? 0.9));
 
                   return (
                     <div
@@ -1471,8 +1525,9 @@ function LogicPianoRoll({
                         top: `${rowIdx * rowHeight + 1}px`,
                         width: `${Math.max(stepWidth - 2, n.durationSteps * stepWidth - 2)}px`,
                         height: `${rowHeight - 2}px`,
+                        opacity: isSelected ? 1 : velOpacity,
                       }}
-                      title={`${n.note} • Drag note to move, drag right edge to resize, double-click or right-click to delete`}
+                      title={`${n.note} (vel ${Math.round((n.velocity ?? 0.9) * 127)}) • Drag note to move, drag right edge to resize, double-click or right-click to delete`}
                       className={`absolute z-10 rounded-[4px] flex items-center justify-between pl-1.5 pr-1 cursor-grab active:cursor-grabbing shadow-sm transition-shadow ${
                         isSelected
                           ? "bg-gradient-to-r from-cyan-400 to-blue-500 ring-1 ring-white text-slate-950 font-bold"
@@ -1627,10 +1682,7 @@ export default function ProdPresetsMarketplace() {
 
   const pianoKeys = useMemo(() => {
     return BASE_PIANO_KEYS.map((k) => {
-      const shiftedMidi = Math.min(
-        SPRITE_HIGH_MIDI,
-        Math.max(SPRITE_LOW_MIDI, k.baseMidi + octaveShift * 12)
-      );
+      const shiftedMidi = foldMidiToSpriteRange(k.baseMidi + octaveShift * 12);
       return {
         ...k,
         midiNum: shiftedMidi,
@@ -1970,13 +2022,14 @@ export default function ProdPresetsMarketplace() {
         if (!res.ok) throw new Error("MIDI fetch failed");
         const buffer = await res.arrayBuffer();
         const { notes, detectedBpm } = parseMidiFile(buffer);
-        setRollNotes(notes);
+        const keyMatchedNotes = transposeNotesToKey(notes, asset.musicalKey);
+        setRollNotes(keyMatchedNotes);
         if (detectedBpm) {
           setRollBpm(detectedBpm);
         } else if (asset.bpm) {
           setRollBpm(asset.bpm);
         }
-        setIsPresetMidiLocked(notes.length > 0);
+        setIsPresetMidiLocked(keyMatchedNotes.length > 0);
         setIsCustomUserMidi(false);
       } catch {
         setRollNotes([]);
@@ -2482,12 +2535,12 @@ export default function ProdPresetsMarketplace() {
   );
 
   const triggerTimedNote = useCallback(
-    async (noteName: string, durationSec: number) => {
+    async (noteName: string, durationSec: number, velocity = 0.9) => {
       if (!activeAsset || loadedAssetIdRef.current !== activeAsset.id) return;
       await Tone.start();
       if (spriteBufferRef.current && isSpriteReady) {
         rampGain(samplerGainRef.current, 1, 0.005);
-        triggerSpriteSlice(noteName, 0.9, durationSec);
+        triggerSpriteSlice(noteName, velocity, durationSec);
       }
     },
     [activeAsset, isSpriteReady, rampGain, triggerSpriteSlice]
@@ -2495,35 +2548,46 @@ export default function ProdPresetsMarketplace() {
 
   useEffect(() => {
     if (!isRollPlaying) {
+      Tone.Transport.stop();
+      Tone.Transport.cancel();
       setCurrentStep(null);
       return;
     }
 
     rampGain(samplerGainRef.current, 1, 0.005);
-    const stepMs = (60 / rollBpm / 8) * 1000;
+    Tone.Transport.stop();
+    Tone.Transport.cancel();
+    Tone.Transport.bpm.value = rollBpm;
 
-    const tick = () => {
+    const stepMs = (60 / rollBpm / 8) * 1000;
+    const eventId = Tone.Transport.scheduleRepeat((time) => {
       const activeStep = playheadStepRef.current % TOTAL_STEPS;
-      setCurrentStep(activeStep);
+      Tone.Draw.schedule(() => {
+        setCurrentStep(activeStep);
+      }, time);
 
       const notesAtStep = rollNotes.filter((n) => n.step === activeStep);
       const activeNames: string[] = [];
 
       for (const item of notesAtStep) {
         const durSec = Math.max(0.06, (item.durationSteps * stepMs) / 1000);
-        triggerTimedNote(item.note, durSec);
+        void triggerTimedNote(item.note, durSec, item.velocity ?? 0.9);
         activeNames.push(item.note);
       }
 
-      setActiveNotes(activeNames);
-      playheadStepRef.current = (activeStep + 1) % TOTAL_STEPS;
-    };
+      Tone.Draw.schedule(() => {
+        setActiveNotes(activeNames);
+      }, time);
 
-    tick();
-    const interval = setInterval(tick, stepMs);
+      playheadStepRef.current = (activeStep + 1) % TOTAL_STEPS;
+    }, "32n");
+
+    Tone.Transport.start();
 
     return () => {
-      clearInterval(interval);
+      Tone.Transport.clear(eventId);
+      Tone.Transport.stop();
+      Tone.Transport.cancel();
       stopSamplerAudio();
       setCurrentStep(null);
     };
@@ -2543,7 +2607,8 @@ export default function ProdPresetsMarketplace() {
       return;
     }
     stopPreviewAudio();
-    setRollNotes(notes);
+    const keyMatchedNotes = transposeNotesToKey(notes, activeAsset?.musicalKey);
+    setRollNotes(keyMatchedNotes);
     setIsCustomUserMidi(true);
     setIsPresetMidiLocked(false);
     setBpmDisclaimer(null);
@@ -3051,7 +3116,6 @@ export default function ProdPresetsMarketplace() {
         score += tagWeights.get(tag.toLowerCase()) ?? 0;
       }
       score += Math.min(3, (item.unlockCount ?? 0) * 0.25);
-      // Deterministic variety offset distinct from Popular and Newest
       score += stableHash(`fy:${item.id}`) / 1000;
       if (ownedSet.has(item.id)) {
         score -= 100;
@@ -4739,9 +4803,9 @@ export default function ProdPresetsMarketplace() {
                   setCurrentStep(step);
                 }}
                 activeNotes={activeNotes}
-                onTriggerNote={(noteName, dur) => {
+                onTriggerNote={(noteName, dur, vel) => {
                   stopPreviewAudio();
-                  triggerTimedNote(noteName, dur);
+                  void triggerTimedNote(noteName, dur, vel);
                 }}
                 importedMidiName={importedMidiName}
                 onImportMidiBuffer={handleImportMidiBuffer}
