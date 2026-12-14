@@ -433,6 +433,7 @@ const SPRITE_HIGH_MIDI = 84;
 const SPRITE_NOTE_COUNT = 49;
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const FAST_CUT_SEC = 0.015;
+const TIMED_NOTE_ANTI_CLICK_SEC = 0.03;
 const PREVIEW_FADE_OUT_TC = 0.03;
 const PREVIEW_FADE_IN_TC = 0.025;
 
@@ -530,7 +531,6 @@ function transposeNotesToKey(notes: MidiRollNote[], musicalKey?: string | null):
     return notes;
   }
 
-  // Normalize shift into [-6, +6] semitones so octave register stays natural
   const signedShift = targetOffset > 6 ? targetOffset - 12 : targetOffset;
 
   return notes.map((n) => {
@@ -688,7 +688,6 @@ function parseMidiFile(buffer: ArrayBuffer): {
 
   const cappedNotes = parsed.slice(0, 512);
 
-  // Move MIDI patterns starting on Bar 5 back to Bar 1
   if (cappedNotes.length > 0) {
     const earliestStep = Math.min(...cappedNotes.map((n) => n.step));
     const barFiveStartStep = 4 * STEPS_PER_BAR;
@@ -701,8 +700,6 @@ function parseMidiFile(buffer: ArrayBuffer): {
     }
   }
 
-  // Legato-style gap fill: close short 32nd-note gaps (1-2 steps) up to the next note start
-  // without adding extra release beyond the note's duration
   if (cappedNotes.length > 1) {
     const sorted = [...cappedNotes].sort((a, b) => a.step - b.step);
     for (let i = 0; i < sorted.length - 1; i++) {
@@ -747,6 +744,7 @@ function LogicPianoRoll({
   isPresetMidiLocked,
   bpmDisclaimer,
   onAttemptLockedBpm,
+  onUnlockBpm,
   isRollPlaying,
   onTogglePlay,
   currentStep,
@@ -756,9 +754,6 @@ function LogicPianoRoll({
   importedMidiName,
   onImportMidiBuffer,
   onClickImportButton,
-  isCustomUserMidi,
-  hasPresetMidi,
-  onResetToPresetMidi,
   onUserEditedNotes,
   onClearNotes,
   onClose,
@@ -770,6 +765,7 @@ function LogicPianoRoll({
   isPresetMidiLocked: boolean;
   bpmDisclaimer: string | null;
   onAttemptLockedBpm: () => void;
+  onUnlockBpm: () => void;
   isRollPlaying: boolean;
   onTogglePlay: () => void;
   currentStep: number | null;
@@ -779,9 +775,6 @@ function LogicPianoRoll({
   importedMidiName: string | null;
   onImportMidiBuffer: (buffer: ArrayBuffer, filename: string) => void;
   onClickImportButton: () => void;
-  isCustomUserMidi: boolean;
-  hasPresetMidi: boolean;
-  onResetToPresetMidi: () => void;
   onUserEditedNotes: () => void;
   onClearNotes: () => void;
   onClose: () => void;
@@ -1238,7 +1231,7 @@ function LogicPianoRoll({
                 }}
                 title={
                   isPresetMidiLocked
-                    ? "Preset preview will sound best at this BPM. Clear current MIDI to change BPM."
+                    ? "Preset Preview will sound best at this BPM. If you’d like to change it, click “Unlock BPM”."
                     : "Type BPM (40–240) and press Enter"
                 }
                 className={`w-14 px-2 py-1 rounded-md border text-xs font-mono text-center outline-none focus:border-blue-500 ${
@@ -1275,17 +1268,6 @@ function LogicPianoRoll({
               <span className="px-2 py-1 rounded-md text-[11px] font-mono font-semibold bg-cyan-500/15 border border-cyan-500/35 text-cyan-300">
                 {selectedNoteIds.length} selected
               </span>
-            )}
-
-            {isCustomUserMidi && hasPresetMidi && (
-              <button
-                onClick={onResetToPresetMidi}
-                title="Reload this preset's original MIDI file"
-                className="px-2 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25 transition-colors"
-              >
-                <UiIcon name="reset" className="w-3 h-3" />
-                <span>Preset MIDI</span>
-              </button>
             )}
           </div>
 
@@ -1364,13 +1346,10 @@ function LogicPianoRoll({
           <div className="px-3 py-2 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-200 text-xs flex flex-wrap items-center justify-between gap-2">
             <span>{bpmDisclaimer}</span>
             <button
-              onClick={() => {
-                onClearNotes();
-                setSelectedNoteIds([]);
-              }}
+              onClick={onUnlockBpm}
               className="px-2.5 py-1 rounded-md bg-amber-500/25 hover:bg-amber-500/40 text-amber-100 font-semibold text-[11px] transition-colors"
             >
-              Clear MIDI &amp; Unlock BPM
+              Unlock BPM
             </button>
           </div>
         )}
@@ -1655,7 +1634,6 @@ export default function ProdPresetsMarketplace() {
   const sustainedNotesRef = useRef<Set<string>>(new Set());
 
   const [pianoRollOpen, setPianoRollOpen] = useState(false);
-  const [isCustomUserMidi, setIsCustomUserMidi] = useState<boolean>(false);
   const [isPresetMidiLocked, setIsPresetMidiLocked] = useState<boolean>(false);
   const [bpmDisclaimer, setBpmDisclaimer] = useState<string | null>(null);
   const [rollNotes, setRollNotes] = useState<MidiRollNote[]>([]);
@@ -2003,47 +1981,23 @@ export default function ProdPresetsMarketplace() {
     }
   }, [activeTab, selectedPack]);
 
-  const loadPresetMidi = useCallback(
-    async (asset: AudioAsset) => {
-      setBpmDisclaimer(null);
-      setImportedMidiName(null);
-      playheadStepRef.current = 0;
-
-      const midiUrl = getPublicStorageUrl(asset.midiPath);
-      if (!midiUrl) {
-        setRollNotes([]);
-        setIsPresetMidiLocked(false);
-        setIsCustomUserMidi(false);
-        return;
-      }
-
-      try {
-        const res = await fetch(midiUrl);
-        if (!res.ok) throw new Error("MIDI fetch failed");
-        const buffer = await res.arrayBuffer();
-        const { notes, detectedBpm } = parseMidiFile(buffer);
-        const keyMatchedNotes = transposeNotesToKey(notes, asset.musicalKey);
-        setRollNotes(keyMatchedNotes);
-        if (detectedBpm) {
-          setRollBpm(detectedBpm);
-        } else if (asset.bpm) {
-          setRollBpm(asset.bpm);
-        }
-        setIsPresetMidiLocked(keyMatchedNotes.length > 0);
-        setIsCustomUserMidi(false);
-      } catch {
-        setRollNotes([]);
-        setIsPresetMidiLocked(false);
-        setIsCustomUserMidi(false);
-      }
-    },
-    [getPublicStorageUrl]
-  );
+  const initializeBlankPianoRoll = useCallback((asset: AudioAsset) => {
+    setBpmDisclaimer(null);
+    setImportedMidiName(null);
+    playheadStepRef.current = 0;
+    setRollNotes([]);
+    if (asset.bpm) {
+      setRollBpm(asset.bpm);
+      setIsPresetMidiLocked(true);
+    } else {
+      setIsPresetMidiLocked(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!activeAsset) return;
-    loadPresetMidi(activeAsset);
-  }, [activeAsset?.id, loadPresetMidi]);
+    initializeBlankPianoRoll(activeAsset);
+  }, [activeAsset?.id, initializeBlankPianoRoll]);
 
   useEffect(() => {
     const el = mobileAudioRef.current;
@@ -2472,7 +2426,7 @@ export default function ProdPresetsMarketplace() {
       const maxPlayable = Math.max(0.08, sliceDuration - 0.02);
 
       const isPercOrBass = isDrumOrBassAsset(activeAsset);
-      const releaseSec = isPercOrBass
+      const heldReleaseSec = isPercOrBass
         ? 0.015
         : Math.min(1.05, Math.max(0.32, 0.25 + (envelope / 100) * 0.75));
       const now = Tone.now();
@@ -2494,12 +2448,18 @@ export default function ProdPresetsMarketplace() {
       const gain = new Tone.Gain(peakGain).connect(samplerGainRef.current);
       const source = new Tone.ToneBufferSource({
         url: buffer,
-        fadeOut: isPercOrBass ? 0.015 : Math.min(0.04, releaseSec * 0.2),
+        fadeOut: durationSec !== undefined
+          ? TIMED_NOTE_ANTI_CLICK_SEC
+          : isPercOrBass
+          ? 0.015
+          : Math.min(0.04, heldReleaseSec * 0.2),
       }).connect(gain);
 
       if (durationSec !== undefined) {
-        const holdEnd = Math.min(maxPlayable - 0.02, Math.max(0.03, durationSec));
-        const totalDur = Math.min(maxPlayable, Math.max(holdEnd + 0.015, holdEnd + releaseSec));
+        // Tiny anti-click release tail (30ms) so notes end cleanly without clicking or swelling
+        const antiClickTail = isPercOrBass ? 0.015 : TIMED_NOTE_ANTI_CLICK_SEC;
+        const holdEnd = Math.min(maxPlayable - antiClickTail, Math.max(0.025, durationSec));
+        const totalDur = Math.min(maxPlayable, holdEnd + antiClickTail);
 
         gain.gain.setValueAtTime(peakGain, now);
         gain.gain.setValueAtTime(peakGain, now + holdEnd);
@@ -2609,7 +2569,6 @@ export default function ProdPresetsMarketplace() {
     stopPreviewAudio();
     const keyMatchedNotes = transposeNotesToKey(notes, activeAsset?.musicalKey);
     setRollNotes(keyMatchedNotes);
-    setIsCustomUserMidi(true);
     setIsPresetMidiLocked(false);
     setBpmDisclaimer(null);
     if (detectedBpm) {
@@ -4792,9 +4751,13 @@ export default function ProdPresetsMarketplace() {
                 bpmDisclaimer={bpmDisclaimer}
                 onAttemptLockedBpm={() =>
                   setBpmDisclaimer(
-                    "Preset preview will sound best at this BPM. If you'd like to change it, try clearing current MIDI."
+                    "Preset Preview will sound best at this BPM. If you’d like to change it, click “Unlock BPM”"
                   )
                 }
+                onUnlockBpm={() => {
+                  setIsPresetMidiLocked(false);
+                  setBpmDisclaimer(null);
+                }}
                 isRollPlaying={isRollPlaying}
                 onTogglePlay={() => void togglePianoRollPlayback()}
                 currentStep={currentStep}
@@ -4810,18 +4773,11 @@ export default function ProdPresetsMarketplace() {
                 importedMidiName={importedMidiName}
                 onImportMidiBuffer={handleImportMidiBuffer}
                 onClickImportButton={() => midiFileInputRef.current?.click()}
-                isCustomUserMidi={isCustomUserMidi}
-                hasPresetMidi={!!activeAsset.midiPath}
-                onResetToPresetMidi={() => {
-                  stopAllAudio();
-                  loadPresetMidi(activeAsset);
-                }}
-                onUserEditedNotes={() => setIsCustomUserMidi(true)}
+                onUserEditedNotes={() => {}}
                 onClearNotes={() => {
                   stopAllAudio();
                   setRollNotes([]);
                   setImportedMidiName(null);
-                  setIsCustomUserMidi(true);
                   setIsPresetMidiLocked(false);
                   setBpmDisclaimer(null);
                 }}
