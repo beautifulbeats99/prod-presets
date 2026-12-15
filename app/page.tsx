@@ -3598,7 +3598,7 @@ export default function ProdPresetsMarketplace() {
         !showSynthDeck ? "pb-12" : isPianoRollVisible ? "pb-[430px]" : "pb-44 md:pb-48"
       } ${
         isSubscriberHome
-          ? "bg-gradient-to-b from-[#101422] via-[#0b0d14] to-[#09090b]"
+          ? "bg-gradient-to-b from-[#09090b] via-[#0d1220] to-[#09090b]"
           : "bg-[#09090b]"
       } text-zinc-100`}
     >
@@ -3821,7 +3821,13 @@ export default function ProdPresetsMarketplace() {
       </aside>
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-20 backdrop-blur-xl border-b bg-[#09090b]/85 border-white/[0.06]">
+        <header
+          className={`sticky top-0 z-20 ${
+            isSubscriberHome
+              ? "bg-gradient-to-b from-[#09090b] via-[#09090b]/90 to-transparent backdrop-blur-md"
+              : "backdrop-blur-xl border-b bg-[#09090b]/90 border-white/[0.06]"
+          }`}
+        >
           <div
             className={`${
               isSubscriberHome ? "max-w-none px-4 sm:px-8 h-20" : "max-w-7xl px-3 sm:px-7 h-16"
@@ -3868,12 +3874,12 @@ export default function ProdPresetsMarketplace() {
                     setPianoRollOpen(false);
                     setActiveTab("Home");
                   }}
-                  className="shrink-0 group"
+                  className="shrink-0 group overflow-hidden rounded-lg"
                 >
                   <img
                     src="/logo-wide.png"
                     alt="Virtual Presets"
-                    className="h-10 sm:h-11 w-auto rounded-lg object-contain transition-opacity group-hover:opacity-90"
+                    className="h-11 sm:h-12 w-auto scale-110 origin-left object-contain transition-opacity group-hover:opacity-90"
                   />
                 </button>
 
@@ -4069,11 +4075,11 @@ export default function ProdPresetsMarketplace() {
           )}
 
           {activeTab === "Home" && user && (
-            <div className="relative space-y-12">
-              <div className="pointer-events-none fixed inset-x-0 top-16 h-[560px] bg-gradient-to-b from-blue-600/15 via-cyan-500/[0.06] to-transparent blur-2xl -z-0" />
+            <div className="relative space-y-10">
+              <div className="pointer-events-none fixed inset-x-0 top-0 h-[620px] bg-gradient-to-b from-[#09090b] via-blue-600/18 to-transparent blur-2xl -z-0" />
 
               {/* Borderless Centered Subscriber Search Hero */}
-              <section className="relative z-10 px-4 py-14 sm:px-10 sm:py-20 lg:py-24 min-h-[380px] sm:min-h-[430px] flex items-center justify-center">
+              <section className="relative z-10 px-4 py-12 sm:px-10 sm:py-16 lg:py-20 min-h-[340px] sm:min-h-[380px] flex items-center justify-center">
                 <div className="relative z-10 w-full max-w-5xl mx-auto text-center space-y-6">
                   <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.08] sm:whitespace-nowrap">
                     Find your sound.{" "}
@@ -4139,7 +4145,49 @@ export default function ProdPresetsMarketplace() {
                 </div>
               </section>
 
-              {/* Revolving Sound Designer Carousel Directly Below Hero */}
+              {/* Three Ways to Preview a Preset */}
+              <section
+                aria-label="Ways to Preview Presets"
+                className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-3.5"
+              >
+                <div className="p-4 rounded-2xl bg-white/[0.03] hover:bg-white/[0.05] transition-colors flex items-start gap-3.5">
+                  <div className="w-9 h-9 rounded-xl bg-blue-600/20 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5">
+                    <UiIcon name="sliders" className="w-4 h-4" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <div className="text-sm font-bold text-white">Connect your MIDI</div>
+                    <p className="text-xs text-zinc-400 leading-relaxed">
+                      Plug in a USB MIDI controller and play any preset live in your browser.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-white/[0.03] hover:bg-white/[0.05] transition-colors flex items-start gap-3.5">
+                  <div className="w-9 h-9 rounded-xl bg-blue-600/20 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5">
+                    <UiIcon name="piano" className="w-4 h-4" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <div className="text-sm font-bold text-white">Piano Roll</div>
+                    <p className="text-xs text-zinc-400 leading-relaxed">
+                      Draw notes, adjust BPM, or import a .MID file to audition melodies on loop.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-white/[0.03] hover:bg-white/[0.05] transition-colors flex items-start gap-3.5">
+                  <div className="w-9 h-9 rounded-xl bg-blue-600/20 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5">
+                    <UiIcon name="monitor" className="w-4 h-4" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <div className="text-sm font-bold text-white">Keyboard keys</div>
+                    <p className="text-xs text-zinc-400 leading-relaxed">
+                      Use your computer keyboard or click the on-screen keys right away.
+                    </p>
+                  </div>
+                </div>
+              </section>
+
+              {/* Revolving Sound Designer Carousel Directly Below Preview Ways */}
               <div className="relative z-10">{renderProducerCarousel(true)}</div>
 
               {/* Popular Packs Section */}
