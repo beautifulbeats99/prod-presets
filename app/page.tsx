@@ -3380,11 +3380,15 @@ export default function ProdPresetsMarketplace() {
     );
   };
 
-  const renderProducerCarousel = () => (
+  const renderProducerCarousel = (borderless = false) => (
     <section
       id="producers"
       aria-label="Sound Designers"
-      className="rounded-3xl border py-6 sm:py-8 space-y-5 overflow-hidden bg-white/[0.02] border-white/[0.08]"
+      className={
+        borderless
+          ? "py-4 sm:py-6 space-y-5 overflow-hidden"
+          : "rounded-3xl border py-6 sm:py-8 space-y-5 overflow-hidden bg-white/[0.02] border-white/[0.08]"
+      }
     >
       <style>{`
         @keyframes vpMarqueeStream {
@@ -3405,7 +3409,7 @@ export default function ProdPresetsMarketplace() {
         }
       `}</style>
 
-      <div className="px-6 sm:px-8 space-y-1.5">
+      <div className={borderless ? "px-1 sm:px-2 space-y-1.5" : "px-6 sm:px-8 space-y-1.5"}>
         <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
           NOT JUST RANDOM SOUNDS…
         </h2>
@@ -3415,14 +3419,20 @@ export default function ProdPresetsMarketplace() {
       </div>
 
       <div className="relative w-full overflow-hidden">
-        <div className="pointer-events-none absolute inset-y-0 left-0 w-8 sm:w-14 bg-gradient-to-r from-[#0c0e13] to-transparent z-10" />
-        <div className="pointer-events-none absolute inset-y-0 right-0 w-8 sm:w-14 bg-gradient-to-l from-[#0c0e13] to-transparent z-10" />
+        {!borderless && (
+          <>
+            <div className="pointer-events-none absolute inset-y-0 left-0 w-8 sm:w-14 bg-gradient-to-r from-[#0c0e13] to-transparent z-10" />
+            <div className="pointer-events-none absolute inset-y-0 right-0 w-8 sm:w-14 bg-gradient-to-l from-[#0c0e13] to-transparent z-10" />
+          </>
+        )}
 
-        <div className="vp-stream-row flex flex-row flex-nowrap items-stretch gap-5 px-4 sm:px-6">
+        <div className="vp-stream-row flex flex-row flex-nowrap items-stretch gap-5 px-2 sm:px-4">
           {[...PRODUCER_STREAM_IMAGES, ...PRODUCER_STREAM_IMAGES].map((item, index) => (
             <div
               key={`${item.id}-${index}`}
-              className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[355px] lg:h-[355px] shrink-0 rounded-2xl overflow-hidden border border-white/[0.08] bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-lg`}
+              className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[355px] lg:h-[355px] shrink-0 rounded-2xl overflow-hidden bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-lg ${
+                borderless ? "" : "border border-white/[0.08]"
+              }`}
             >
               {item.imageUrl ? (
                 <img
@@ -3586,7 +3596,11 @@ export default function ProdPresetsMarketplace() {
     <div
       className={`min-h-screen flex transition-colors duration-200 ${
         !showSynthDeck ? "pb-12" : isPianoRollVisible ? "pb-[430px]" : "pb-44 md:pb-48"
-      } bg-[#09090b] text-zinc-100`}
+      } ${
+        isSubscriberHome
+          ? "bg-gradient-to-b from-[#101422] via-[#0b0d14] to-[#09090b]"
+          : "bg-[#09090b]"
+      } text-zinc-100`}
     >
       <audio
         ref={mobileAudioRef}
@@ -3807,7 +3821,7 @@ export default function ProdPresetsMarketplace() {
       </aside>
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-20 backdrop-blur-xl border-b bg-[#09090b]/90 border-white/[0.06]">
+        <header className="sticky top-0 z-20 backdrop-blur-xl border-b bg-[#09090b]/85 border-white/[0.06]">
           <div
             className={`${
               isSubscriberHome ? "max-w-none px-4 sm:px-8 h-20" : "max-w-7xl px-3 sm:px-7 h-16"
@@ -4055,12 +4069,11 @@ export default function ProdPresetsMarketplace() {
           )}
 
           {activeTab === "Home" && user && (
-            <div className="space-y-10">
-              {/* Compact Single-Line Subscriber Search Hero */}
-              <section className="relative rounded-3xl border overflow-hidden px-5 py-14 sm:px-10 sm:py-20 lg:py-24 min-h-[380px] sm:min-h-[430px] flex items-center justify-center bg-gradient-to-b from-[#101422] via-[#0b0d14] to-[#09090b] border-white/[0.08]">
-                <div className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[620px] h-72 rounded-full bg-blue-600/18 blur-3xl" />
-                <div className="pointer-events-none absolute -bottom-24 right-1/4 w-72 h-72 rounded-full bg-cyan-500/12 blur-3xl" />
+            <div className="relative space-y-12">
+              <div className="pointer-events-none fixed inset-x-0 top-16 h-[560px] bg-gradient-to-b from-blue-600/15 via-cyan-500/[0.06] to-transparent blur-2xl -z-0" />
 
+              {/* Borderless Centered Subscriber Search Hero */}
+              <section className="relative z-10 px-4 py-14 sm:px-10 sm:py-20 lg:py-24 min-h-[380px] sm:min-h-[430px] flex items-center justify-center">
                 <div className="relative z-10 w-full max-w-5xl mx-auto text-center space-y-6">
                   <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.08] sm:whitespace-nowrap">
                     Find your sound.{" "}
@@ -4127,11 +4140,11 @@ export default function ProdPresetsMarketplace() {
               </section>
 
               {/* Revolving Sound Designer Carousel Directly Below Hero */}
-              {renderProducerCarousel()}
+              <div className="relative z-10">{renderProducerCarousel(true)}</div>
 
               {/* Popular Packs Section */}
               {packs.length > 0 && (
-                <section className="space-y-3">
+                <section className="relative z-10 space-y-3">
                   <div className="flex items-center justify-between">
                     <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
                       Popular Packs
@@ -4151,7 +4164,7 @@ export default function ProdPresetsMarketplace() {
               )}
 
               {/* New Releases Ready to Audition */}
-              <section className="space-y-3">
+              <section className="relative z-10 space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
                     New Releases — Tap Any Preset to Audition
@@ -4509,7 +4522,7 @@ export default function ProdPresetsMarketplace() {
               </section>
 
               {/* Continuous Revolving Image Stream Below Membership */}
-              {renderProducerCarousel()}
+              {renderProducerCarousel(false)}
             </div>
           )}
 
@@ -4639,7 +4652,7 @@ export default function ProdPresetsMarketplace() {
           )}
 
           {/* Clean Legal & Support Footer */}
-          <div className="pt-8 border-t border-white/[0.07] flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-zinc-500">
+          <div className="relative z-10 pt-8 border-t border-white/[0.07] flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-zinc-500">
             <div>© {new Date().getFullYear()} Virtual Presets. All rights reserved.</div>
             <div className="flex flex-wrap items-center justify-center gap-4">
               <button
