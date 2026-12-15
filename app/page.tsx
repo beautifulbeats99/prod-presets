@@ -3808,7 +3808,11 @@ export default function ProdPresetsMarketplace() {
 
       <div className="flex-1 min-w-0 flex flex-col">
         <header className="sticky top-0 z-20 backdrop-blur-xl border-b bg-[#09090b]/90 border-white/[0.06]">
-          <div className="max-w-7xl mx-auto px-3 sm:px-7 h-16 flex items-center justify-between gap-2 sm:gap-4">
+          <div
+            className={`${
+              isSubscriberHome ? "max-w-none px-4 sm:px-8 h-20" : "max-w-7xl px-3 sm:px-7 h-16"
+            } mx-auto flex items-center justify-between gap-2 sm:gap-4`}
+          >
             <div className="flex md:hidden items-center gap-2 min-w-0">
               <button
                 type="button"
@@ -3841,7 +3845,7 @@ export default function ProdPresetsMarketplace() {
             </div>
 
             {isSubscriberHome && (
-              <div className="hidden md:flex items-center gap-6 min-w-0">
+              <div className="hidden md:flex items-center gap-7 min-w-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -3855,11 +3859,11 @@ export default function ProdPresetsMarketplace() {
                   <img
                     src="/logo-wide.png"
                     alt="Virtual Presets"
-                    className="h-8 w-auto rounded-md object-contain transition-opacity group-hover:opacity-90"
+                    className="h-10 sm:h-11 w-auto rounded-lg object-contain transition-opacity group-hover:opacity-90"
                   />
                 </button>
 
-                <nav className="flex items-center gap-1">
+                <nav className="flex items-center gap-2">
                   {navItems.map((item) => {
                     const active = activeTab === item.label;
                     return (
@@ -3874,15 +3878,15 @@ export default function ProdPresetsMarketplace() {
                           }
                           setActiveTab(item.label);
                         }}
-                        className={`px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-2 transition-colors ${
+                        className={`px-4 py-2 rounded-xl text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap ${
                           active
-                            ? "text-white font-semibold bg-white/[0.07]"
+                            ? "text-white font-semibold bg-white/[0.08]"
                             : "text-zinc-400 hover:text-white hover:bg-white/[0.04]"
                         }`}
                       >
                         <span>{item.label}</span>
                         {item.label === "My Library" && (
-                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.07] text-zinc-300">
+                          <span className="text-[11px] font-mono px-1.5 py-0.5 rounded-md bg-white/[0.07] text-zinc-300">
                             {ownedIds.length}
                           </span>
                         )}
@@ -3993,7 +3997,7 @@ export default function ProdPresetsMarketplace() {
           )}
         </header>
 
-        <main className="max-w-7xl w-full mx-auto px-4 sm:px-7 py-6 space-y-12">
+        <main className="max-w-7xl w-full mx-auto px-4 sm:px-7 py-6 space-y-10">
           {checkoutBanner && (
             <div
               className={`rounded-xl border px-4 py-3 flex items-center justify-between text-xs font-medium ${
@@ -4051,49 +4055,49 @@ export default function ProdPresetsMarketplace() {
           )}
 
           {activeTab === "Home" && user && (
-            <div className="space-y-12">
-              {/* Large Centered Subscriber Search Hero */}
-              <section className="relative rounded-3xl border overflow-hidden px-5 py-24 sm:px-12 sm:py-32 lg:py-40 min-h-[520px] sm:min-h-[600px] flex items-center justify-center bg-gradient-to-b from-[#101422] via-[#0b0d14] to-[#09090b] border-white/[0.08]">
-                <div className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[680px] h-80 rounded-full bg-blue-600/18 blur-3xl" />
-                <div className="pointer-events-none absolute -bottom-28 right-1/4 w-80 h-80 rounded-full bg-cyan-500/12 blur-3xl" />
+            <div className="space-y-10">
+              {/* Compact Single-Line Subscriber Search Hero */}
+              <section className="relative rounded-3xl border overflow-hidden px-5 py-14 sm:px-10 sm:py-20 lg:py-24 min-h-[380px] sm:min-h-[430px] flex items-center justify-center bg-gradient-to-b from-[#101422] via-[#0b0d14] to-[#09090b] border-white/[0.08]">
+                <div className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[620px] h-72 rounded-full bg-blue-600/18 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-24 right-1/4 w-72 h-72 rounded-full bg-cyan-500/12 blur-3xl" />
 
-                <div className="relative z-10 w-full max-w-3xl mx-auto text-center space-y-8">
-                  <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-white leading-[1.05]">
+                <div className="relative z-10 w-full max-w-5xl mx-auto text-center space-y-6">
+                  <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.08] sm:whitespace-nowrap">
                     Find your sound.{" "}
                     <span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
                       Start creating.
                     </span>
                   </h1>
 
-                  {/* Large Pill Search Bar */}
+                  {/* Pill Search Bar */}
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
                       setSelectedPack(null);
                       setActiveTab("Presets");
                     }}
-                    className="relative max-w-2xl mx-auto"
+                    className="relative max-w-xl mx-auto"
                   >
-                    <span className="absolute left-6 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none">
-                      <UiIcon name="search" className="w-4 h-4 sm:w-5 sm:h-5" />
+                    <span className="absolute left-5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none">
+                      <UiIcon name="search" className="w-4 h-4" />
                     </span>
                     <input
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder='Search "Analog Lab keys", "Serum bass", or any pack...'
-                      className="w-full pl-14 pr-32 py-4 sm:py-5 rounded-full text-sm sm:text-base outline-none border bg-[#12151e]/95 border-white/[0.12] text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 shadow-2xl transition-all"
+                      className="w-full pl-12 pr-28 py-3.5 sm:py-4 rounded-full text-xs sm:text-sm outline-none border bg-[#12151e]/95 border-white/[0.12] text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 shadow-xl transition-all"
                     />
                     <button
                       type="submit"
-                      className="absolute right-2 top-1/2 -translate-y-1/2 px-6 py-3 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold shadow-sm shadow-blue-600/30 transition-colors"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 px-5 py-2.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold shadow-sm shadow-blue-600/30 transition-colors"
                     >
                       Search
                     </button>
                   </form>
 
                   {/* Rounded Quick-Filter Pills */}
-                  <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
                     {homeDiscoveryPills.map((pill) => (
                       <button
                         key={pill.id}
@@ -4113,7 +4117,7 @@ export default function ProdPresetsMarketplace() {
                           }
                           setActiveTab("Presets");
                         }}
-                        className="px-4.5 py-2 rounded-full border border-white/[0.08] bg-white/[0.04] hover:bg-blue-600/15 hover:border-blue-500/50 text-xs sm:text-[13px] font-medium text-zinc-300 hover:text-white transition-all"
+                        className="px-4 py-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] hover:bg-blue-600/15 hover:border-blue-500/50 text-xs font-medium text-zinc-300 hover:text-white transition-all"
                       >
                         {pill.label}
                       </button>
