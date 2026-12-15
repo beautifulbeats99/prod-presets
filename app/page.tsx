@@ -446,13 +446,40 @@ function slugifyPackTitle(title: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-function getPathForState(tab: TabType, pack: Pack | null): string {
+function engineToPathSegment(engine: SynthEngine): string | null {
+  switch (engine) {
+    case "Serum":
+      return "Serum";
+    case "Analog Lab":
+      return "Analog%20Lab";
+    case "Vital":
+      return "Vital";
+    case "All":
+    default:
+      return null;
+  }
+}
+
+function parseEngineFromSegment(segment: string): SynthEngine | null {
+  const decoded = decodeURIComponent(segment).trim().toLowerCase();
+  if (decoded === "serum") return "Serum";
+  if (decoded === "analog lab" || decoded === "analog-lab" || decoded === "analoglab") {
+    return "Analog Lab";
+  }
+  if (decoded === "vital") return "Vital";
+  if (decoded === "all") return "All";
+  return null;
+}
+
+function getPathForState(tab: TabType, pack: Pack | null, engine: SynthEngine): string {
   if (pack) {
     return `/packs/${slugifyPackTitle(pack.title)}`;
   }
   switch (tab) {
-    case "Presets":
-      return "/presets";
+    case "Presets": {
+      const seg = engineToPathSegment(engine);
+      return seg ? `/presets/${seg}` : "/presets";
+    }
     case "Packs":
       return "/packs";
     case "My Library":
@@ -1684,13 +1711,23 @@ export default function ProdPresetsMarketplace() {
         (p) => slugifyPackTitle(p.title) === slug || p.id === slug
       );
       setActiveTab("Presets");
+      setSelectedEngine("All");
       setSelectedPack(matched ?? null);
       return;
     }
 
     setSelectedPack(null);
+    if (cleanPath.startsWith("/presets/")) {
+      const engineSeg = cleanPath.slice("/presets/".length);
+      const parsedEngine = parseEngineFromSegment(engineSeg);
+      setActiveTab("Presets");
+      setSelectedEngine(parsedEngine ?? "All");
+      return;
+    }
+
     if (cleanPath === "/presets") {
       setActiveTab("Presets");
+      setSelectedEngine("All");
     } else if (cleanPath === "/packs") {
       setActiveTab("Packs");
     } else if (cleanPath === "/library") {
@@ -1721,7 +1758,7 @@ export default function ProdPresetsMarketplace() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
-  }, [activeTab, selectedPack?.id]);
+  }, [activeTab, selectedPack?.id, selectedEngine]);
 
   const isMobileViewport = useCallback(() => {
     if (typeof window === "undefined") return false;
@@ -1962,13 +1999,13 @@ export default function ProdPresetsMarketplace() {
       return;
     }
 
-    const nextPath = getPathForState(activeTab, selectedPack);
+    const nextPath = getPathForState(activeTab, selectedPack, selectedEngine);
     const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
 
     if (currentPath !== nextPath && !window.location.search.includes("checkout=")) {
       window.history.pushState({}, "", nextPath);
     }
-  }, [activeTab, selectedPack]);
+  }, [activeTab, selectedPack, selectedEngine]);
 
   const initializeBlankPianoRoll = useCallback((asset: AudioAsset) => {
     setBpmDisclaimer(null);
@@ -3274,6 +3311,41 @@ export default function ProdPresetsMarketplace() {
     </div>
   );
 
+  const renderPackCard = (pack: Pack, gridClassName: string) => {
+    const coverUrl = getPublicStorageUrl(pack.coverImage);
+    return (
+      <div
+        key={pack.id}
+        onClick={() => {
+          setSelectedPack(pack);
+          setActiveTab("Presets");
+        }}
+        className={`group relative rounded-xl overflow-hidden cursor-pointer border transition-all hover:-translate-y-0.5 border-white/[0.07] bg-zinc-900/60 hover:border-blue-500/60 ${gridClassName}`}
+      >
+        <div
+          className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} flex items-center justify-center relative overflow-hidden`}
+        >
+          {coverUrl ? (
+            <img
+              src={coverUrl}
+              alt={pack.title}
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            />
+          ) : (
+            <span className="text-lg font-extrabold tracking-tight text-white/90">
+              VP
+            </span>
+          )}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 pt-6 pb-2.5 px-3 bg-gradient-to-t from-black/85 via-black/45 to-transparent flex items-end justify-start">
+            <span className="text-xs font-bold text-white leading-tight drop-shadow truncate">
+              {pack.title}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const renderAssetRow = (item: AudioAsset) => {
     const isCurrent = activeAsset?.id === item.id;
     const isRowPlaying = isCurrent && isPlayingPreview;
@@ -3285,11 +3357,7 @@ export default function ProdPresetsMarketplace() {
       <div
         key={item.id}
         onClick={() => {
-          if (activeAsset?.id !== item.id) {
-            stopAllAudio();
-            setActiveAsset(item);
-          }
-          if (activeTab === "Home") setHomeDeckVisible(true);
+          void handleTogglePlay(item);
         }}
         className={`group flex items-center justify-between gap-3 sm:gap-4 px-3 py-2.5 rounded-xl transition-all cursor-pointer ${
           isCurrent && showSynthDeck
@@ -3298,11 +3366,7 @@ export default function ProdPresetsMarketplace() {
         }`}
       >
         <div className="flex items-center gap-3.5 min-w-0 flex-1">
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              handleTogglePlay(item);
-            }}
+          <div
             className={`relative w-10 h-10 rounded-lg bg-gradient-to-br ${item.coverGradient} flex items-center justify-center text-white shrink-0 shadow-sm overflow-hidden`}
           >
             {coverUrl ? (
@@ -3327,7 +3391,7 @@ export default function ProdPresetsMarketplace() {
             >
               <UiIcon name={isRowPlaying ? "stop" : "play"} className="w-3.5 h-3.5 text-white" />
             </span>
-          </button>
+          </div>
 
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -3402,7 +3466,7 @@ export default function ProdPresetsMarketplace() {
           <button
             onClick={(e) => {
               e.stopPropagation();
-              handleUnlockAsset(item);
+              void handleUnlockAsset(item);
             }}
             className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-bold tracking-wide uppercase inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               isOwned
@@ -3901,53 +3965,27 @@ export default function ProdPresetsMarketplace() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {(
                     [
-                      {
-                        engine: "Analog Lab" as SynthEngine,
-                        label: "Analog Lab",
-                        sub: "Vintage & Keys",
-                      },
-                      {
-                        engine: "Serum" as SynthEngine,
-                        label: "Serum",
-                        sub: "Modern & Leads",
-                      },
-                      {
-                        engine: "Vital" as SynthEngine,
-                        label: "Vital",
-                        sub: "Textural & Bass",
-                      },
-                      {
-                        engine: "All" as SynthEngine,
-                        label: "Browse All",
-                        sub: `${assets.length} Presets`,
-                      },
+                      { engine: "Analog Lab" as SynthEngine, label: "Analog Lab" },
+                      { engine: "Serum" as SynthEngine, label: "Serum" },
+                      { engine: "Vital" as SynthEngine, label: "Vital" },
+                      { engine: "All" as SynthEngine, label: "Browse All" },
                     ]
-                  ).map((item) => {
-                    const count =
-                      item.engine === "All"
-                        ? assets.length
-                        : assets.filter((a) => a.engine === item.engine).length;
-                    return (
-                      <button
-                        key={item.label}
-                        type="button"
-                        onClick={() => {
-                          setSelectedPack(null);
-                          setSelectedEngine(item.engine);
-                          setActiveTab("Presets");
-                        }}
-                        className="p-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] hover:bg-blue-600/15 hover:border-blue-500/50 text-left transition-all group"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-sm font-bold text-white group-hover:text-blue-300 transition-colors">
-                            {item.label}
-                          </span>
-                          <span className="text-[10px] font-mono text-zinc-400">{count}</span>
-                        </div>
-                        <div className="text-[11px] text-zinc-400 mt-1">{item.sub}</div>
-                      </button>
-                    );
-                  })}
+                  ).map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPack(null);
+                        setSelectedEngine(item.engine);
+                        setActiveTab("Presets");
+                      }}
+                      className="p-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] hover:bg-blue-600/15 hover:border-blue-500/50 text-left transition-all group"
+                    >
+                      <span className="text-sm font-bold text-white group-hover:text-blue-300 transition-colors">
+                        {item.label}
+                      </span>
+                    </button>
+                  ))}
                 </div>
               </section>
 
@@ -3967,35 +4005,7 @@ export default function ProdPresetsMarketplace() {
                     </button>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
-                    {packs.slice(0, 6).map((pack) => {
-                      const coverUrl = getPublicStorageUrl(pack.coverImage);
-                      return (
-                        <div
-                          key={pack.id}
-                          onClick={() => {
-                            setSelectedPack(pack);
-                            setActiveTab("Presets");
-                          }}
-                          className="group relative rounded-xl overflow-hidden cursor-pointer border transition-all hover:-translate-y-0.5 border-white/[0.07] bg-zinc-900/60 hover:border-blue-500/60"
-                        >
-                          <div
-                            className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} flex items-center justify-center relative overflow-hidden`}
-                          >
-                            {coverUrl ? (
-                              <img
-                                src={coverUrl}
-                                alt={pack.title}
-                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                              />
-                            ) : (
-                              <span className="text-lg font-extrabold tracking-tight text-white/90">
-                                VP
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
+                    {packs.slice(0, 6).map((pack) => renderPackCard(pack, ""))}
                   </div>
                 </section>
               )}
@@ -4474,10 +4484,6 @@ export default function ProdPresetsMarketplace() {
                     </button>
                   )}
                 </div>
-
-                <div className="text-[11px] font-mono uppercase tracking-wider opacity-45">
-                  {filteredAssets.length} Presets
-                </div>
               </div>
             </section>
           )}
@@ -4497,39 +4503,14 @@ export default function ProdPresetsMarketplace() {
                 </button>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
-                {packs.slice(0, 6).map((pack) => {
-                  const coverUrl = getPublicStorageUrl(pack.coverImage);
-                  return (
-                    <div
-                      key={pack.id}
-                      onClick={() => setSelectedPack(pack)}
-                      className="group relative rounded-xl overflow-hidden cursor-pointer border transition-all hover:-translate-y-0.5 border-white/[0.07] bg-zinc-900/60 hover:border-blue-500/60"
-                    >
-                      <div
-                        className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} flex items-center justify-center relative overflow-hidden`}
-                      >
-                        {coverUrl ? (
-                          <img
-                            src={coverUrl}
-                            alt={pack.title}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                          />
-                        ) : (
-                          <span className="text-lg font-extrabold tracking-tight text-white/90">
-                            VP
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                {packs.slice(0, 6).map((pack) => renderPackCard(pack, ""))}
               </div>
             </section>
           )}
 
           {activeTab !== "Home" && selectedPack && (
-            <section className="rounded-2xl border p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white/[0.03] border-white/[0.08]">
-              <div className="flex items-center gap-3.5">
+            <section className="rounded-2xl border p-4 flex items-center justify-between gap-4 bg-white/[0.03] border-white/[0.08]">
+              <div className="flex items-center gap-3.5 min-w-0">
                 <div
                   className={`relative w-14 h-14 rounded-xl overflow-hidden bg-gradient-to-br ${selectedPack.coverGradient} flex items-center justify-center text-white shadow-lg shrink-0 font-extrabold text-xs`}
                 >
@@ -4543,12 +4524,7 @@ export default function ProdPresetsMarketplace() {
                     "VP"
                   )}
                 </div>
-                <div className="space-y-0.5">
-                  <h1 className="text-base font-bold tracking-tight">{selectedPack.title}</h1>
-                  <p className="text-xs max-w-xl text-zinc-400">
-                    {selectedPack.description}
-                  </p>
-                </div>
+                <h1 className="text-base font-bold tracking-tight truncate">{selectedPack.title}</h1>
               </div>
               <button
                 onClick={() => setSelectedPack(null)}
@@ -4562,32 +4538,7 @@ export default function ProdPresetsMarketplace() {
 
           {activeTab === "Packs" && !selectedPack && (
             <section className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-              {packs.map((pack) => {
-                const coverUrl = getPublicStorageUrl(pack.coverImage);
-                return (
-                  <div
-                    key={pack.id}
-                    onClick={() => setSelectedPack(pack)}
-                    className="group rounded-xl overflow-hidden border cursor-pointer transition-all hover:-translate-y-0.5 bg-white/[0.02] border-white/[0.07] hover:border-blue-500/60 shadow-sm"
-                  >
-                    <div
-                      className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} flex items-center justify-center text-white relative overflow-hidden`}
-                    >
-                      {coverUrl ? (
-                        <img
-                          src={coverUrl}
-                          alt={pack.title}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                      ) : (
-                        <span className="text-xl font-extrabold tracking-tight opacity-85 group-hover:scale-105 transition-transform">
-                          VP
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+              {packs.map((pack) => renderPackCard(pack, ""))}
             </section>
           )}
 
