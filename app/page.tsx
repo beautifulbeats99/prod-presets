@@ -2992,6 +2992,38 @@ export default function ProdPresetsMarketplace() {
     ];
   }, [assets]);
 
+  const homeDiscoveryPills = useMemo(() => {
+    const enginePills: {
+      id: string;
+      label: string;
+      action: "engine" | "for_you" | "type";
+      value: string;
+    }[] = [
+      { id: "pill-for-you", label: "for you", action: "for_you", value: "for_you" },
+      { id: "pill-analog-lab", label: "analog lab", action: "engine", value: "Analog Lab" },
+      { id: "pill-serum", label: "serum", action: "engine", value: "Serum" },
+      { id: "pill-vital", label: "vital", action: "engine", value: "Vital" },
+    ];
+
+    const categoryCounts = new Map<string, number>();
+    for (const item of assets) {
+      if (item.category) {
+        categoryCounts.set(item.category, (categoryCounts.get(item.category) ?? 0) + 1);
+      }
+    }
+    const topCategories = Array.from(categoryCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4)
+      .map(([cat]) => ({
+        id: `pill-cat-${cat}`,
+        label: cat.toLowerCase(),
+        action: "type" as const,
+        value: cat,
+      }));
+
+    return [...enginePills, ...topCategories];
+  }, [assets]);
+
   const filteredAssets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
@@ -3345,6 +3377,68 @@ export default function ProdPresetsMarketplace() {
       </div>
     );
   };
+
+  const renderProducerCarousel = () => (
+    <section
+      id="producers"
+      aria-label="Sound Designers"
+      className="rounded-3xl border py-6 sm:py-8 space-y-5 overflow-hidden bg-white/[0.02] border-white/[0.08]"
+    >
+      <style>{`
+        @keyframes vpMarqueeStream {
+          0% {
+            transform: translate3d(0, 0, 0);
+          }
+          100% {
+            transform: translate3d(-50%, 0, 0);
+          }
+        }
+        .vp-stream-row {
+          display: flex;
+          flex-direction: row;
+          flex-wrap: nowrap;
+          width: max-content;
+          animation: vpMarqueeStream 36s linear infinite;
+          will-change: transform;
+        }
+      `}</style>
+
+      <div className="px-6 sm:px-8 space-y-1.5">
+        <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+          NOT JUST RANDOM SOUNDS…
+        </h2>
+        <p className="text-xs sm:text-sm text-zinc-400">
+          Each preset is hand crafted by experienced sound designers in the industry...
+        </p>
+      </div>
+
+      <div className="relative w-full overflow-hidden">
+        <div className="pointer-events-none absolute inset-y-0 left-0 w-8 sm:w-14 bg-gradient-to-r from-[#0c0e13] to-transparent z-10" />
+        <div className="pointer-events-none absolute inset-y-0 right-0 w-8 sm:w-14 bg-gradient-to-l from-[#0c0e13] to-transparent z-10" />
+
+        <div className="vp-stream-row flex flex-row flex-nowrap items-stretch gap-5 px-4 sm:px-6">
+          {[...PRODUCER_STREAM_IMAGES, ...PRODUCER_STREAM_IMAGES].map((item, index) => (
+            <div
+              key={`${item.id}-${index}`}
+              className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[355px] lg:h-[355px] shrink-0 rounded-2xl overflow-hidden border border-white/[0.08] bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-lg`}
+            >
+              {item.imageUrl ? (
+                <img
+                  src={item.imageUrl}
+                  alt={item.alt}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="text-2xl font-extrabold tracking-tight text-white/90">
+                  VP
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
 
   const renderAssetRow = (item: AudioAsset) => {
     const isCurrent = activeAsset?.id === item.id;
@@ -3900,101 +3994,86 @@ export default function ProdPresetsMarketplace() {
           )}
 
           {activeTab === "Home" && user && (
-            <div className="space-y-9">
-              {/* Member Search & Engine Shortcuts */}
-              <section className="rounded-3xl border p-6 sm:p-8 bg-gradient-to-br from-[#111522] via-[#0d1018] to-[#09090b] border-white/[0.08] space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-                    Find Your Next Sound
+            <div className="space-y-10">
+              {/* Centered Subscriber Search Hero */}
+              <section className="relative rounded-3xl border overflow-hidden px-5 py-12 sm:px-10 sm:py-16 bg-gradient-to-b from-[#101422] via-[#0b0d14] to-[#09090b] border-white/[0.08]">
+                <div className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[520px] h-64 rounded-full bg-blue-600/15 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-24 right-1/4 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl" />
+
+                <div className="relative z-10 max-w-2xl mx-auto text-center space-y-6">
+                  <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.08]">
+                    Find your sound.{" "}
+                    <span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
+                      Start creating.
+                    </span>
                   </h1>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedPack(null);
-                        setPresetSort("for_you");
-                        setActiveTab("Presets");
-                      }}
-                      className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm shadow-blue-600/25 transition-colors"
-                    >
-                      <span>For You</span>
-                      <UiIcon name="arrow-right" className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedPack(null);
-                        setActiveTab("My Library");
-                      }}
-                      className="px-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 text-xs font-semibold transition-colors"
-                    >
-                      My Library ({ownedIds.length})
-                    </button>
-                  </div>
-                </div>
-
-                {/* Quick Search Bar */}
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    setSelectedPack(null);
-                    setActiveTab("Presets");
-                  }}
-                  className="relative"
-                >
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400">
-                    <UiIcon name="search" className="w-4 h-4" />
-                  </span>
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search presets by name, engine, type, pack, or tag..."
-                    className="w-full pl-11 pr-28 py-3.5 rounded-2xl text-xs sm:text-sm outline-none border bg-[#09090b]/90 border-white/10 text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500 transition-colors"
-                  />
-                  <button
-                    type="submit"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors"
+                  {/* Large Pill Search Bar */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      setSelectedPack(null);
+                      setActiveTab("Presets");
+                    }}
+                    className="relative max-w-xl mx-auto"
                   >
-                    Search
-                  </button>
-                </form>
-
-                {/* Quick Synth Engine Launchers */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {(
-                    [
-                      { engine: "Analog Lab" as SynthEngine, label: "Analog Lab" },
-                      { engine: "Serum" as SynthEngine, label: "Serum" },
-                      { engine: "Vital" as SynthEngine, label: "Vital" },
-                      { engine: "All" as SynthEngine, label: "Browse All" },
-                    ]
-                  ).map((item) => (
+                    <span className="absolute left-5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none">
+                      <UiIcon name="search" className="w-4 h-4" />
+                    </span>
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder='Search "Analog Lab keys", "Serum bass", or any pack...'
+                      className="w-full pl-12 pr-28 py-3.5 sm:py-4 rounded-full text-xs sm:text-sm outline-none border bg-[#12151e]/95 border-white/[0.12] text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 shadow-xl transition-all"
+                    />
                     <button
-                      key={item.label}
-                      type="button"
-                      onClick={() => {
-                        setSelectedPack(null);
-                        setSelectedEngine(item.engine);
-                        setActiveTab("Presets");
-                      }}
-                      className="p-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] hover:bg-blue-600/15 hover:border-blue-500/50 text-left transition-all group"
+                      type="submit"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 px-5 py-2.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold shadow-sm shadow-blue-600/30 transition-colors"
                     >
-                      <span className="text-sm font-bold text-white group-hover:text-blue-300 transition-colors">
-                        {item.label}
-                      </span>
+                      Search
                     </button>
-                  ))}
+                  </form>
+
+                  {/* Rounded Quick-Filter Pills */}
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+                    {homeDiscoveryPills.map((pill) => (
+                      <button
+                        key={pill.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPack(null);
+                          if (pill.action === "for_you") {
+                            setSelectedEngine("All");
+                            setSelectedType("All");
+                            setPresetSort("for_you");
+                          } else if (pill.action === "engine") {
+                            setSelectedEngine(pill.value as SynthEngine);
+                            setSelectedType("All");
+                          } else {
+                            setSelectedEngine("All");
+                            setSelectedType(pill.value);
+                          }
+                          setActiveTab("Presets");
+                        }}
+                        className="px-4 py-2 rounded-full border border-white/[0.08] bg-white/[0.04] hover:bg-blue-600/15 hover:border-blue-500/50 text-xs font-medium text-zinc-300 hover:text-white transition-all"
+                      >
+                        {pill.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </section>
 
-              {/* Featured Sound Packs */}
+              {/* Revolving Sound Designer Carousel Directly Below Hero */}
+              {renderProducerCarousel()}
+
+              {/* Popular Packs Section */}
               {packs.length > 0 && (
                 <section className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
-                      Sound Packs
+                      Popular Packs
                     </h2>
                     <button
                       onClick={() => setActiveTab("Packs")}
@@ -4010,7 +4089,7 @@ export default function ProdPresetsMarketplace() {
                 </section>
               )}
 
-              {/* Newest Presets Ready to Audition */}
+              {/* New Releases Ready to Audition */}
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
@@ -4369,65 +4448,7 @@ export default function ProdPresetsMarketplace() {
               </section>
 
               {/* Continuous Revolving Image Stream Below Membership */}
-              <section
-                id="producers"
-                aria-label="Sound Designers"
-                className="rounded-3xl border py-6 sm:py-8 space-y-5 overflow-hidden bg-white/[0.02] border-white/[0.08]"
-              >
-                <style>{`
-                  @keyframes vpMarqueeStream {
-                    0% {
-                      transform: translate3d(0, 0, 0);
-                    }
-                    100% {
-                      transform: translate3d(-50%, 0, 0);
-                    }
-                  }
-                  .vp-stream-row {
-                    display: flex;
-                    flex-direction: row;
-                    flex-wrap: nowrap;
-                    width: max-content;
-                    animation: vpMarqueeStream 36s linear infinite;
-                    will-change: transform;
-                  }
-                `}</style>
-
-                <div className="px-6 sm:px-8 space-y-1.5">
-                  <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
-                    NOT JUST RANDOM SOUNDS…
-                  </h2>
-                  <p className="text-xs sm:text-sm text-zinc-400">
-                    Each presets is hand crafted by experienced sound designers in the industry...
-                  </p>
-                </div>
-
-                <div className="relative w-full overflow-hidden">
-                  <div className="pointer-events-none absolute inset-y-0 left-0 w-8 sm:w-14 bg-gradient-to-r from-[#0c0e13] to-transparent z-10" />
-                  <div className="pointer-events-none absolute inset-y-0 right-0 w-8 sm:w-14 bg-gradient-to-l from-[#0c0e13] to-transparent z-10" />
-
-                  <div className="vp-stream-row flex flex-row flex-nowrap items-stretch gap-5 px-4 sm:px-6">
-                    {[...PRODUCER_STREAM_IMAGES, ...PRODUCER_STREAM_IMAGES].map((item, index) => (
-                      <div
-                        key={`${item.id}-${index}`}
-                        className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[355px] lg:h-[355px] shrink-0 rounded-2xl overflow-hidden border border-white/[0.08] bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-lg`}
-                      >
-                        {item.imageUrl ? (
-                          <img
-                            src={item.imageUrl}
-                            alt={item.alt}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <span className="text-2xl font-extrabold tracking-tight text-white/90">
-                            VP
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </section>
+              {renderProducerCarousel()}
             </div>
           )}
 
