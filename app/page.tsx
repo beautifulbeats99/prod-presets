@@ -1684,6 +1684,8 @@ export default function ProdPresetsMarketplace() {
   const previewTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoPlayAfterLoadRef = useRef<boolean>(false);
 
+  const isSubscriberHome = activeTab === "Home" && !!user;
+
   const pianoKeys = useMemo(() => {
     return BASE_PIANO_KEYS.map((k) => {
       const shiftedMidi = foldMidiToSpriteRange(k.baseMidi + octaveShift * 12);
@@ -3603,90 +3605,92 @@ export default function ProdPresetsMarketplace() {
         className="hidden"
       />
 
-      <aside className="hidden md:flex flex-col justify-between w-56 shrink-0 sticky top-0 h-screen border-r px-3.5 py-5 select-none bg-[#09090b] border-white/[0.06]">
-        <div className="space-y-6">
-          <div
-            onClick={() => {
-              setSelectedPack(null);
-              setHomeDeckVisible(false);
-              setPianoRollOpen(false);
-              setActiveTab("Home");
-            }}
-            className="px-1.5 cursor-pointer group"
-          >
-            <img
-              src="/logo-wide.png"
-              alt="Virtual Presets"
-              className="w-full max-w-[175px] h-auto rounded-lg object-contain transition-opacity group-hover:opacity-90"
-            />
-          </div>
-
-          <nav className="space-y-1">
-            {navItems.map((item) => {
-              const active = activeTab === item.label;
-              return (
-                <button
-                  key={item.label}
-                  onClick={() => {
-                    setSelectedPack(null);
-                    if (item.label === "Home") {
-                      setHomeDeckVisible(false);
-                      setPianoRollOpen(false);
-                    }
-                    setActiveTab(item.label);
-                  }}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all ${
-                    active
-                      ? "bg-white/[0.08] text-white font-semibold shadow-xs"
-                      : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]"
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <UiIcon name={item.icon} className="w-3.5 h-3.5 opacity-75" />
-                    <span>{item.label}</span>
-                  </span>
-                  {item.label === "My Library" && (
-                    <span
-                      className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md ${
-                        active ? "bg-blue-600 text-white" : "bg-white/[0.06] text-zinc-400"
-                      }`}
-                    >
-                      {ownedIds.length}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-
-          <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
-            <div className="px-3 text-[10px] font-semibold uppercase tracking-widest opacity-40">
-              Synth Engines
+      {!isSubscriberHome && (
+        <aside className="hidden md:flex flex-col justify-between w-56 shrink-0 sticky top-0 h-screen border-r px-3.5 py-5 select-none bg-[#09090b] border-white/[0.06]">
+          <div className="space-y-6">
+            <div
+              onClick={() => {
+                setSelectedPack(null);
+                setHomeDeckVisible(false);
+                setPianoRollOpen(false);
+                setActiveTab("Home");
+              }}
+              className="px-1.5 cursor-pointer group"
+            >
+              <img
+                src="/logo-wide.png"
+                alt="Virtual Presets"
+                className="w-full max-w-[175px] h-auto rounded-lg object-contain transition-opacity group-hover:opacity-90"
+              />
             </div>
-            {(["All", "Analog Lab", "Serum", "Vital"] as SynthEngine[]).map((eng) => {
-              const isSelected = selectedEngine === eng && activeTab === "Presets";
-              return (
-                <button
-                  key={eng}
-                  onClick={() => {
-                    setSelectedPack(null);
-                    setActiveTab("Presets");
-                    setSelectedEngine(eng);
-                  }}
-                  className={`w-full text-left px-3 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between ${
-                    isSelected
-                      ? "text-blue-400 font-semibold bg-blue-500/10"
-                      : "text-zinc-500 hover:text-zinc-300"
-                  }`}
-                >
-                  <span>{eng === "All" ? "All Engines" : eng}</span>
-                  {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />}
-                </button>
-              );
-            })}
+
+            <nav className="space-y-1">
+              {navItems.map((item) => {
+                const active = activeTab === item.label;
+                return (
+                  <button
+                    key={item.label}
+                    onClick={() => {
+                      setSelectedPack(null);
+                      if (item.label === "Home") {
+                        setHomeDeckVisible(false);
+                        setPianoRollOpen(false);
+                      }
+                      setActiveTab(item.label);
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all ${
+                      active
+                        ? "bg-white/[0.08] text-white font-semibold shadow-xs"
+                        : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <UiIcon name={item.icon} className="w-3.5 h-3.5 opacity-75" />
+                      <span>{item.label}</span>
+                    </span>
+                    {item.label === "My Library" && (
+                      <span
+                        className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md ${
+                          active ? "bg-blue-600 text-white" : "bg-white/[0.06] text-zinc-400"
+                        }`}
+                      >
+                        {ownedIds.length}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
+              <div className="px-3 text-[10px] font-semibold uppercase tracking-widest opacity-40">
+                Synth Engines
+              </div>
+              {(["All", "Analog Lab", "Serum", "Vital"] as SynthEngine[]).map((eng) => {
+                const isSelected = selectedEngine === eng && activeTab === "Presets";
+                return (
+                  <button
+                    key={eng}
+                    onClick={() => {
+                      setSelectedPack(null);
+                      setActiveTab("Presets");
+                      setSelectedEngine(eng);
+                    }}
+                    className={`w-full text-left px-3 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between ${
+                      isSelected
+                        ? "text-blue-400 font-semibold bg-blue-500/10"
+                        : "text-zinc-500 hover:text-zinc-300"
+                    }`}
+                  >
+                    <span>{eng === "All" ? "All Engines" : eng}</span>
+                    {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      </aside>
+        </aside>
+      )}
 
       {mobileMenuOpen && (
         <div
@@ -3836,6 +3840,59 @@ export default function ProdPresetsMarketplace() {
               )}
             </div>
 
+            {isSubscriberHome && (
+              <div className="hidden md:flex items-center gap-6 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPack(null);
+                    setHomeDeckVisible(false);
+                    setPianoRollOpen(false);
+                    setActiveTab("Home");
+                  }}
+                  className="shrink-0 group"
+                >
+                  <img
+                    src="/logo-wide.png"
+                    alt="Virtual Presets"
+                    className="h-8 w-auto rounded-md object-contain transition-opacity group-hover:opacity-90"
+                  />
+                </button>
+
+                <nav className="flex items-center gap-1">
+                  {navItems.map((item) => {
+                    const active = activeTab === item.label;
+                    return (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPack(null);
+                          if (item.label === "Home") {
+                            setHomeDeckVisible(false);
+                            setPianoRollOpen(false);
+                          }
+                          setActiveTab(item.label);
+                        }}
+                        className={`px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-2 transition-colors ${
+                          active
+                            ? "text-white font-semibold bg-white/[0.07]"
+                            : "text-zinc-400 hover:text-white hover:bg-white/[0.04]"
+                        }`}
+                      >
+                        <span>{item.label}</span>
+                        {item.label === "My Library" && (
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.07] text-zinc-300">
+                            {ownedIds.length}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </nav>
+              </div>
+            )}
+
             {activeTab !== "Home" && (
               <div className="relative hidden md:block flex-1 max-w-md">
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-45">
@@ -3936,7 +3993,7 @@ export default function ProdPresetsMarketplace() {
           )}
         </header>
 
-        <main className="max-w-7xl w-full mx-auto px-4 sm:px-7 py-6 space-y-10">
+        <main className="max-w-7xl w-full mx-auto px-4 sm:px-7 py-6 space-y-12">
           {checkoutBanner && (
             <div
               className={`rounded-xl border px-4 py-3 flex items-center justify-between text-xs font-medium ${
@@ -3994,14 +4051,14 @@ export default function ProdPresetsMarketplace() {
           )}
 
           {activeTab === "Home" && user && (
-            <div className="space-y-10">
-              {/* Centered Subscriber Search Hero */}
-              <section className="relative rounded-3xl border overflow-hidden px-5 py-12 sm:px-10 sm:py-16 bg-gradient-to-b from-[#101422] via-[#0b0d14] to-[#09090b] border-white/[0.08]">
-                <div className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[520px] h-64 rounded-full bg-blue-600/15 blur-3xl" />
-                <div className="pointer-events-none absolute -bottom-24 right-1/4 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl" />
+            <div className="space-y-12">
+              {/* Large Centered Subscriber Search Hero */}
+              <section className="relative rounded-3xl border overflow-hidden px-5 py-24 sm:px-12 sm:py-32 lg:py-40 min-h-[520px] sm:min-h-[600px] flex items-center justify-center bg-gradient-to-b from-[#101422] via-[#0b0d14] to-[#09090b] border-white/[0.08]">
+                <div className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[680px] h-80 rounded-full bg-blue-600/18 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-28 right-1/4 w-80 h-80 rounded-full bg-cyan-500/12 blur-3xl" />
 
-                <div className="relative z-10 max-w-2xl mx-auto text-center space-y-6">
-                  <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.08]">
+                <div className="relative z-10 w-full max-w-3xl mx-auto text-center space-y-8">
+                  <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-white leading-[1.05]">
                     Find your sound.{" "}
                     <span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
                       Start creating.
@@ -4015,28 +4072,28 @@ export default function ProdPresetsMarketplace() {
                       setSelectedPack(null);
                       setActiveTab("Presets");
                     }}
-                    className="relative max-w-xl mx-auto"
+                    className="relative max-w-2xl mx-auto"
                   >
-                    <span className="absolute left-5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none">
-                      <UiIcon name="search" className="w-4 h-4" />
+                    <span className="absolute left-6 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none">
+                      <UiIcon name="search" className="w-4 h-4 sm:w-5 sm:h-5" />
                     </span>
                     <input
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder='Search "Analog Lab keys", "Serum bass", or any pack...'
-                      className="w-full pl-12 pr-28 py-3.5 sm:py-4 rounded-full text-xs sm:text-sm outline-none border bg-[#12151e]/95 border-white/[0.12] text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 shadow-xl transition-all"
+                      className="w-full pl-14 pr-32 py-4 sm:py-5 rounded-full text-sm sm:text-base outline-none border bg-[#12151e]/95 border-white/[0.12] text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 shadow-2xl transition-all"
                     />
                     <button
                       type="submit"
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 px-5 py-2.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold shadow-sm shadow-blue-600/30 transition-colors"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 px-6 py-3 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold shadow-sm shadow-blue-600/30 transition-colors"
                     >
                       Search
                     </button>
                   </form>
 
                   {/* Rounded Quick-Filter Pills */}
-                  <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+                  <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
                     {homeDiscoveryPills.map((pill) => (
                       <button
                         key={pill.id}
@@ -4056,7 +4113,7 @@ export default function ProdPresetsMarketplace() {
                           }
                           setActiveTab("Presets");
                         }}
-                        className="px-4 py-2 rounded-full border border-white/[0.08] bg-white/[0.04] hover:bg-blue-600/15 hover:border-blue-500/50 text-xs font-medium text-zinc-300 hover:text-white transition-all"
+                        className="px-4.5 py-2 rounded-full border border-white/[0.08] bg-white/[0.04] hover:bg-blue-600/15 hover:border-blue-500/50 text-xs sm:text-[13px] font-medium text-zinc-300 hover:text-white transition-all"
                       >
                         {pill.label}
                       </button>
