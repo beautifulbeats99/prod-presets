@@ -438,6 +438,129 @@ const TIMED_NOTE_ANTI_CLICK_SEC = 0.03;
 const PREVIEW_FADE_OUT_TC = 0.03;
 const PREVIEW_FADE_IN_TC = 0.025;
 
+const PREFIX_EXPANSIONS: Record<string, string[]> = {
+  ky: ["key", "keys", "piano", "synth keys"],
+  ld: ["lead", "leads", "synth lead"],
+  bs: ["bass", "basses", "sub", "808"],
+  pd: ["pad", "pads", "atmosphere", "ambient"],
+  pl: ["pluck", "plucks"],
+  ch: ["chord", "chords", "stab"],
+  sq: ["seq", "sequence", "sequencer", "arp"],
+  arp: ["arp", "arpeggio", "sequence"],
+  st: ["string", "strings"],
+  fx: ["fx", "effect", "riser", "impact"],
+  vo: ["vocal", "vox", "choir"],
+  dr: ["drum", "drums", "perc", "percussion"],
+};
+
+const SYNONYM_MAP: Record<string, string[]> = {
+  key: ["keys", "piano", "ep", "rhodes", "wurli", "organ", "clav"],
+  keys: ["key", "piano", "ep", "rhodes", "wurli", "organ", "clav"],
+  piano: ["key", "keys", "ep", "grand", "upright"],
+  pad: ["pads", "ambient", "atmosphere", "swell", "wash", "drone"],
+  pads: ["pad", "ambient", "atmosphere", "swell", "wash", "drone"],
+  lead: ["leads", "solo", "melody", "saw"],
+  leads: ["lead", "solo", "melody", "saw"],
+  bass: ["basses", "sub", "808", "reese", "low"],
+  basses: ["bass", "sub", "808", "reese", "low"],
+  pluck: ["plucks", "mallet", "bell"],
+  plucks: ["pluck", "mallet", "bell"],
+  chord: ["chords", "stab", "stabs"],
+  chords: ["chord", "stab", "stabs"],
+  soft: ["gentle", "mellow", "warm", "smooth", "lush", "delicate", "chill", "calm", "ambient"],
+  warm: ["soft", "analog", "vintage", "lush", "rich", "tape", "nostalgic"],
+  hard: ["aggressive", "heavy", "dirty", "distorted", "gritty", "harsh", "screech"],
+  aggressive: ["hard", "heavy", "dirty", "distorted", "gritty"],
+  dark: ["moody", "deep", "eerie", "ominous", "noir"],
+  bright: ["airy", "crisp", "shiny", "sparkle", "clean", "glassy"],
+  dreamy: ["ethereal", "lush", "ambient", "floating", "nostalgic", "soft"],
+  analog: ["vintage", "retro", "warm", "tape", "classic", "nostalgic"],
+  vintage: ["analog", "retro", "warm", "tape", "nostalgic"],
+  serum: ["xfer", "serumpreset"],
+  vital: ["vital"],
+  analoglab: ["analog", "lab", "arturia", "labx"],
+};
+
+function normalizeSearchWord(w: string): string {
+  const cleaned = w.replace(/[^a-z0-9#]/g, "");
+  if (cleaned.length <= 3) return cleaned;
+  return cleaned.replace(/(s|es)$/, "");
+}
+
+function scoreAssetSearchMatch(item: AudioAsset, rawQuery: string, queryTokens: string[]): number {
+  if (queryTokens.length === 0) return 1;
+
+  const cleanName = item.filename
+    .replace(/\.[^/.]+$/, "")
+    .replace(/[_-]+/g, " ")
+    .toLowerCase();
+
+  const prefixMatch = item.filename.match(/^([A-Za-z]{2,3})[_-]/);
+  const prefixTerms = prefixMatch
+    ? PREFIX_EXPANSIONS[prefixMatch[1].toLowerCase()] ?? []
+    : [];
+
+  const rawWords = [
+    ...cleanName.split(/\s+/),
+    ...item.category.toLowerCase().split(/\s+/),
+    ...item.engine.toLowerCase().split(/\s+/),
+    ...item.packTitle.toLowerCase().split(/\s+/),
+    ...item.tags.flatMap((t) => t.toLowerCase().split(/\s+/)),
+    ...(item.musicalKey ? item.musicalKey.toLowerCase().split(/\s+/) : []),
+    ...prefixTerms,
+  ].filter(Boolean);
+
+  const normalizedSet = new Set<string>();
+  for (const w of rawWords) {
+    normalizedSet.add(w);
+    normalizedSet.add(normalizeSearchWord(w));
+  }
+
+  const fullBlob = `${cleanName} ${item.category} ${item.engine} ${item.packTitle} ${item.tags.join(" ")} ${item.musicalKey} ${prefixTerms.join(" ")}`.toLowerCase();
+
+  let score = 0;
+
+  if (cleanName.includes(rawQuery)) {
+    score += 40;
+  } else if (fullBlob.includes(rawQuery)) {
+    score += 20;
+  }
+
+  for (const token of queryTokens) {
+    const normToken = normalizeSearchWord(token);
+    const variants = new Set<string>([
+      token,
+      normToken,
+      ...(SYNONYM_MAP[token] ?? []),
+      ...(SYNONYM_MAP[normToken] ?? []),
+    ]);
+
+    let tokenMatched = false;
+
+    for (const variant of variants) {
+      if (normalizedSet.has(variant)) {
+        score += variant === token || variant === normToken ? 12 : 7;
+        tokenMatched = true;
+        break;
+      }
+      if (
+        variant.length >= 3 &&
+        rawWords.some((w) => w.startsWith(variant) || (w.length >= 4 && w.includes(variant)))
+      ) {
+        score += 8;
+        tokenMatched = true;
+        break;
+      }
+    }
+
+    if (!tokenMatched) {
+      return 0;
+    }
+  }
+
+  return score;
+}
+
 function slugifyPackTitle(title: string): string {
   return title
     .toLowerCase()
@@ -1607,6 +1730,8 @@ export default function ProdPresetsMarketplace() {
   const hasHydratedUrlRef = useRef(false);
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [homeSearchFocused, setHomeSearchFocused] = useState(false);
+  const homeSearchBoxRef = useRef<HTMLFormElement | null>(null);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [selectedEngine, setSelectedEngine] = useState<SynthEngine>("All");
   const [selectedType, setSelectedType] = useState<string>("All");
@@ -1685,6 +1810,24 @@ export default function ProdPresetsMarketplace() {
   const autoPlayAfterLoadRef = useRef<boolean>(false);
 
   const isSubscriberHome = activeTab === "Home" && !!user;
+
+  useEffect(() => {
+    if (!homeSearchFocused) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (homeSearchBoxRef.current && !homeSearchBoxRef.current.contains(e.target as Node)) {
+        setHomeSearchFocused(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setHomeSearchFocused(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [homeSearchFocused]);
 
   const pianoKeys = useMemo(() => {
     return BASE_PIANO_KEYS.map((k) => {
@@ -3026,32 +3169,74 @@ export default function ProdPresetsMarketplace() {
     return [...enginePills, ...topCategories];
   }, [assets]);
 
-  const filteredAssets = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+  const homeLiveSearch = useMemo(() => {
+    const rawQuery = searchQuery.trim().toLowerCase();
+    const queryTokens = rawQuery
+      .split(/[\s,._-]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
 
-    const base = assets.filter((item) => {
-      if (activeTab === "My Library" && !ownedIds.includes(item.id)) return false;
-      if (selectedPack && item.packId !== selectedPack.id) return false;
-      if (selectedEngine !== "All" && item.engine !== selectedEngine) return false;
-      if (
-        selectedType !== "All" &&
-        item.category.toLowerCase() !== selectedType.toLowerCase()
-      ) {
-        return false;
-      }
-      if (selectedTag && !item.tags.includes(selectedTag)) return false;
-      if (q) {
-        const matchesFilename = item.filename.toLowerCase().includes(q);
-        const matchesTag = item.tags.some((t) => t.toLowerCase().includes(q));
-        const matchesCategory = item.category.toLowerCase().includes(q);
-        const matchesEngine = item.engine.toLowerCase().includes(q);
-        const matchesPack = item.packTitle.toLowerCase().includes(q);
-        if (!matchesFilename && !matchesTag && !matchesCategory && !matchesEngine && !matchesPack) {
-          return false;
-        }
-      }
-      return true;
+    if (queryTokens.length === 0) {
+      return { matchingPacks: [] as Pack[], matchingAssets: [] as AudioAsset[], totalMatches: 0 };
+    }
+
+    const matchingPacks = packs.filter((p) => {
+      const hay = `${p.title} ${p.genre} ${p.description} ${p.creator}`.toLowerCase();
+      return queryTokens.every((t) => hay.includes(t) || hay.includes(normalizeSearchWord(t)));
     });
+
+    const scoredAssets = assets
+      .map((item) => ({ item, score: scoreAssetSearchMatch(item, rawQuery, queryTokens) }))
+      .filter((entry) => entry.score > 0)
+      .sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        return (b.item.unlockCount ?? 0) - (a.item.unlockCount ?? 0);
+      });
+
+    return {
+      matchingPacks: matchingPacks.slice(0, 3),
+      matchingAssets: scoredAssets.slice(0, 5).map((s) => s.item),
+      totalMatches: scoredAssets.length,
+    };
+  }, [assets, packs, searchQuery]);
+
+  const filteredAssets = useMemo(() => {
+    const rawQuery = searchQuery.trim().toLowerCase();
+    const queryTokens = rawQuery
+      .split(/[\s,._-]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    const scored = assets
+      .map((item) => {
+        if (activeTab === "My Library" && !ownedIds.includes(item.id)) return null;
+        if (selectedPack && item.packId !== selectedPack.id) return null;
+        if (selectedEngine !== "All" && item.engine !== selectedEngine) return null;
+        if (
+          selectedType !== "All" &&
+          item.category.toLowerCase() !== selectedType.toLowerCase()
+        ) {
+          return null;
+        }
+        if (selectedTag && !item.tags.includes(selectedTag)) return null;
+
+        const searchScore = scoreAssetSearchMatch(item, rawQuery, queryTokens);
+        if (queryTokens.length > 0 && searchScore === 0) return null;
+
+        return { item, searchScore };
+      })
+      .filter((entry): entry is { item: AudioAsset; searchScore: number } => entry !== null);
+
+    if (queryTokens.length > 0) {
+      return scored
+        .sort((a, b) => {
+          if (b.searchScore !== a.searchScore) return b.searchScore - a.searchScore;
+          return (b.item.unlockCount ?? 0) - (a.item.unlockCount ?? 0);
+        })
+        .map((s) => s.item);
+    }
+
+    const base = scored.map((s) => s.item);
 
     if (activeTab !== "Presets") {
       return base;
@@ -4079,7 +4264,7 @@ export default function ProdPresetsMarketplace() {
               <div className="pointer-events-none fixed inset-x-0 top-0 h-[620px] bg-gradient-to-b from-[#09090b] via-blue-600/18 to-transparent blur-2xl -z-0" />
 
               {/* Borderless Centered Subscriber Search Hero */}
-              <section className="relative z-10 px-4 py-12 sm:px-10 sm:py-16 lg:py-20 min-h-[340px] sm:min-h-[380px] flex items-center justify-center">
+              <section className="relative z-20 px-4 py-12 sm:px-10 sm:py-16 lg:py-20 min-h-[340px] sm:min-h-[380px] flex items-center justify-center">
                 <div className="relative z-10 w-full max-w-5xl mx-auto text-center space-y-6">
                   <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.08] sm:whitespace-nowrap">
                     Find your sound.{" "}
@@ -4088,31 +4273,191 @@ export default function ProdPresetsMarketplace() {
                     </span>
                   </h1>
 
-                  {/* Pill Search Bar */}
+                  {/* Pill Search Bar with Live Autocomplete */}
                   <form
+                    ref={homeSearchBoxRef}
                     onSubmit={(e) => {
                       e.preventDefault();
+                      setHomeSearchFocused(false);
                       setSelectedPack(null);
                       setActiveTab("Presets");
                     }}
-                    className="relative max-w-xl mx-auto"
+                    className="relative max-w-xl mx-auto text-left"
                   >
-                    <span className="absolute left-5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none">
+                    <span className="absolute left-5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none z-10">
                       <UiIcon name="search" className="w-4 h-4" />
                     </span>
                     <input
                       type="text"
                       value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder='Search "Analog Lab keys", "Serum bass", or any pack...'
-                      className="w-full pl-12 pr-28 py-3.5 sm:py-4 rounded-full text-xs sm:text-sm outline-none border bg-[#12151e]/95 border-white/[0.12] text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 shadow-xl transition-all"
+                      onFocus={() => setHomeSearchFocused(true)}
+                      onChange={(e) => {
+                        setSearchQuery(e.target.value);
+                        if (!homeSearchFocused) setHomeSearchFocused(true);
+                      }}
+                      placeholder='Search "soft keys", "Serum bass", or any pack...'
+                      className={`w-full pl-12 ${
+                        searchQuery ? "pr-36" : "pr-28"
+                      } py-3.5 sm:py-4 rounded-full text-xs sm:text-sm outline-none border bg-[#12151e]/95 border-white/[0.12] text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 shadow-xl transition-all`}
                     />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery("")}
+                        aria-label="Clear search"
+                        className="absolute right-24 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
+                      >
+                        <UiIcon name="close" className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     <button
                       type="submit"
                       className="absolute right-1.5 top-1/2 -translate-y-1/2 px-5 py-2.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold shadow-sm shadow-blue-600/30 transition-colors"
                     >
                       Search
                     </button>
+
+                    {homeSearchFocused && searchQuery.trim().length > 0 && (
+                      <div className="absolute left-0 right-0 mt-2 z-40 rounded-2xl border border-white/[0.12] bg-[#11131a]/95 backdrop-blur-xl shadow-2xl overflow-hidden">
+                        {homeLiveSearch.matchingPacks.length === 0 &&
+                        homeLiveSearch.matchingAssets.length === 0 ? (
+                          <div className="px-4 py-6 text-center text-xs text-zinc-400">
+                            No presets or packs matched &ldquo;{searchQuery.trim()}&rdquo;. Try
+                            searching by synth (<span className="text-zinc-200">Serum</span>,{" "}
+                            <span className="text-zinc-200">Analog Lab</span>) or type (
+                            <span className="text-zinc-200">keys</span>,{" "}
+                            <span className="text-zinc-200">bass</span>,{" "}
+                            <span className="text-zinc-200">lead</span>).
+                          </div>
+                        ) : (
+                          <div className="divide-y divide-white/[0.06]">
+                            {homeLiveSearch.matchingPacks.length > 0 && (
+                              <div className="p-2">
+                                <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                                  Sound Packs
+                                </div>
+                                {homeLiveSearch.matchingPacks.map((pack) => {
+                                  const coverUrl = getPublicStorageUrl(pack.coverImage);
+                                  return (
+                                    <button
+                                      key={pack.id}
+                                      type="button"
+                                      onClick={() => {
+                                        setHomeSearchFocused(false);
+                                        setSearchQuery("");
+                                        setSelectedPack(pack);
+                                        setActiveTab("Presets");
+                                      }}
+                                      className="w-full px-2.5 py-2 rounded-xl hover:bg-white/[0.06] flex items-center justify-between gap-3 text-left transition-colors"
+                                    >
+                                      <div className="flex items-center gap-2.5 min-w-0">
+                                        <div
+                                          className={`w-8 h-8 rounded-lg bg-gradient-to-br ${pack.coverGradient} overflow-hidden flex items-center justify-center text-[10px] font-extrabold text-white shrink-0`}
+                                        >
+                                          {coverUrl ? (
+                                            <img
+                                              src={coverUrl}
+                                              alt={pack.title}
+                                              className="w-full h-full object-cover"
+                                            />
+                                          ) : (
+                                            "VP"
+                                          )}
+                                        </div>
+                                        <div className="min-w-0">
+                                          <div className="text-xs font-bold text-white truncate">
+                                            {pack.title}
+                                          </div>
+                                          <div className="text-[10px] font-mono uppercase text-zinc-400">
+                                            Pack • {pack.genre}
+                                          </div>
+                                        </div>
+                                      </div>
+                                      <UiIcon
+                                        name="arrow-right"
+                                        className="w-3.5 h-3.5 text-cyan-400 shrink-0"
+                                      />
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {homeLiveSearch.matchingAssets.length > 0 && (
+                              <div className="p-2">
+                                <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                                  Instant Audition Presets
+                                </div>
+                                {homeLiveSearch.matchingAssets.map((item) => {
+                                  const isRowPlaying =
+                                    activeAsset?.id === item.id && isPlayingPreview;
+                                  const coverUrl = getPublicStorageUrl(item.coverImage);
+                                  return (
+                                    <button
+                                      key={item.id}
+                                      type="button"
+                                      onClick={() => {
+                                        void handleTogglePlay(item);
+                                      }}
+                                      className="w-full px-2.5 py-2 rounded-xl hover:bg-white/[0.06] flex items-center justify-between gap-3 text-left transition-colors"
+                                    >
+                                      <div className="flex items-center gap-2.5 min-w-0">
+                                        <div
+                                          className={`relative w-8 h-8 rounded-lg bg-gradient-to-br ${item.coverGradient} overflow-hidden flex items-center justify-center text-[10px] font-extrabold text-white shrink-0`}
+                                        >
+                                          {coverUrl && (
+                                            <img
+                                              src={coverUrl}
+                                              alt={item.packTitle}
+                                              className="absolute inset-0 w-full h-full object-cover"
+                                            />
+                                          )}
+                                          <span className="relative z-10 w-5 h-5 rounded-full bg-black/55 flex items-center justify-center">
+                                            <UiIcon
+                                              name={isRowPlaying ? "stop" : "play"}
+                                              className="w-2.5 h-2.5 text-white"
+                                            />
+                                          </span>
+                                        </div>
+                                        <div className="min-w-0">
+                                          <div className="text-xs font-semibold text-white truncate">
+                                            {item.filename}
+                                          </div>
+                                          <div className="text-[10px] font-mono uppercase text-zinc-400 truncate">
+                                            {item.packTitle} • {item.engine} • {item.category}
+                                          </div>
+                                        </div>
+                                      </div>
+                                      <span className="text-[10px] font-mono text-cyan-300 shrink-0">
+                                        {isRowPlaying ? "Playing" : "Preview"}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {homeLiveSearch.totalMatches > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setHomeSearchFocused(false);
+                                  setSelectedPack(null);
+                                  setActiveTab("Presets");
+                                }}
+                                className="w-full px-4 py-2.5 bg-blue-600/15 hover:bg-blue-600/25 text-xs font-bold text-cyan-300 flex items-center justify-center gap-1.5 transition-colors"
+                              >
+                                <span>
+                                  See all {homeLiveSearch.totalMatches} matching{" "}
+                                  {homeLiveSearch.totalMatches === 1 ? "preset" : "presets"}
+                                </span>
+                                <UiIcon name="arrow-right" className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </form>
 
                   {/* Rounded Quick-Filter Pills */}
