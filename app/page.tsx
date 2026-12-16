@@ -3170,10 +3170,9 @@ export default function ProdPresetsMarketplace() {
     const enginePills: {
       id: string;
       label: string;
-      action: "engine" | "for_you" | "type";
+      action: "engine" | "type";
       value: string;
     }[] = [
-      { id: "pill-for-you", label: "for you", action: "for_you", value: "for_you" },
       { id: "pill-analog-lab", label: "analog lab", action: "engine", value: "Analog Lab" },
       { id: "pill-serum", label: "serum", action: "engine", value: "Serum" },
       { id: "pill-vital", label: "vital", action: "engine", value: "Vital" },
@@ -4329,20 +4328,20 @@ export default function ProdPresetsMarketplace() {
           )}
 
           {activeTab === "Home" && user && (
-            <div className="relative space-y-10">
+            <div className="relative space-y-12">
               <div className="pointer-events-none fixed inset-x-0 top-0 h-[620px] bg-gradient-to-b from-[#09090b] via-blue-600/18 to-transparent blur-2xl -z-0" />
 
               {/* Borderless Centered Subscriber Search Hero */}
-              <section className="relative z-20 px-4 py-12 sm:px-10 sm:py-16 lg:py-20 min-h-[340px] sm:min-h-[380px] flex items-center justify-center">
-                <div className="relative z-10 w-full max-w-5xl mx-auto text-center space-y-6">
-                  <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.08] sm:whitespace-nowrap">
+              <section className="relative z-20 px-4 py-14 sm:px-10 sm:py-20 lg:py-24 min-h-[380px] sm:min-h-[430px] flex items-center justify-center">
+                <div className="relative z-10 w-full max-w-5xl mx-auto text-center space-y-7">
+                  <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-white leading-[1.06] sm:whitespace-nowrap">
                     Find your sound.{" "}
                     <span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
                       Start creating.
                     </span>
                   </h1>
 
-                  {/* Pill Search Bar with Live Autocomplete + Similar Sounds */}
+                  {/* Large Pill Search Bar with Live Autocomplete + Similar Sounds */}
                   <form
                     ref={homeSearchBoxRef}
                     onSubmit={(e) => {
@@ -4351,10 +4350,10 @@ export default function ProdPresetsMarketplace() {
                       setSelectedPack(null);
                       setActiveTab("Presets");
                     }}
-                    className="relative max-w-xl mx-auto text-left"
+                    className="relative max-w-2xl mx-auto text-left"
                   >
-                    <span className="absolute left-5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none z-10">
-                      <UiIcon name="search" className="w-4 h-4" />
+                    <span className="absolute left-6 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none z-10">
+                      <UiIcon name="search" className="w-4 h-4 sm:w-5 sm:h-5" />
                     </span>
                     <input
                       type="text"
@@ -4365,23 +4364,23 @@ export default function ProdPresetsMarketplace() {
                         if (!homeSearchFocused) setHomeSearchFocused(true);
                       }}
                       placeholder='Search "soft keys", "Serum bass", or any pack...'
-                      className={`w-full pl-12 ${
-                        searchQuery ? "pr-36" : "pr-28"
-                      } py-3.5 sm:py-4 rounded-full text-xs sm:text-sm outline-none border bg-[#12151e]/95 border-white/[0.12] text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 shadow-xl transition-all`}
+                      className={`w-full pl-14 ${
+                        searchQuery ? "pr-40" : "pr-32"
+                      } py-4 sm:py-5 rounded-full text-sm sm:text-base outline-none border bg-[#12151e]/95 border-white/[0.12] text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 shadow-2xl transition-all`}
                     />
                     {searchQuery && (
                       <button
                         type="button"
                         onClick={() => setSearchQuery("")}
                         aria-label="Clear search"
-                        className="absolute right-24 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
+                        className="absolute right-28 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
                       >
                         <UiIcon name="close" className="w-3.5 h-3.5" />
                       </button>
                     )}
                     <button
                       type="submit"
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 px-5 py-2.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold shadow-sm shadow-blue-600/30 transition-colors"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 px-6 py-3 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold shadow-sm shadow-blue-600/30 transition-colors"
                     >
                       Search
                     </button>
@@ -4593,11 +4592,7 @@ export default function ProdPresetsMarketplace() {
                         type="button"
                         onClick={() => {
                           setSelectedPack(null);
-                          if (pill.action === "for_you") {
-                            setSelectedEngine("All");
-                            setSelectedType("All");
-                            setPresetSort("for_you");
-                          } else if (pill.action === "engine") {
+                          if (pill.action === "engine") {
                             setSelectedEngine(pill.value as SynthEngine);
                             setSelectedType("All");
                           } else {
@@ -4615,97 +4610,71 @@ export default function ProdPresetsMarketplace() {
                 </div>
               </section>
 
-              {/* Three Ways to Preview a Preset */}
+              {/* Three Bigger Ways to Preview a Preset */}
               <section
                 aria-label="Ways to Preview Presets"
-                className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-3.5"
+                className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5"
               >
-                <div className="p-4 rounded-2xl bg-white/[0.03] hover:bg-white/[0.05] transition-colors flex items-start gap-3.5">
-                  <div className="w-9 h-9 rounded-xl bg-blue-600/20 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5">
-                    <UiIcon name="sliders" className="w-4 h-4" />
+                <div className="p-5 sm:p-6 rounded-2xl bg-white/[0.035] hover:bg-white/[0.055] transition-colors flex items-start gap-4">
+                  <div className="w-11 h-11 rounded-xl bg-blue-600/20 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5">
+                    <UiIcon name="sliders" className="w-5 h-5" />
                   </div>
-                  <div className="space-y-0.5">
-                    <div className="text-sm font-bold text-white">Connect your MIDI</div>
-                    <p className="text-xs text-zinc-400 leading-relaxed">
+                  <div className="space-y-1">
+                    <div className="text-base font-bold text-white">Connect your MIDI</div>
+                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
                       Plug in a USB MIDI controller and play any preset live in your browser.
                     </p>
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-white/[0.03] hover:bg-white/[0.05] transition-colors flex items-start gap-3.5">
-                  <div className="w-9 h-9 rounded-xl bg-blue-600/20 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5">
-                    <UiIcon name="piano" className="w-4 h-4" />
+                <div className="p-5 sm:p-6 rounded-2xl bg-white/[0.035] hover:bg-white/[0.055] transition-colors flex items-start gap-4">
+                  <div className="w-11 h-11 rounded-xl bg-blue-600/20 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5">
+                    <UiIcon name="piano" className="w-5 h-5" />
                   </div>
-                  <div className="space-y-0.5">
-                    <div className="text-sm font-bold text-white">Piano Roll</div>
-                    <p className="text-xs text-zinc-400 leading-relaxed">
+                  <div className="space-y-1">
+                    <div className="text-base font-bold text-white">Piano Roll</div>
+                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
                       Draw notes, adjust BPM, or import a .MID file to audition melodies on loop.
                     </p>
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-white/[0.03] hover:bg-white/[0.05] transition-colors flex items-start gap-3.5">
-                  <div className="w-9 h-9 rounded-xl bg-blue-600/20 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5">
-                    <UiIcon name="monitor" className="w-4 h-4" />
+                <div className="p-5 sm:p-6 rounded-2xl bg-white/[0.035] hover:bg-white/[0.055] transition-colors flex items-start gap-4">
+                  <div className="w-11 h-11 rounded-xl bg-blue-600/20 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5">
+                    <UiIcon name="monitor" className="w-5 h-5" />
                   </div>
-                  <div className="space-y-0.5">
-                    <div className="text-sm font-bold text-white">Keyboard keys</div>
-                    <p className="text-xs text-zinc-400 leading-relaxed">
+                  <div className="space-y-1">
+                    <div className="text-base font-bold text-white">Keyboard keys</div>
+                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
                       Use your computer keyboard or click the on-screen keys right away.
                     </p>
                   </div>
                 </div>
               </section>
 
-              {/* Revolving Sound Designer Carousel Directly Below Preview Ways */}
-              <div className="relative z-10">{renderProducerCarousel(true)}</div>
-
               {/* Popular Packs Section */}
               {packs.length > 0 && (
-                <section className="relative z-10 space-y-3">
+                <section className="relative z-10 space-y-3.5">
                   <div className="flex items-center justify-between">
-                    <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
+                    <h2 className="text-xs font-mono uppercase tracking-widest text-zinc-400">
                       Popular Packs
                     </h2>
                     <button
                       onClick={() => setActiveTab("Packs")}
-                      className="text-[11px] font-medium text-blue-400 hover:underline inline-flex items-center gap-1"
+                      className="text-xs font-medium text-blue-400 hover:underline inline-flex items-center gap-1"
                     >
                       <span>View all packs</span>
-                      <UiIcon name="arrow-right" className="w-3 h-3" />
+                      <UiIcon name="arrow-right" className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3.5">
                     {packs.slice(0, 6).map((pack) => renderPackCard(pack, ""))}
                   </div>
                 </section>
               )}
 
-              {/* New Releases Ready to Audition */}
-              <section className="relative z-10 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
-                    New Releases — Tap Any Preset to Audition
-                  </h2>
-                  <button
-                    onClick={() => {
-                      setSelectedPack(null);
-                      setActiveTab("Presets");
-                    }}
-                    className="text-[11px] font-medium text-blue-400 hover:underline inline-flex items-center gap-1"
-                  >
-                    <span>Explore full catalog</span>
-                    <UiIcon name="arrow-right" className="w-3 h-3" />
-                  </button>
-                </div>
-                <div className="space-y-1">
-                  {loadingCatalog ? (
-                    <div className="py-8 text-center text-xs opacity-50">Loading catalog...</div>
-                  ) : (
-                    assets.slice(0, 8).map((item) => renderAssetRow(item))
-                  )}
-                </div>
-              </section>
+              {/* Revolving Sound Designer Carousel Below Popular Packs */}
+              <div className="relative z-10">{renderProducerCarousel(true)}</div>
             </div>
           )}
 
