@@ -2481,7 +2481,7 @@ export default function ProdPresetsMarketplace() {
                 {
                   currency: "USD",
                   value: 7.99,
-                  content_name: "Virtual Presets 100 Credits Member Top-Up",
+                  content_name: "Virtual Presets 60 Credits Member Top-Up",
                 },
                 sessionId
               );
@@ -3110,7 +3110,7 @@ export default function ProdPresetsMarketplace() {
     trackPixelEvent("InitiateCheckout", {
       currency: "USD",
       value: 7.99,
-      content_name: "Virtual Presets 100 Credits Member Top-Up",
+      content_name: "Virtual Presets 60 Credits Member Top-Up",
     });
 
     setTopupLoading(true);
@@ -3683,7 +3683,7 @@ export default function ProdPresetsMarketplace() {
           {[...PRODUCER_STREAM_IMAGES, ...PRODUCER_STREAM_IMAGES].map((item, index) => (
             <div
               key={`${item.id}-${index}`}
-              className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[360px] lg:h-[360px] shrink-0 rounded-2xl overflow-hidden bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-lg ${
+              className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[355px] lg:h-[355px] shrink-0 rounded-2xl overflow-hidden bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-lg ${
                 borderless ? "" : "border border-white/[0.08]"
               }`}
             >
@@ -4083,7 +4083,7 @@ export default function ProdPresetsMarketplace() {
         >
           <div
             className={`${
-              isSubscriberHome ? "max-w-none px-4 sm:px-8 h-20" : "max-w-7xl px-3 sm:px-7 h-16"
+              isSubscriberHome ? "max-w-[1520px] px-5 sm:px-9 h-20" : "max-w-7xl px-3 sm:px-7 h-16"
             } mx-auto flex items-center justify-between gap-2 sm:gap-4`}
           >
             <div className="flex md:hidden items-center gap-2 min-w-0">
@@ -4272,7 +4272,7 @@ export default function ProdPresetsMarketplace() {
 
         <main
           className={`${
-            isSubscriberHome ? "max-w-none px-4 sm:px-8" : "max-w-7xl px-4 sm:px-7"
+            isSubscriberHome ? "max-w-[1520px] px-5 sm:px-9" : "max-w-7xl px-4 sm:px-7"
           } w-full mx-auto py-6 space-y-10`}
         >
           {checkoutBanner && (
@@ -4290,7 +4290,7 @@ export default function ProdPresetsMarketplace() {
                 <span>
                   {checkoutBanner.type === "success"
                     ? checkoutBanner.isTopup
-                      ? "100 top-up credits added to your wallet!"
+                      ? "60 top-up credits added to your wallet!"
                       : "Membership active! Your credits and 5 Bonus Presets have been added to your wallet."
                     : "Checkout canceled — no charges were made."}
                 </span>
@@ -4317,7 +4317,7 @@ export default function ProdPresetsMarketplace() {
                   disabled={topupLoading}
                   className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-bold transition-colors shadow-xs"
                 >
-                  {topupLoading ? "Redirecting..." : "+100 Credits • $7.99"}
+                  {topupLoading ? "Redirecting..." : "+60 Credits • $7.99"}
                 </button>
                 <button
                   type="button"
@@ -5629,7 +5629,7 @@ export default function ProdPresetsMarketplace() {
                 </h3>
                 <p className="text-xs opacity-60">
                   {isSubscribed
-                    ? `Current balance: ${credits} credits • Member rate: $7.99 / 100 credits`
+                    ? `Current balance: ${credits} credits • Member rate: $7.99 / 60 credits`
                     : "5 Bonus Presets included • Cancel anytime"}
                 </p>
               </div>
@@ -5653,10 +5653,10 @@ export default function ProdPresetsMarketplace() {
                     </span>
                   </div>
                   <div className="text-2xl font-extrabold text-white">
-                    +100 Credits • <span className="text-cyan-300">$7.99</span>
+                    +60 Credits • <span className="text-cyan-300">$7.99</span>
                   </div>
                   <p className="text-xs text-zinc-300 leading-relaxed">
-                    Top up anytime mid-cycle for 50 more preset unlocks. Credits are added
+                    Top up anytime mid-cycle for 30 more preset unlocks. Credits are added
                     instantly and roll over while your membership is active.
                   </p>
                 </div>
@@ -5668,7 +5668,7 @@ export default function ProdPresetsMarketplace() {
                 >
                   {topupLoading
                     ? "Redirecting to Stripe..."
-                    : "Buy 100 Credits Now • $7.99"}
+                    : "Buy 60 Credits Now • $7.99"}
                 </button>
               </div>
             ) : (
@@ -5911,7 +5911,7 @@ export default function ProdPresetsMarketplace() {
                         disabled={topupLoading}
                         className="px-3 py-1.5 rounded-lg bg-white text-blue-700 text-xs font-bold hover:bg-blue-50 disabled:opacity-50 transition-colors uppercase"
                       >
-                        {topupLoading ? "Redirecting..." : "+100 Credits • $7.99"}
+                        {topupLoading ? "Redirecting..." : "+60 Credits • $7.99"}
                       </button>
                       <button
                         onClick={handleOpenPortal}
