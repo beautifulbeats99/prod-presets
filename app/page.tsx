@@ -3662,7 +3662,7 @@ export default function ProdPresetsMarketplace() {
         }
       `}</style>
 
-      <div className={borderless ? "px-1 sm:px-2 space-y-1.5" : "px-6 sm:px-8 space-y-1.5"}>
+      <div className={borderless ? "space-y-1.5" : "px-6 sm:px-8 space-y-1.5"}>
         <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
           NOT JUST RANDOM SOUNDS…
         </h2>
@@ -3679,11 +3679,11 @@ export default function ProdPresetsMarketplace() {
           </>
         )}
 
-        <div className="vp-stream-row flex flex-row flex-nowrap items-stretch gap-5 px-2 sm:px-4">
+        <div className="vp-stream-row flex flex-row flex-nowrap items-stretch gap-5">
           {[...PRODUCER_STREAM_IMAGES, ...PRODUCER_STREAM_IMAGES].map((item, index) => (
             <div
               key={`${item.id}-${index}`}
-              className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[355px] lg:h-[355px] shrink-0 rounded-2xl overflow-hidden bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-lg ${
+              className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[360px] lg:h-[360px] shrink-0 rounded-2xl overflow-hidden bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-lg ${
                 borderless ? "" : "border border-white/[0.08]"
               }`}
             >
@@ -4270,7 +4270,11 @@ export default function ProdPresetsMarketplace() {
           )}
         </header>
 
-        <main className="max-w-7xl w-full mx-auto px-4 sm:px-7 py-6 space-y-10">
+        <main
+          className={`${
+            isSubscriberHome ? "max-w-none px-4 sm:px-8" : "max-w-7xl px-4 sm:px-7"
+          } w-full mx-auto py-6 space-y-10`}
+        >
           {checkoutBanner && (
             <div
               className={`rounded-xl border px-4 py-3 flex items-center justify-between text-xs font-medium ${
@@ -4923,13 +4927,13 @@ export default function ProdPresetsMarketplace() {
                         $9.99<span className="text-sm font-medium opacity-60">/month</span>
                       </div>
                       <p className="text-xs text-zinc-400">
-                        Start with <strong className="text-white">110 credits in Month 1</strong>{" "}
-                        (100 monthly + 5 bonus presets), then 100 credits every month.
+                        Start with <strong className="text-white">70 credits in Month 1</strong>{" "}
+                        (60 monthly + 5 bonus presets), then 60 credits every month.
                       </p>
                       <ul className="space-y-1.5 text-xs text-zinc-300 pt-2 border-t border-white/10">
                         <li className="flex items-center gap-1.5">
                           <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>55 preset downloads in Month 1 (50/mo after)</span>
+                          <span>35 preset downloads in Month 1 (30/mo after)</span>
                         </li>
                         <li className="flex items-center gap-1.5">
                           <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
@@ -4976,13 +4980,13 @@ export default function ProdPresetsMarketplace() {
                         </span>
                       </div>
                       <p className="text-xs text-zinc-300">
-                        Get <strong className="text-white">1,210 credits upfront</strong> (1,200
+                        Get <strong className="text-white">550 credits upfront</strong> (540
                         annual + 5 bonus presets) to download whenever inspiration hits.
                       </p>
                       <ul className="space-y-1.5 text-xs text-zinc-200 pt-2 border-t border-white/10">
                         <li className="flex items-center gap-1.5">
                           <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>605 preset downloads all year long</span>
+                          <span>275 preset downloads all year long</span>
                         </li>
                         <li className="flex items-center gap-1.5">
                           <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
@@ -5688,9 +5692,9 @@ export default function ProdPresetsMarketplace() {
                     </div>
                     <div className="mt-3 pt-3 border-t border-white/10 space-y-0.5">
                       <div className="text-xs font-bold text-blue-400 uppercase">
-                        110 CREDITS MO 1
+                        70 CREDITS MO 1
                       </div>
-                      <div className="text-[11px] opacity-60">100 + 5 bonus presets</div>
+                      <div className="text-[11px] opacity-60">60 + 5 bonus presets</div>
                     </div>
                   </button>
 
@@ -5716,9 +5720,9 @@ export default function ProdPresetsMarketplace() {
                     </div>
                     <div className="mt-3 pt-3 border-t border-white/10 space-y-0.5">
                       <div className="text-xs font-bold text-blue-400 uppercase">
-                        1,210 CREDITS YR 1
+                        550 CREDITS YR 1
                       </div>
-                      <div className="text-[11px] opacity-60">1,200 + 5 bonus presets</div>
+                      <div className="text-[11px] opacity-60">540 + 5 bonus presets</div>
                     </div>
                   </button>
                 </div>
