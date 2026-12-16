@@ -561,6 +561,35 @@ function scoreAssetSearchMatch(item: AudioAsset, rawQuery: string, queryTokens: 
   return score;
 }
 
+function computeSimilarityScore(candidate: AudioAsset, seeds: AudioAsset[]): number {
+  let sim = 0;
+  for (const seed of seeds) {
+    if (candidate.category && candidate.category.toLowerCase() === seed.category.toLowerCase()) {
+      sim += 12;
+    }
+    if (candidate.engine && candidate.engine === seed.engine) {
+      sim += 8;
+    }
+    if (candidate.packId && candidate.packId === seed.packId) {
+      sim += 6;
+    }
+    if (
+      candidate.musicalKey &&
+      seed.musicalKey &&
+      candidate.musicalKey.toLowerCase() === seed.musicalKey.toLowerCase()
+    ) {
+      sim += 3;
+    }
+    for (const tag of candidate.tags) {
+      if (seed.tags.some((st) => st.toLowerCase() === tag.toLowerCase())) {
+        sim += 5;
+      }
+    }
+  }
+  sim += Math.min(4, (candidate.unlockCount ?? 0) * 0.2);
+  return sim;
+}
+
 function slugifyPackTitle(title: string): string {
   return title
     .toLowerCase()
@@ -3177,7 +3206,12 @@ export default function ProdPresetsMarketplace() {
       .filter(Boolean);
 
     if (queryTokens.length === 0) {
-      return { matchingPacks: [] as Pack[], matchingAssets: [] as AudioAsset[], totalMatches: 0 };
+      return {
+        matchingPacks: [] as Pack[],
+        matchingAssets: [] as AudioAsset[],
+        similarAssets: [] as AudioAsset[],
+        totalMatches: 0,
+      };
     }
 
     const matchingPacks = packs.filter((p) => {
@@ -3193,50 +3227,96 @@ export default function ProdPresetsMarketplace() {
         return (b.item.unlockCount ?? 0) - (a.item.unlockCount ?? 0);
       });
 
+    const directMatches = scoredAssets.map((s) => s.item);
+    const directIds = new Set(directMatches.map((m) => m.id));
+    const seedPool = directMatches.slice(0, 3);
+
+    const similarAssets =
+      seedPool.length > 0
+        ? assets
+            .filter((item) => !directIds.has(item.id))
+            .map((item) => ({ item, sim: computeSimilarityScore(item, seedPool) }))
+            .filter((entry) => entry.sim > 0)
+            .sort((a, b) => b.sim - a.sim)
+            .slice(0, 4)
+            .map((entry) => entry.item)
+        : [];
+
     return {
       matchingPacks: matchingPacks.slice(0, 3),
-      matchingAssets: scoredAssets.slice(0, 5).map((s) => s.item),
-      totalMatches: scoredAssets.length,
+      matchingAssets: directMatches.slice(0, 5),
+      similarAssets,
+      totalMatches: directMatches.length,
     };
   }, [assets, packs, searchQuery]);
 
-  const filteredAssets = useMemo(() => {
+  const searchResultPartition = useMemo(() => {
     const rawQuery = searchQuery.trim().toLowerCase();
     const queryTokens = rawQuery
       .split(/[\s,._-]+/)
       .map((t) => t.trim())
       .filter(Boolean);
 
-    const scored = assets
-      .map((item) => {
-        if (activeTab === "My Library" && !ownedIds.includes(item.id)) return null;
-        if (selectedPack && item.packId !== selectedPack.id) return null;
-        if (selectedEngine !== "All" && item.engine !== selectedEngine) return null;
-        if (
-          selectedType !== "All" &&
-          item.category.toLowerCase() !== selectedType.toLowerCase()
-        ) {
-          return null;
-        }
-        if (selectedTag && !item.tags.includes(selectedTag)) return null;
+    const filterEligible = assets.filter((item) => {
+      if (activeTab === "My Library" && !ownedIds.includes(item.id)) return false;
+      if (selectedPack && item.packId !== selectedPack.id) return false;
+      if (selectedEngine !== "All" && item.engine !== selectedEngine) return false;
+      if (
+        selectedType !== "All" &&
+        item.category.toLowerCase() !== selectedType.toLowerCase()
+      ) {
+        return false;
+      }
+      if (selectedTag && !item.tags.includes(selectedTag)) return false;
+      return true;
+    });
 
-        const searchScore = scoreAssetSearchMatch(item, rawQuery, queryTokens);
-        if (queryTokens.length > 0 && searchScore === 0) return null;
-
-        return { item, searchScore };
-      })
-      .filter((entry): entry is { item: AudioAsset; searchScore: number } => entry !== null);
-
-    if (queryTokens.length > 0) {
-      return scored
-        .sort((a, b) => {
-          if (b.searchScore !== a.searchScore) return b.searchScore - a.searchScore;
-          return (b.item.unlockCount ?? 0) - (a.item.unlockCount ?? 0);
-        })
-        .map((s) => s.item);
+    if (queryTokens.length === 0) {
+      return {
+        directAssets: filterEligible,
+        similarAssets: [] as AudioAsset[],
+        hasActiveSearch: false,
+      };
     }
 
-    const base = scored.map((s) => s.item);
+    const scoredDirect = filterEligible
+      .map((item) => ({ item, score: scoreAssetSearchMatch(item, rawQuery, queryTokens) }))
+      .filter((entry) => entry.score > 0)
+      .sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        return (b.item.unlockCount ?? 0) - (a.item.unlockCount ?? 0);
+      });
+
+    const directAssets = scoredDirect.map((s) => s.item);
+    const directIds = new Set(directAssets.map((a) => a.id));
+    const seedPool = directAssets.slice(0, 3);
+
+    const similarAssets =
+      seedPool.length > 0
+        ? filterEligible
+            .filter((item) => !directIds.has(item.id))
+            .map((item) => ({ item, sim: computeSimilarityScore(item, seedPool) }))
+            .filter((entry) => entry.sim > 0)
+            .sort((a, b) => b.sim - a.sim)
+            .slice(0, 8)
+            .map((entry) => entry.item)
+        : [];
+
+    return {
+      directAssets,
+      similarAssets,
+      hasActiveSearch: true,
+    };
+  }, [assets, activeTab, ownedIds, selectedPack, selectedEngine, selectedType, selectedTag, searchQuery]);
+
+  const filteredAssets = useMemo(() => {
+    const { directAssets, similarAssets, hasActiveSearch } = searchResultPartition;
+
+    if (hasActiveSearch) {
+      return [...directAssets, ...similarAssets];
+    }
+
+    const base = directAssets;
 
     if (activeTab !== "Presets") {
       return base;
@@ -3309,18 +3389,7 @@ export default function ProdPresetsMarketplace() {
     };
 
     return [...base].sort((a, b) => scoreAsset(b) - scoreAsset(a));
-  }, [
-    assets,
-    activeTab,
-    ownedIds,
-    auditionedIds,
-    selectedPack,
-    selectedEngine,
-    selectedType,
-    selectedTag,
-    searchQuery,
-    presetSort,
-  ]);
+  }, [searchResultPartition, activeTab, presetSort, ownedIds, auditionedIds, assets]);
 
   const handleSelectAdjacentPreset = useCallback(
     (direction: 1 | -1) => {
@@ -4273,7 +4342,7 @@ export default function ProdPresetsMarketplace() {
                     </span>
                   </h1>
 
-                  {/* Pill Search Bar with Live Autocomplete */}
+                  {/* Pill Search Bar with Live Autocomplete + Similar Sounds */}
                   <form
                     ref={homeSearchBoxRef}
                     onSubmit={(e) => {
@@ -4318,9 +4387,10 @@ export default function ProdPresetsMarketplace() {
                     </button>
 
                     {homeSearchFocused && searchQuery.trim().length > 0 && (
-                      <div className="absolute left-0 right-0 mt-2 z-40 rounded-2xl border border-white/[0.12] bg-[#11131a]/95 backdrop-blur-xl shadow-2xl overflow-hidden">
+                      <div className="absolute left-0 right-0 mt-2 z-40 rounded-2xl border border-white/[0.12] bg-[#11131a]/95 backdrop-blur-xl shadow-2xl overflow-hidden max-h-[70vh] overflow-y-auto">
                         {homeLiveSearch.matchingPacks.length === 0 &&
-                        homeLiveSearch.matchingAssets.length === 0 ? (
+                        homeLiveSearch.matchingAssets.length === 0 &&
+                        homeLiveSearch.similarAssets.length === 0 ? (
                           <div className="px-4 py-6 text-center text-xs text-zinc-400">
                             No presets or packs matched &ldquo;{searchQuery.trim()}&rdquo;. Try
                             searching by synth (<span className="text-zinc-200">Serum</span>,{" "}
@@ -4386,7 +4456,7 @@ export default function ProdPresetsMarketplace() {
                             {homeLiveSearch.matchingAssets.length > 0 && (
                               <div className="p-2">
                                 <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
-                                  Instant Audition Presets
+                                  Top Matches
                                 </div>
                                 {homeLiveSearch.matchingAssets.map((item) => {
                                   const isRowPlaying =
@@ -4437,6 +4507,60 @@ export default function ProdPresetsMarketplace() {
                               </div>
                             )}
 
+                            {homeLiveSearch.similarAssets.length > 0 && (
+                              <div className="p-2">
+                                <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                                  Similar Presets
+                                </div>
+                                {homeLiveSearch.similarAssets.map((item) => {
+                                  const isRowPlaying =
+                                    activeAsset?.id === item.id && isPlayingPreview;
+                                  const coverUrl = getPublicStorageUrl(item.coverImage);
+                                  return (
+                                    <button
+                                      key={item.id}
+                                      type="button"
+                                      onClick={() => {
+                                        void handleTogglePlay(item);
+                                      }}
+                                      className="w-full px-2.5 py-2 rounded-xl hover:bg-white/[0.06] flex items-center justify-between gap-3 text-left transition-colors"
+                                    >
+                                      <div className="flex items-center gap-2.5 min-w-0">
+                                        <div
+                                          className={`relative w-8 h-8 rounded-lg bg-gradient-to-br ${item.coverGradient} overflow-hidden flex items-center justify-center text-[10px] font-extrabold text-white shrink-0`}
+                                        >
+                                          {coverUrl && (
+                                            <img
+                                              src={coverUrl}
+                                              alt={item.packTitle}
+                                              className="absolute inset-0 w-full h-full object-cover"
+                                            />
+                                          )}
+                                          <span className="relative z-10 w-5 h-5 rounded-full bg-black/55 flex items-center justify-center">
+                                            <UiIcon
+                                              name={isRowPlaying ? "stop" : "play"}
+                                              className="w-2.5 h-2.5 text-white"
+                                            />
+                                          </span>
+                                        </div>
+                                        <div className="min-w-0">
+                                          <div className="text-xs font-semibold text-zinc-200 truncate">
+                                            {item.filename}
+                                          </div>
+                                          <div className="text-[10px] font-mono uppercase text-zinc-500 truncate">
+                                            {item.packTitle} • {item.engine} • {item.category}
+                                          </div>
+                                        </div>
+                                      </div>
+                                      <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                                        {isRowPlaying ? "Playing" : "Similar"}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+
                             {homeLiveSearch.totalMatches > 0 && (
                               <button
                                 type="button"
@@ -4448,8 +4572,9 @@ export default function ProdPresetsMarketplace() {
                                 className="w-full px-4 py-2.5 bg-blue-600/15 hover:bg-blue-600/25 text-xs font-bold text-cyan-300 flex items-center justify-center gap-1.5 transition-colors"
                               >
                                 <span>
-                                  See all {homeLiveSearch.totalMatches} matching{" "}
-                                  {homeLiveSearch.totalMatches === 1 ? "preset" : "presets"}
+                                  See all {homeLiveSearch.totalMatches + homeLiveSearch.similarAssets.length}{" "}
+                                  presets ({homeLiveSearch.totalMatches}{" "}
+                                  {homeLiveSearch.totalMatches === 1 ? "match" : "matches"} + similar)
                                 </span>
                                 <UiIcon name="arrow-right" className="w-3.5 h-3.5" />
                               </button>
@@ -5032,7 +5157,26 @@ export default function ProdPresetsMarketplace() {
 
           {activeTab !== "Home" && !(activeTab === "Packs" && !selectedPack) && (
             <section className="space-y-1">
-              {filteredAssets.map((item) => renderAssetRow(item))}
+              {searchResultPartition.hasActiveSearch &&
+              searchResultPartition.directAssets.length > 0 ? (
+                <>
+                  <div className="px-3 pb-1 text-[11px] font-mono uppercase tracking-widest opacity-45">
+                    Matching Presets ({searchResultPartition.directAssets.length})
+                  </div>
+                  {searchResultPartition.directAssets.map((item) => renderAssetRow(item))}
+
+                  {searchResultPartition.similarAssets.length > 0 && (
+                    <div className="pt-5 space-y-1">
+                      <div className="px-3 pb-1.5 text-[11px] font-mono uppercase tracking-widest text-cyan-400/80">
+                        Similar Presets
+                      </div>
+                      {searchResultPartition.similarAssets.map((item) => renderAssetRow(item))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                filteredAssets.map((item) => renderAssetRow(item))
+              )}
 
               {!loadingCatalog && filteredAssets.length === 0 && (
                 <div className="py-16 text-center text-sm opacity-50">
