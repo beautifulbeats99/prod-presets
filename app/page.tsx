@@ -99,6 +99,7 @@ function UiIcon({
     | "upload"
     | "piano"
     | "midi"
+    | "audio"
     | "monitor"
     | "arrow-right"
     | "chevron-down";
@@ -224,6 +225,12 @@ function UiIcon({
           <circle cx="12" cy="8.5" r="1.2" fill="currentColor" stroke="none" />
           <circle cx="15.5" cy="10.5" r="1.2" fill="currentColor" stroke="none" />
           <path strokeLinecap="round" d="M8.5 15h7" />
+        </svg>
+      );
+    case "audio":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" />
         </svg>
       );
     case "monitor":
@@ -1781,6 +1788,13 @@ export default function ProdPresetsMarketplace() {
   const [subscriptionPlan, setSubscriptionPlan] = useState<SubscriptionPlan | null>(null);
   const [currentPeriodEnd, setCurrentPeriodEnd] = useState<string | null>(null);
   const [ownedIds, setOwnedIds] = useState<string[]>([]);
+  const [extrasOwnedIds, setExtrasOwnedIds] = useState<string[]>([]);
+  const [extrasUpsellAsset, setExtrasUpsellAsset] = useState<AudioAsset | null>(null);
+  const [extrasUpsellContext, setExtrasUpsellContext] = useState<"post_download" | "row">(
+    "post_download"
+  );
+  const [unlockingExtrasId, setUnlockingExtrasId] = useState<string | null>(null);
+  const [extrasError, setExtrasError] = useState<string | null>(null);
   const [auditionedIds, setAuditionedIds] = useState<string[]>([]);
   const [accountOpen, setAccountOpen] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
@@ -2387,7 +2401,7 @@ export default function ProdPresetsMarketplace() {
           .single(),
         supabase
           .from("unlocks")
-          .select("asset_id, created_at")
+          .select("*")
           .eq("user_id", userId)
           .order("created_at", { ascending: false }),
       ]);
@@ -2407,13 +2421,42 @@ export default function ProdPresetsMarketplace() {
         setCurrentPeriodEnd(profile.current_period_end ?? null);
       }
       if (unlockRows) {
-        setOwnedIds(unlockRows.map((row) => row.asset_id));
+        const typedUnlocks = unlockRows as Array<{
+          asset_id: string;
+          created_at?: string | null;
+          extras_unlocked?: boolean | null;
+          has_extras?: boolean | null;
+          unlocked_extras?: boolean | null;
+        }>;
+        setOwnedIds(typedUnlocks.map((row) => row.asset_id));
+        setExtrasOwnedIds(
+          typedUnlocks
+            .filter((row) =>
+              Boolean(row.extras_unlocked ?? row.has_extras ?? row.unlocked_extras)
+            )
+            .map((row) => row.asset_id)
+        );
         setCreditHistory(
-          unlockRows.map((row) => ({
-            label: `Unlocked ${row.asset_id}`,
-            delta: -2,
-            date: row.created_at ? new Date(row.created_at).toLocaleDateString() : "Saved",
-          }))
+          typedUnlocks.flatMap((row) => {
+            const dateStr = row.created_at
+              ? new Date(row.created_at).toLocaleDateString()
+              : "Saved";
+            const items: { label: string; delta: number; date: string }[] = [
+              {
+                label: `Unlocked ${row.asset_id}`,
+                delta: -2,
+                date: dateStr,
+              },
+            ];
+            if (Boolean(row.extras_unlocked ?? row.has_extras ?? row.unlocked_extras)) {
+              items.unshift({
+                label: `Unlocked MIDI + Audio (${row.asset_id})`,
+                delta: -1,
+                date: dateStr,
+              });
+            }
+            return items;
+          })
         );
       }
     },
@@ -2447,6 +2490,9 @@ export default function ProdPresetsMarketplace() {
         setSubscriptionPlan(null);
         setCurrentPeriodEnd(null);
         setOwnedIds([]);
+        setExtrasOwnedIds([]);
+        setExtrasUpsellAsset(null);
+        setExtrasError(null);
         setCreditHistory([]);
       }
     });
@@ -2997,10 +3043,133 @@ export default function ProdPresetsMarketplace() {
     }
   };
 
-  const triggerFileDownload = async (asset: AudioAsset, userId: string) => {
+  useEffect(() => {
+    if (!extrasUpsellAsset) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !unlockingExtrasId) {
+        setExtrasUpsellAsset(null);
+        setExtrasError(null);
+      }
+    };
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
+  }, [extrasUpsellAsset, unlockingExtrasId]);
+
+  const openExtrasUpsell = useCallback(
+    (asset: AudioAsset, context: "post_download" | "row" = "post_download") => {
+      setExtrasError(null);
+      setExtrasUpsellContext(context);
+      setExtrasUpsellAsset(asset);
+    },
+    []
+  );
+
+  const triggerExtraDownload = useCallback(
+    async (asset: AudioAsset, kind: "midi" | "audio") => {
+      const path = kind === "midi" ? asset.midiPath : asset.previewPath;
+      const publicUrl = getPublicStorageUrl(path);
+      if (!publicUrl) {
+        alert(
+          kind === "midi"
+            ? `No MIDI file attached for ${asset.filename}`
+            : `No audio preview file attached for ${asset.filename}`
+        );
+        return;
+      }
+
+      const baseName = asset.filename.replace(/\.[^/.]+$/, "");
+      const extMatch = (path || "").match(/(\.[a-zA-Z0-9]+)(?:\?.*)?$/);
+      const ext = extMatch ? extMatch[1] : kind === "midi" ? ".mid" : ".wav";
+      const downloadFilename =
+        kind === "midi" ? `${baseName}${ext}` : `${baseName}_Preview${ext}`;
+
+      try {
+        const res = await fetch(publicUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = blobUrl;
+        link.download = downloadFilename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+      } catch {
+        const separator = publicUrl.includes("?") ? "&" : "?";
+        const downloadUrl = `${publicUrl}${separator}download=${encodeURIComponent(downloadFilename)}`;
+        const link = document.createElement("a");
+        link.href = downloadUrl;
+        link.download = downloadFilename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      }
+    },
+    [getPublicStorageUrl]
+  );
+
+  const handleUnlockExtras = async (asset: AudioAsset) => {
+    if (!user) {
+      setExtrasUpsellAsset(null);
+      setPaymentModalOpen(true);
+      return;
+    }
+    if (extrasOwnedIds.includes(asset.id)) {
+      return;
+    }
+    if (credits < 1) {
+      setExtrasUpsellAsset(null);
+      setPaymentModalOpen(true);
+      return;
+    }
+
+    setUnlockingExtrasId(asset.id);
+    setExtrasError(null);
+
+    try {
+      const { data: newBalance, error } = await supabase.rpc("unlock_asset_extras", {
+        p_asset_id: asset.id,
+      });
+
+      if (error) {
+        setExtrasError(error.message || "Unable to unlock MIDI + Audio Preview bundle.");
+        return;
+      }
+
+      if (typeof newBalance === "number") {
+        setCredits(newBalance);
+      } else if (
+        newBalance &&
+        typeof newBalance === "object" &&
+        "credits" in newBalance &&
+        typeof (newBalance as { credits?: unknown }).credits === "number"
+      ) {
+        setCredits((newBalance as { credits: number }).credits);
+      } else {
+        setCredits((prev) => Math.max(0, prev - 1));
+      }
+
+      setExtrasOwnedIds((prev) => (prev.includes(asset.id) ? prev : [...prev, asset.id]));
+      setCreditHistory((prev) => [
+        {
+          label: `Unlocked MIDI + Audio (${asset.filename})`,
+          delta: -1,
+          date: "Just now",
+        },
+        ...prev,
+      ]);
+    } catch {
+      setExtrasError("Network error unlocking extras. Please try again.");
+    } finally {
+      setUnlockingExtrasId(null);
+    }
+  };
+
+  const triggerFileDownload = async (asset: AudioAsset, userId: string): Promise<boolean> => {
     if (!asset.storagePath) {
       alert(`No storage file attached for ${asset.filename}`);
-      return;
+      return false;
     }
 
     const res = await fetch("/api/download", {
@@ -3016,8 +3185,10 @@ export default function ProdPresetsMarketplace() {
     const data = await res.json();
     if (data.url) {
       window.location.href = data.url;
+      return true;
     } else {
       alert(data.error || "Unable to download file");
+      return false;
     }
   };
 
@@ -3027,7 +3198,10 @@ export default function ProdPresetsMarketplace() {
       return;
     }
     if (ownedIds.includes(asset.id)) {
-      await triggerFileDownload(asset, user.id);
+      const downloaded = await triggerFileDownload(asset, user.id);
+      if (downloaded && !extrasOwnedIds.includes(asset.id)) {
+        openExtrasUpsell(asset, "post_download");
+      }
       return;
     }
     if (credits < asset.credits) {
@@ -3060,6 +3234,10 @@ export default function ProdPresetsMarketplace() {
     ]);
 
     await triggerFileDownload(asset, user.id);
+
+    if (!extrasOwnedIds.includes(asset.id)) {
+      openExtrasUpsell(asset, "post_download");
+    }
   };
 
   const handleStartSubscription = async (planOverride?: SubscriptionPlan) => {
@@ -3709,6 +3887,7 @@ export default function ProdPresetsMarketplace() {
     const isCurrent = activeAsset?.id === item.id;
     const isRowPlaying = isCurrent && isPlayingPreview;
     const isOwned = ownedIds.includes(item.id);
+    const hasExtras = extrasOwnedIds.includes(item.id);
     const bars = item.waveformBars.split(",").map(Number);
     const coverUrl = getPublicStorageUrl(item.coverImage);
 
@@ -3808,38 +3987,94 @@ export default function ProdPresetsMarketplace() {
           ))}
         </div>
 
-        <div className="flex items-center justify-end gap-2 shrink-0 w-32 sm:w-36">
-          {activeTab === "My Library" && (
+        <div className="flex flex-col items-end justify-center gap-1.5 shrink-0 w-32 sm:w-36">
+          <div className="flex items-center justify-end gap-1.5 w-full">
+            {activeTab === "My Library" && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLegalModalDoc("license");
+                }}
+                title="View Commercial License"
+                className="px-2 py-1.5 rounded-lg border text-[10px] font-mono uppercase shrink-0 border-white/10 text-zinc-400 hover:text-white"
+              >
+                LIC
+              </button>
+            )}
+
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                setLegalModalDoc("license");
+                void handleUnlockAsset(item);
               }}
-              title="View Commercial License"
-              className="px-2 py-1.5 rounded-lg border text-[10px] font-mono uppercase shrink-0 border-white/10 text-zinc-400 hover:text-white"
+              className={`flex-1 min-w-0 py-1.5 px-2 sm:px-2.5 rounded-lg text-[11px] font-bold tracking-wide uppercase inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+                isOwned
+                  ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25"
+                  : "bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
+              }`}
             >
-              LIC
+              <UiIcon name="download" className="w-3 h-3" />
+              <span>
+                {isOwned
+                  ? "DOWNLOAD"
+                  : `${item.credits} ${item.credits === 1 ? "CREDIT" : "CREDITS"}`}
+              </span>
             </button>
-          )}
+          </div>
 
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              void handleUnlockAsset(item);
-            }}
-            className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-bold tracking-wide uppercase inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
-              isOwned
-                ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                : "bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
-            }`}
-          >
-            <UiIcon name="download" className="w-3 h-3" />
-            <span>
-              {isOwned
-                ? "DOWNLOAD"
-                : `${item.credits} ${item.credits === 1 ? "CREDIT" : "CREDITS"}`}
-            </span>
-          </button>
+          {isOwned && (
+            <div className="grid grid-cols-2 gap-1.5 w-full">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (hasExtras) {
+                    void triggerExtraDownload(item, "midi");
+                  } else {
+                    openExtrasUpsell(item, "row");
+                  }
+                }}
+                title={
+                  hasExtras
+                    ? `Download MIDI for ${item.filename}`
+                    : "Unlock MIDI + Audio Preview bundle (1 Credit)"
+                }
+                className={`py-1 px-1.5 rounded-md border text-[10px] font-mono font-bold uppercase tracking-wide inline-flex items-center justify-center gap-1 whitespace-nowrap transition-all ${
+                  hasExtras
+                    ? "bg-cyan-500/15 text-cyan-300 border-cyan-500/35 hover:bg-cyan-500/25"
+                    : "bg-white/[0.04] text-zinc-300 border-white/10 hover:border-blue-500/60 hover:bg-blue-600/15 hover:text-blue-300"
+                }`}
+              >
+                <UiIcon name={hasExtras ? "download" : "lock"} className="w-2.5 h-2.5" />
+                <span>MIDI</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (hasExtras) {
+                    void triggerExtraDownload(item, "audio");
+                  } else {
+                    openExtrasUpsell(item, "row");
+                  }
+                }}
+                title={
+                  hasExtras
+                    ? `Download Audio Preview for ${item.filename}`
+                    : "Unlock MIDI + Audio Preview bundle (1 Credit)"
+                }
+                className={`py-1 px-1.5 rounded-md border text-[10px] font-mono font-bold uppercase tracking-wide inline-flex items-center justify-center gap-1 whitespace-nowrap transition-all ${
+                  hasExtras
+                    ? "bg-blue-500/15 text-blue-300 border-blue-500/35 hover:bg-blue-500/25"
+                    : "bg-white/[0.04] text-zinc-300 border-white/10 hover:border-blue-500/60 hover:bg-blue-600/15 hover:text-blue-300"
+                }`}
+              >
+                <UiIcon name={hasExtras ? "download" : "lock"} className="w-2.5 h-2.5" />
+                <span>AUDIO</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -5755,6 +5990,247 @@ export default function ProdPresetsMarketplace() {
                 </button>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {extrasUpsellAsset && (
+        <div
+          onClick={() => {
+            if (!unlockingExtrasId) {
+              setExtrasUpsellAsset(null);
+              setExtrasError(null);
+            }
+          }}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#09090b] text-zinc-100 shadow-2xl overflow-hidden"
+          >
+            <div className="pointer-events-none absolute -top-24 -right-24 w-60 h-60 rounded-full bg-blue-600/18 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 -left-24 w-52 h-52 rounded-full bg-cyan-500/10 blur-3xl" />
+
+            <div className="relative z-10 p-6 space-y-5">
+              {extrasOwnedIds.includes(extrasUpsellAsset.id) ? (
+                <>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-2">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-mono uppercase tracking-wider font-bold">
+                        <UiIcon name="check" className="w-3 h-3" />
+                        <span>Bundle Unlocked</span>
+                      </span>
+                      <h3 className="text-lg font-extrabold tracking-tight text-white">
+                        MIDI + Audio Preview Ready
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExtrasUpsellAsset(null);
+                        setExtrasError(null);
+                      }}
+                      aria-label="Close modal"
+                      className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
+                    >
+                      <UiIcon name="close" className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-3 p-3 rounded-xl border border-white/[0.08] bg-white/[0.03]">
+                    <div
+                      className={`relative w-10 h-10 rounded-lg overflow-hidden bg-gradient-to-br ${extrasUpsellAsset.coverGradient} flex items-center justify-center text-white text-[10px] font-extrabold shrink-0`}
+                    >
+                      {extrasUpsellAsset.coverImage ? (
+                        <img
+                          src={getPublicStorageUrl(extrasUpsellAsset.coverImage) || ""}
+                          alt={extrasUpsellAsset.packTitle}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        "VP"
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-white truncate">
+                        {extrasUpsellAsset.filename}
+                      </div>
+                      <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 truncate">
+                        {extrasUpsellAsset.packTitle} • {extrasUpsellAsset.engine}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => void triggerExtraDownload(extrasUpsellAsset, "midi")}
+                      className="py-3 px-4 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-200 text-xs font-bold uppercase tracking-wide inline-flex items-center justify-center gap-2 transition-all"
+                    >
+                      <UiIcon name="download" className="w-3.5 h-3.5" />
+                      <span>Download MIDI</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void triggerExtraDownload(extrasUpsellAsset, "audio")}
+                      className="py-3 px-4 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/35 text-blue-200 text-xs font-bold uppercase tracking-wide inline-flex items-center justify-center gap-2 transition-all"
+                    >
+                      <UiIcon name="download" className="w-3.5 h-3.5" />
+                      <span>Download Audio</span>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-1 text-[11px] text-zinc-400">
+                    <span>Permanently saved to this preset row &amp; My Library.</span>
+                    <span className="font-mono text-zinc-300 shrink-0 ml-2">{credits} CR left</span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExtrasUpsellAsset(null);
+                      setExtrasError(null);
+                    }}
+                    className="w-full py-2.5 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 text-xs font-semibold transition-colors"
+                  >
+                    Done
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-2">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-mono uppercase tracking-wider font-bold">
+                        <UiIcon name="check" className="w-3 h-3" />
+                        <span>
+                          {extrasUpsellContext === "post_download"
+                            ? "Preset Download Started"
+                            : "Preset Extras Bundle"}
+                        </span>
+                      </span>
+                      <h3 className="text-lg font-extrabold tracking-tight text-white">
+                        Add MIDI + Audio Preview
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={unlockingExtrasId === extrasUpsellAsset.id}
+                      onClick={() => {
+                        setExtrasUpsellAsset(null);
+                        setExtrasError(null);
+                      }}
+                      aria-label="Close modal"
+                      className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 disabled:opacity-40 transition-colors"
+                    >
+                      <UiIcon name="close" className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-3 p-3 rounded-xl border border-white/[0.08] bg-white/[0.03]">
+                    <div
+                      className={`relative w-10 h-10 rounded-lg overflow-hidden bg-gradient-to-br ${extrasUpsellAsset.coverGradient} flex items-center justify-center text-white text-[10px] font-extrabold shrink-0`}
+                    >
+                      {extrasUpsellAsset.coverImage ? (
+                        <img
+                          src={getPublicStorageUrl(extrasUpsellAsset.coverImage) || ""}
+                          alt={extrasUpsellAsset.packTitle}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        "VP"
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-white truncate">
+                        {extrasUpsellAsset.filename}
+                      </div>
+                      <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 truncate">
+                        {extrasUpsellAsset.packTitle} • {extrasUpsellAsset.engine}
+                        {extrasUpsellAsset.musicalKey ? ` • ${extrasUpsellAsset.musicalKey}` : ""}
+                        {extrasUpsellAsset.bpm ? ` • ${extrasUpsellAsset.bpm} BPM` : ""}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-blue-500/30 bg-gradient-to-br from-blue-600/12 via-[#0e1118] to-[#09090b] p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-white">
+                        MIDI + Audio Preview Bundle
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-blue-600/20 border border-blue-500/40 text-cyan-300 text-[10px] font-mono font-bold uppercase tracking-wider">
+                        1 Credit
+                      </span>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="flex items-start gap-2.5 text-xs">
+                        <span className="w-7 h-7 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5">
+                          <UiIcon name="midi" className="w-3.5 h-3.5" />
+                        </span>
+                        <div>
+                          <div className="font-semibold text-zinc-100">Studio MIDI File (.mid)</div>
+                          <div className="text-[11px] text-zinc-400">
+                            Drag the exact chord progression &amp; melody straight into your DAW.
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-start gap-2.5 text-xs">
+                        <span className="w-7 h-7 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-300 flex items-center justify-center shrink-0 mt-0.5">
+                          <UiIcon name="audio" className="w-3.5 h-3.5" />
+                        </span>
+                        <div>
+                          <div className="font-semibold text-zinc-100">Audio Preview Stem</div>
+                          <div className="text-[11px] text-zinc-400">
+                            Ready-to-chop audio render for instant resampling or reference.
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {extrasError && (
+                    <div className="px-3 py-2 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+                      {extrasError}
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between text-[11px] text-zinc-400 px-0.5">
+                    <span>Unlocked permanently in this row &amp; My Library</span>
+                    <span className="font-mono text-zinc-300">Balance: {credits} CR</span>
+                  </div>
+
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      disabled={unlockingExtrasId === extrasUpsellAsset.id}
+                      onClick={() => void handleUnlockExtras(extrasUpsellAsset)}
+                      className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-sm font-bold shadow-lg shadow-blue-600/25 transition-all inline-flex items-center justify-center gap-2"
+                    >
+                      <UiIcon name="download" className="w-4 h-4" />
+                      <span>
+                        {unlockingExtrasId === extrasUpsellAsset.id
+                          ? "Unlocking..."
+                          : "Unlock for 1 Credit"}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={unlockingExtrasId === extrasUpsellAsset.id}
+                      onClick={() => {
+                        setExtrasUpsellAsset(null);
+                        setExtrasError(null);
+                      }}
+                      className="w-full py-2.5 rounded-xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.07] disabled:opacity-40 text-zinc-400 hover:text-zinc-100 text-xs font-semibold transition-colors"
+                    >
+                      No thanks
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
       )}
