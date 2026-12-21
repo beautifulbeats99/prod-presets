@@ -5641,23 +5641,28 @@ export default function ProdPresetsMarketplace() {
               />
 
               {/* Section 1: Open Centered Hero */}
-              <section className="relative z-10 w-full max-w-6xl mx-auto text-center pt-10 sm:pt-16 pb-2 space-y-6">
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-mono uppercase tracking-wider font-semibold">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>GET 10 BONUS CREDITS YOUR FIRST MONTH</span>
-                </div>
-
-                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.08] text-white text-balance">
-                  The Best Presets In The Industry For The Synths You{" "}
-                  <span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
-                    Already Own
+              <section className="relative z-10 w-full mx-auto text-center pt-10 sm:pt-16 pb-2 space-y-6">
+                <h1 className="text-[clamp(0.95rem,4.4vw,4.25rem)] font-extrabold tracking-tight leading-[1.08] text-white">
+                  <span className="whitespace-nowrap">The Best Presets In The Industry</span>
+                  <br />
+                  <span className="whitespace-nowrap">
+                    For The Synths You{" "}
+                    <span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
+                      Already Own
+                    </span>
                   </span>
                 </h1>
 
-                <p className="text-sm sm:text-base lg:text-lg leading-relaxed max-w-3xl mx-auto text-zinc-400">
-                  Stop spending money on packs and VST’s just to use a few sounds. Audition Analog
-                  Lab, Serum 2, and Vital presets live in your browser with a piano roll or midi
-                  controller before you spend a single credit.
+                <p className="text-[clamp(0.55rem,1.35vw,1.125rem)] leading-relaxed mx-auto text-zinc-400">
+                  <span className="whitespace-nowrap">
+                    Stop spending money on packs and VST’s just to use a few sounds. Audition
+                    Analog Lab, Serum 2, and Vital
+                  </span>
+                  <br />
+                  <span className="whitespace-nowrap">
+                    presets live in your browser with a piano roll or midi controller before you
+                    spend a single credit.
+                  </span>
                 </p>
 
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
@@ -5692,9 +5697,16 @@ export default function ProdPresetsMarketplace() {
 
               {/* Section 2: Interactive Most Popular Presets Directly Under Hero */}
               <section className="relative z-10 w-full space-y-3">
-                <div className="flex items-center justify-between px-1">
-                  <h2 className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
-                    Try It Right Now — Tap Any Preset to Audition
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 px-1 pb-2">
+                  <h2 className="text-lg sm:text-xl lg:text-2xl font-extrabold tracking-tight text-white leading-snug">
+                    <span className="bg-gradient-to-r from-cyan-300 to-blue-400 bg-clip-text text-transparent">
+                      Try It Right Now
+                    </span>
+                    <span className="text-zinc-500 font-semibold mx-2">-</span>
+                    <span className="text-sm sm:text-base font-medium text-zinc-200">
+                      Select A Preset, connect your MIDI controller, type on your keyboard or build
+                      a melody in the piano roll to hear how it sounds!
+                    </span>
                   </h2>
                   <button
                     type="button"
@@ -5702,7 +5714,7 @@ export default function ProdPresetsMarketplace() {
                       setPresetSort("popular");
                       setActiveTab("Presets");
                     }}
-                    className="text-xs font-medium text-blue-400 hover:underline inline-flex items-center gap-1"
+                    className="text-xs sm:text-sm font-semibold text-cyan-400 hover:text-cyan-300 hover:underline inline-flex items-center gap-1.5 shrink-0 self-start sm:self-end transition-colors"
                   >
                     <span>Explore full catalog</span>
                     <UiIcon name="arrow-right" className="w-3.5 h-3.5" />
