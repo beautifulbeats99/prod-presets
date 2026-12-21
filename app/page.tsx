@@ -5634,164 +5634,78 @@ export default function ProdPresetsMarketplace() {
           )}
 
           {activeTab === "Home" && !user && (
-            <div className="space-y-11">
-              {/* Split Hero: Headline + 30-45s Demo Video */}
-              <section className="relative rounded-3xl border overflow-hidden p-6 sm:p-10 bg-gradient-to-br from-[#111522] via-[#0d1018] to-[#09090b] border-white/[0.08]">
-                <div className="pointer-events-none absolute -top-24 -right-24 w-80 h-80 rounded-full bg-blue-600/20 blur-3xl" />
-                <div className="pointer-events-none absolute -bottom-24 left-1/3 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl" />
+            <div className="relative space-y-16 sm:space-y-20">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[920px] max-w-[100vw] h-[520px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(37,99,235,0.22)_0%,rgba(6,182,212,0.1)_42%,rgba(9,9,11,0)_75%)] blur-2xl -z-0"
+              />
 
-                <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-                  <div className="lg:col-span-7 space-y-5">
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-mono uppercase tracking-wider font-semibold">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                      Get 10 bonus credits your first month
-                    </div>
+              {/* Section 1: Open Centered Hero */}
+              <section className="relative z-10 max-w-4xl mx-auto text-center pt-10 sm:pt-16 pb-2 space-y-6">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-mono uppercase tracking-wider font-semibold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>GET 10 BONUS CREDITS YOUR FIRST MONTH</span>
+                </div>
 
-                    <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.08]">
-                      The Best Presets In The Industry For The Synths You{" "}
-                      <span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
-                        Already Own
-                      </span>
-                    </h1>
+                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.06] text-white">
+                  The Best Presets In The Industry For The Synths You{" "}
+                  <span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
+                    Already Own
+                  </span>
+                </h1>
 
-                    <p className="text-sm sm:text-base leading-relaxed max-w-xl text-zinc-400">
-                      Stop spending money on packs and VST’s just to use a few sounds. Audition Analog
-                      Lab, Serum 2, and Vital presets live in your browser with a piano roll or midi
-                      controller before you spend a single credit.
-                    </p>
+                <p className="text-sm sm:text-base lg:text-lg leading-relaxed max-w-2xl mx-auto text-zinc-400">
+                  Stop spending money on packs and VST’s just to use a few sounds. Audition Analog
+                  Lab, Serum 2, and Vital presets live in your browser with a piano roll or midi
+                  controller before you spend a single credit.
+                </p>
 
-                    <div className="flex flex-wrap items-center gap-3 pt-1">
-                      <button
-                        onClick={() => setPaymentModalOpen(true)}
-                        className="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-lg shadow-blue-600/25 transition-all"
-                      >
-                        <span>Claim 10 Bonus Credits</span>
-                        <UiIcon name="arrow-right" className="w-4 h-4" />
-                      </button>
-                    </div>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPaymentModalNotice(null);
+                      setPaymentModalOpen(true);
+                    }}
+                    className="px-7 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold inline-flex items-center gap-2 shadow-lg shadow-blue-600/30 transition-all"
+                  >
+                    <span>Claim 10 Bonus Credits</span>
+                    <UiIcon name="arrow-right" className="w-4 h-4" />
+                  </button>
+                </div>
 
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono opacity-60 pt-1">
-                      <span className="inline-flex items-center gap-1">
-                        <UiIcon name="check" className="w-3 h-3" />
-                        <span>100% Royalty-Free</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <UiIcon name="check" className="w-3 h-3" />
-                        <span>Unused Credits Roll Over</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <UiIcon name="check" className="w-3 h-3" />
-                        <span>Cancel Anytime</span>
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Right Column: 30-45s Studio Demo Video Box */}
-                  <div className="lg:col-span-5">
-                    <div className="rounded-2xl border border-white/12 bg-[#0a0c12] overflow-hidden shadow-2xl">
-                      {DEMO_VIDEO_URL ? (
-                        <video
-                          src={DEMO_VIDEO_URL}
-                          controls
-                          playsInline
-                          preload="metadata"
-                          className="w-full aspect-video object-cover bg-black"
-                        />
-                      ) : (
-                        <div className="relative aspect-video w-full bg-gradient-to-br from-[#13192b] via-[#0d111c] to-[#08090d] p-5 flex flex-col justify-between">
-                          <div className="flex items-center justify-between">
-                            <span className="px-2.5 py-1 rounded-md bg-blue-600/20 border border-blue-500/35 text-blue-300 text-[10px] font-mono uppercase tracking-wider font-bold">
-                              35s Studio Demo
-                            </span>
-                            <span className="text-[10px] font-mono text-zinc-400">
-                              Analog Lab • Serum • Vital
-                            </span>
-                          </div>
-
-                          {!demoPreviewActive ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setDemoPreviewActive(true);
-                                if (popularHomeAssets[0]) {
-                                  void handleTogglePlay(popularHomeAssets[0]);
-                                }
-                              }}
-                              className="group my-auto mx-auto flex flex-col items-center gap-2.5 text-center"
-                            >
-                              <div className="w-14 h-14 rounded-full bg-blue-600 group-hover:bg-blue-500 group-hover:scale-105 text-white flex items-center justify-center shadow-lg shadow-blue-600/40 transition-all">
-                                <UiIcon name="play" className="w-5 h-5 ml-0.5" />
-                              </div>
-                              <div>
-                                <div className="text-xs font-bold text-white">
-                                  See &amp; Hear Virtual Presets in Action
-                                </div>
-                                <div className="text-[11px] text-zinc-400 mt-0.5">
-                                  Tap to preview live sound + MIDI workflow
-                                </div>
-                              </div>
-                            </button>
-                          ) : (
-                            <div className="my-auto space-y-2.5 text-left bg-white/[0.03] border border-white/10 rounded-xl p-3.5">
-                              <div className="text-[11px] font-mono text-emerald-400 font-bold">
-                                ● Playing Live Catalog Preview
-                              </div>
-                              <p className="text-xs text-zinc-300 leading-relaxed">
-                                1. Tap any row below to hear instant audio demos.
-                                <br />
-                                2. Open on desktop to play every preset via USB MIDI or our built-in
-                                Piano Roll before spending 1 credit.
-                              </p>
-                              <div className="flex items-center gap-2 pt-1">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedPack(null);
-                                    setActiveTab("Presets");
-                                    setPianoRollOpen(true);
-                                  }}
-                                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold inline-flex items-center gap-1.5"
-                                >
-                                  <UiIcon name="piano" className="w-3 h-3" />
-                                  <span>Try Piano Roll</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setDemoPreviewActive(false)}
-                                  className="px-2.5 py-1.5 rounded-lg border border-white/10 text-[11px] text-zinc-400 hover:text-white"
-                                >
-                                  Reset
-                                </button>
-                              </div>
-                            </div>
-                          )}
-
-                          <div className="flex items-center justify-between text-[10px] font-mono text-zinc-400 border-t border-white/[0.07] pt-2.5">
-                            <span className="inline-flex items-center gap-1.5">
-                              <UiIcon name="monitor" className="w-3 h-3" />
-                              <span>Full MIDI + Piano Roll on Desktop</span>
-                            </span>
-                            <span className="text-blue-400">2 Credits / Preset</span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-mono text-zinc-400 pt-1">
+                  <span className="inline-flex items-center gap-1.5">
+                    <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>100% Royalty-Free</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Unused Credits Roll Over</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Cancel Anytime</span>
+                  </span>
                 </div>
               </section>
 
-              {/* Playable Trending Presets Immediately Below Hero */}
-              <section className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
+              {/* Section 2: Interactive Most Popular Presets Directly Under Hero */}
+              <section className="relative z-10 max-w-5xl mx-auto space-y-3">
+                <div className="flex items-center justify-between px-1">
+                  <h2 className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
                     Try It Right Now — Tap Any Preset to Audition
                   </h2>
                   <button
-                    onClick={() => setActiveTab("Presets")}
-                    className="text-[11px] font-medium text-blue-400 hover:underline inline-flex items-center gap-1"
+                    type="button"
+                    onClick={() => {
+                      setPresetSort("popular");
+                      setActiveTab("Presets");
+                    }}
+                    className="text-xs font-medium text-blue-400 hover:underline inline-flex items-center gap-1"
                   >
                     <span>Explore full catalog</span>
-                    <UiIcon name="arrow-right" className="w-3 h-3" />
+                    <UiIcon name="arrow-right" className="w-3.5 h-3.5" />
                   </button>
                 </div>
                 <div className="space-y-1">
@@ -5803,14 +5717,99 @@ export default function ProdPresetsMarketplace() {
                 </div>
               </section>
 
-              {/* 3-Step How It Works + Desktop Studio Callout */}
-              <section className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-[11px] font-mono uppercase tracking-widest opacity-45">
-                    How Virtual Presets Works
-                  </h2>
+              {/* Section 3: Centered & Wide 35s Studio Demo Video Preview */}
+              <section className="relative z-10 max-w-4xl mx-auto space-y-10">
+                <div className="rounded-2xl border border-white/[0.1] bg-[#0a0c12] overflow-hidden shadow-[0_0_70px_-20px_rgba(37,99,235,0.35)]">
+                  {DEMO_VIDEO_URL ? (
+                    <video
+                      src={DEMO_VIDEO_URL}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      className="w-full aspect-video object-cover bg-black"
+                    />
+                  ) : (
+                    <div className="relative aspect-video w-full bg-gradient-to-br from-[#13192b] via-[#0d111c] to-[#08090d] p-5 sm:p-8 flex flex-col justify-between">
+                      <div className="flex items-center justify-between">
+                        <span className="px-3 py-1 rounded-md bg-blue-600/20 border border-blue-500/35 text-blue-300 text-[10px] sm:text-[11px] font-mono uppercase tracking-wider font-bold">
+                          35s Studio Demo
+                        </span>
+                        <span className="text-[10px] sm:text-xs font-mono text-zinc-400">
+                          Analog Lab • Serum • Vital
+                        </span>
+                      </div>
+
+                      {!demoPreviewActive ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDemoPreviewActive(true);
+                            if (popularHomeAssets[0]) {
+                              void handleTogglePlay(popularHomeAssets[0]);
+                            }
+                          }}
+                          className="group my-auto mx-auto flex flex-col items-center gap-3.5 text-center"
+                        >
+                          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-blue-600 group-hover:bg-blue-500 group-hover:scale-105 text-white flex items-center justify-center shadow-xl shadow-blue-600/40 transition-all">
+                            <UiIcon name="play" className="w-6 h-6 sm:w-7 sm:h-7 ml-0.5" />
+                          </div>
+                          <div>
+                            <div className="text-sm sm:text-base font-bold text-white">
+                              See &amp; Hear Virtual Presets in Action
+                            </div>
+                            <div className="text-xs text-zinc-400 mt-1">
+                              Tap to preview live sound + MIDI workflow
+                            </div>
+                          </div>
+                        </button>
+                      ) : (
+                        <div className="my-auto max-w-lg mx-auto space-y-3 text-left bg-white/[0.03] border border-white/10 rounded-xl p-4 sm:p-5">
+                          <div className="text-xs font-mono text-emerald-400 font-bold">
+                            ● Playing Live Catalog Preview
+                          </div>
+                          <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                            1. Tap any preset above to hear instant audio demos.
+                            <br />
+                            2. Open on desktop to play every preset via USB MIDI or our built-in
+                            Piano Roll before spending a single credit.
+                          </p>
+                          <div className="flex items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedPack(null);
+                                setActiveTab("Presets");
+                                setPianoRollOpen(true);
+                              }}
+                              className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                            >
+                              <UiIcon name="piano" className="w-3.5 h-3.5" />
+                              <span>Try Piano Roll</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDemoPreviewActive(false)}
+                              className="px-3 py-1.5 rounded-lg border border-white/10 text-xs text-zinc-400 hover:text-white"
+                            >
+                              Reset
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between text-[10px] sm:text-xs font-mono text-zinc-400 border-t border-white/[0.07] pt-3">
+                        <span className="inline-flex items-center gap-1.5">
+                          <UiIcon name="monitor" className="w-3.5 h-3.5" />
+                          <span>Full MIDI + Piano Roll on Desktop</span>
+                        </span>
+                        <span className="text-blue-400">2 Credits / Preset</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+                {/* Open 3-Step How It Works Strip */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
                   {[
                     {
                       step: "01",
@@ -5830,30 +5829,25 @@ export default function ProdPresetsMarketplace() {
                   ].map((card) => (
                     <div
                       key={card.step}
-                      className="rounded-2xl border p-5 space-y-2 bg-white/[0.025] border-white/[0.07]"
+                      className="rounded-2xl p-5 sm:p-6 space-y-2 bg-white/[0.03] hover:bg-white/[0.05] transition-colors"
                     >
                       <span className="inline-block px-2 py-0.5 rounded bg-blue-500/15 text-blue-400 font-mono text-[11px] font-bold">
                         STEP {card.step}
                       </span>
-                      <h3 className="font-bold text-sm sm:text-base">{card.title}</h3>
-                      <p className="text-xs leading-relaxed text-zinc-400">
-                        {card.desc}
-                      </p>
+                      <h3 className="font-bold text-sm sm:text-base text-white">{card.title}</h3>
+                      <p className="text-xs leading-relaxed text-zinc-400">{card.desc}</p>
                     </div>
                   ))}
                 </div>
               </section>
 
-              {/* Embedded Membership Pricing Section */}
-              <section
-                id="pricing"
-                className="rounded-3xl border p-6 sm:p-9 space-y-6 bg-white/[0.02] border-white/[0.08]"
-              >
-                <div className="max-w-xl space-y-1.5">
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-mono uppercase tracking-wider font-bold">
+              {/* Section 4: Open Pricing / Buy Boxes Section */}
+              <section id="pricing" className="relative z-10 max-w-4xl mx-auto space-y-8">
+                <div className="max-w-xl mx-auto text-center space-y-2">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-mono uppercase tracking-wider font-bold">
                     Get 10 bonus credits your first month
                   </div>
-                  <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                  <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
                     Simple Producer Membership
                   </h2>
                   <p className="text-xs sm:text-sm text-zinc-400">
@@ -5862,9 +5856,9 @@ export default function ProdPresetsMarketplace() {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   {/* Monthly Plan Card */}
-                  <div className="rounded-2xl border border-white/10 bg-[#0d0f14] p-6 flex flex-col justify-between space-y-5">
+                  <div className="rounded-2xl border border-white/10 bg-[#0d0f14] p-6 sm:p-7 flex flex-col justify-between space-y-5">
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">
@@ -5909,7 +5903,7 @@ export default function ProdPresetsMarketplace() {
                   </div>
 
                   {/* Annual Plan Card */}
-                  <div className="relative rounded-2xl border-2 border-blue-500 bg-gradient-to-b from-blue-600/15 to-[#0d0f14] p-6 flex flex-col justify-between space-y-5 shadow-xl shadow-blue-600/10">
+                  <div className="relative rounded-2xl border-2 border-blue-500 bg-gradient-to-b from-blue-600/15 to-[#0d0f14] p-6 sm:p-7 flex flex-col justify-between space-y-5 shadow-xl shadow-blue-600/10">
                     <span className="absolute -top-3 right-5 px-3 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold uppercase tracking-wider">
                       Best Value • Save 25%
                     </span>
@@ -5963,8 +5957,8 @@ export default function ProdPresetsMarketplace() {
                 </div>
               </section>
 
-              {/* Continuous Revolving Image Stream Below Membership */}
-              {renderProducerCarousel(false)}
+              {/* Section 5: Borderless Producer Social Proof Carousel */}
+              <div className="relative z-10">{renderProducerCarousel(true)}</div>
             </div>
           )}
 
