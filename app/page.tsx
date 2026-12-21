@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import Link from "next/link";
 import * as Tone from "tone";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase";
@@ -5910,34 +5911,18 @@ export default function ProdPresetsMarketplace() {
           <div className="relative z-10 pt-8 border-t border-white/[0.07] flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-zinc-500">
             <div>© {new Date().getFullYear()} Virtual Presets. All rights reserved.</div>
             <div className="flex flex-wrap items-center justify-center gap-4">
-              <button
-                type="button"
-                onClick={() => setLegalModalDoc("license")}
-                className="hover:text-zinc-200 transition-colors"
-              >
+              <Link href="/license" className="hover:text-zinc-200 transition-colors">
                 Royalty-Free License
-              </button>
-              <button
-                type="button"
-                onClick={() => setLegalModalDoc("terms")}
-                className="hover:text-zinc-200 transition-colors"
-              >
+              </Link>
+              <Link href="/terms" className="hover:text-zinc-200 transition-colors">
                 Terms of Service
-              </button>
-              <button
-                type="button"
-                onClick={() => setLegalModalDoc("privacy")}
-                className="hover:text-zinc-200 transition-colors"
-              >
+              </Link>
+              <Link href="/privacy" className="hover:text-zinc-200 transition-colors">
                 Privacy Policy
-              </button>
-              <button
-                type="button"
-                onClick={() => setLegalModalDoc("refund")}
-                className="hover:text-zinc-200 transition-colors"
-              >
+              </Link>
+              <Link href="/refunds" className="hover:text-zinc-200 transition-colors">
                 Refund Policy
-              </button>
+              </Link>
               <a
                 href="mailto:support@virtualpresets.com"
                 className="hover:text-zinc-200 transition-colors"
