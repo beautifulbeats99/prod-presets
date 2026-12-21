@@ -5637,24 +5637,24 @@ export default function ProdPresetsMarketplace() {
             <div className="relative space-y-16 sm:space-y-20">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[920px] max-w-[100vw] h-[520px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(37,99,235,0.22)_0%,rgba(6,182,212,0.1)_42%,rgba(9,9,11,0)_75%)] blur-2xl -z-0"
+                className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[1200px] max-w-[100vw] h-[540px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(37,99,235,0.22)_0%,rgba(6,182,212,0.1)_42%,rgba(9,9,11,0)_75%)] blur-2xl -z-0"
               />
 
               {/* Section 1: Open Centered Hero */}
-              <section className="relative z-10 max-w-4xl mx-auto text-center pt-10 sm:pt-16 pb-2 space-y-6">
+              <section className="relative z-10 w-full max-w-6xl mx-auto text-center pt-10 sm:pt-16 pb-2 space-y-6">
                 <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-mono uppercase tracking-wider font-semibold">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                   <span>GET 10 BONUS CREDITS YOUR FIRST MONTH</span>
                 </div>
 
-                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.06] text-white">
+                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.08] text-white text-balance">
                   The Best Presets In The Industry For The Synths You{" "}
                   <span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
                     Already Own
                   </span>
                 </h1>
 
-                <p className="text-sm sm:text-base lg:text-lg leading-relaxed max-w-2xl mx-auto text-zinc-400">
+                <p className="text-sm sm:text-base lg:text-lg leading-relaxed max-w-3xl mx-auto text-zinc-400">
                   Stop spending money on packs and VST’s just to use a few sounds. Audition Analog
                   Lab, Serum 2, and Vital presets live in your browser with a piano roll or midi
                   controller before you spend a single credit.
@@ -5691,7 +5691,7 @@ export default function ProdPresetsMarketplace() {
               </section>
 
               {/* Section 2: Interactive Most Popular Presets Directly Under Hero */}
-              <section className="relative z-10 max-w-5xl mx-auto space-y-3">
+              <section className="relative z-10 w-full space-y-3">
                 <div className="flex items-center justify-between px-1">
                   <h2 className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
                     Try It Right Now — Tap Any Preset to Audition
@@ -5718,7 +5718,7 @@ export default function ProdPresetsMarketplace() {
               </section>
 
               {/* Section 3: Centered & Wide 35s Studio Demo Video Preview */}
-              <section className="relative z-10 max-w-4xl mx-auto space-y-10">
+              <section className="relative z-10 w-full space-y-10">
                 <div className="rounded-2xl border border-white/[0.1] bg-[#0a0c12] overflow-hidden shadow-[0_0_70px_-20px_rgba(37,99,235,0.35)]">
                   {DEMO_VIDEO_URL ? (
                     <video
@@ -5842,8 +5842,8 @@ export default function ProdPresetsMarketplace() {
               </section>
 
               {/* Section 4: Open Pricing / Buy Boxes Section */}
-              <section id="pricing" className="relative z-10 max-w-4xl mx-auto space-y-8">
-                <div className="max-w-xl mx-auto text-center space-y-2">
+              <section id="pricing" className="relative z-10 w-full space-y-8">
+                <div className="max-w-2xl mx-auto text-center space-y-2">
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-mono uppercase tracking-wider font-bold">
                     Get 10 bonus credits your first month
                   </div>
