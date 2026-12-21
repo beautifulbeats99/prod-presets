@@ -6037,30 +6037,6 @@ export default function ProdPresetsMarketplace() {
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-3 p-3 rounded-xl border border-white/[0.08] bg-white/[0.03]">
-                    <div
-                      className={`relative w-10 h-10 rounded-lg overflow-hidden bg-gradient-to-br ${extrasUpsellAsset.coverGradient} flex items-center justify-center text-white text-[10px] font-extrabold shrink-0`}
-                    >
-                      {extrasUpsellAsset.coverImage ? (
-                        <img
-                          src={getPublicStorageUrl(extrasUpsellAsset.coverImage) || ""}
-                          alt={extrasUpsellAsset.packTitle}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        "VP"
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-white truncate">
-                        {extrasUpsellAsset.filename}
-                      </div>
-                      <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 truncate">
-                        {extrasUpsellAsset.packTitle} • {extrasUpsellAsset.engine}
-                      </div>
-                    </div>
-                  </div>
-
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <button
                       type="button"
@@ -6079,11 +6055,6 @@ export default function ProdPresetsMarketplace() {
                       <UiIcon name="download" className="w-3.5 h-3.5" />
                       <span>Download Audio</span>
                     </button>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-1 text-[11px] text-zinc-400">
-                    <span>Permanently saved to this preset row &amp; My Library.</span>
-                    <span className="font-mono text-zinc-300 shrink-0 ml-2">{credits} CR left</span>
                   </div>
 
                   <button
@@ -6110,7 +6081,7 @@ export default function ProdPresetsMarketplace() {
                         </span>
                       </span>
                       <h3 className="text-lg font-extrabold tracking-tight text-white">
-                        Add MIDI + Audio Preview
+                        Add MIDI + Audio Preview?
                       </h3>
                     </div>
                     <button
@@ -6127,32 +6098,6 @@ export default function ProdPresetsMarketplace() {
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-3 p-3 rounded-xl border border-white/[0.08] bg-white/[0.03]">
-                    <div
-                      className={`relative w-10 h-10 rounded-lg overflow-hidden bg-gradient-to-br ${extrasUpsellAsset.coverGradient} flex items-center justify-center text-white text-[10px] font-extrabold shrink-0`}
-                    >
-                      {extrasUpsellAsset.coverImage ? (
-                        <img
-                          src={getPublicStorageUrl(extrasUpsellAsset.coverImage) || ""}
-                          alt={extrasUpsellAsset.packTitle}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        "VP"
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-white truncate">
-                        {extrasUpsellAsset.filename}
-                      </div>
-                      <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 truncate">
-                        {extrasUpsellAsset.packTitle} • {extrasUpsellAsset.engine}
-                        {extrasUpsellAsset.musicalKey ? ` • ${extrasUpsellAsset.musicalKey}` : ""}
-                        {extrasUpsellAsset.bpm ? ` • ${extrasUpsellAsset.bpm} BPM` : ""}
-                      </div>
-                    </div>
-                  </div>
-
                   <div className="rounded-xl border border-blue-500/30 bg-gradient-to-br from-blue-600/12 via-[#0e1118] to-[#09090b] p-4 space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-white">
@@ -6164,28 +6109,18 @@ export default function ProdPresetsMarketplace() {
                     </div>
 
                     <div className="space-y-2">
-                      <div className="flex items-start gap-2.5 text-xs">
-                        <span className="w-7 h-7 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5">
+                      <div className="flex items-center gap-2.5 text-xs">
+                        <span className="w-7 h-7 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 flex items-center justify-center shrink-0">
                           <UiIcon name="midi" className="w-3.5 h-3.5" />
                         </span>
-                        <div>
-                          <div className="font-semibold text-zinc-100">Studio MIDI File (.mid)</div>
-                          <div className="text-[11px] text-zinc-400">
-                            Drag the exact chord progression &amp; melody straight into your DAW.
-                          </div>
-                        </div>
+                        <div className="font-semibold text-zinc-100">MIDI File (.mid)</div>
                       </div>
 
-                      <div className="flex items-start gap-2.5 text-xs">
-                        <span className="w-7 h-7 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-300 flex items-center justify-center shrink-0 mt-0.5">
+                      <div className="flex items-center gap-2.5 text-xs">
+                        <span className="w-7 h-7 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-300 flex items-center justify-center shrink-0">
                           <UiIcon name="audio" className="w-3.5 h-3.5" />
                         </span>
-                        <div>
-                          <div className="font-semibold text-zinc-100">Audio Preview Stem</div>
-                          <div className="text-[11px] text-zinc-400">
-                            Ready-to-chop audio render for instant resampling or reference.
-                          </div>
-                        </div>
+                        <div className="font-semibold text-zinc-100">Audio Preview Stem</div>
                       </div>
                     </div>
                   </div>
@@ -6195,11 +6130,6 @@ export default function ProdPresetsMarketplace() {
                       {extrasError}
                     </div>
                   )}
-
-                  <div className="flex items-center justify-between text-[11px] text-zinc-400 px-0.5">
-                    <span>Unlocked permanently in this row &amp; My Library</span>
-                    <span className="font-mono text-zinc-300">Balance: {credits} CR</span>
-                  </div>
 
                   <div className="space-y-2">
                     <button
