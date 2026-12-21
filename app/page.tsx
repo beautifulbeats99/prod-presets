@@ -1972,7 +1972,7 @@ export default function ProdPresetsMarketplace() {
 
   const [activeTab, setActiveTab] = useState<TabType>("Home");
   const [selectedPack, setSelectedPack] = useState<Pack | null>(null);
-  const [presetSort, setPresetSort] = useState<PresetSortMode>("newest");
+  const [presetSort, setPresetSort] = useState<PresetSortMode>("popular");
   const [legalModalDoc, setLegalModalDoc] = useState<LegalDocType>(null);
   const [demoPreviewActive, setDemoPreviewActive] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -4391,43 +4391,27 @@ export default function ProdPresetsMarketplace() {
           ))}
         </div>
 
-        <div className="flex flex-col items-end justify-center gap-1.5 shrink-0 w-32 sm:w-36">
-          <div className="flex items-center justify-end gap-1.5 w-full">
-            {activeTab === "My Library" && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLegalModalDoc("license");
-                }}
-                title="View Commercial License"
-                className="px-2 py-1.5 rounded-lg border text-[10px] font-mono uppercase shrink-0 border-white/10 text-zinc-400 hover:text-white"
-              >
-                LIC
-              </button>
-            )}
-
+        <div
+          className={`flex flex-row items-center justify-end gap-1.5 whitespace-nowrap shrink-0 ${
+            activeTab === "My Library" ? "sm:w-[278px]" : "sm:w-[236px]"
+          }`}
+        >
+          {activeTab === "My Library" && (
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                void handleUnlockAsset(item);
+                setLegalModalDoc("license");
               }}
-              className={`flex-1 min-w-0 py-1.5 px-2 sm:px-2.5 rounded-lg text-[11px] font-bold tracking-wide uppercase inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
-                isOwned
-                  ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25"
-                  : "bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
-              }`}
+              title="View Commercial License"
+              className="px-2 py-1.5 rounded-lg border text-[10px] font-mono uppercase shrink-0 border-white/10 text-zinc-400 hover:text-white transition-colors"
             >
-              <UiIcon name="download" className="w-3 h-3" />
-              <span>
-                {isOwned
-                  ? "DOWNLOAD"
-                  : `${item.credits} ${item.credits === 1 ? "CREDIT" : "CREDITS"}`}
-              </span>
+              LIC
             </button>
-          </div>
+          )}
 
           {isOwned && (
-            <div className="grid grid-cols-2 gap-1.5 w-full">
+            <>
               <button
                 type="button"
                 onClick={(e) => {
@@ -4443,7 +4427,7 @@ export default function ProdPresetsMarketplace() {
                     ? `Download MIDI for ${item.filename}`
                     : "Unlock MIDI + Audio Preview bundle (1 Credit)"
                 }
-                className={`py-1 px-1.5 rounded-md border text-[10px] font-mono font-bold uppercase tracking-wide inline-flex items-center justify-center gap-1 whitespace-nowrap transition-all ${
+                className={`py-1.5 px-2 rounded-lg border text-[10px] font-mono font-bold uppercase tracking-wide inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition-all ${
                   hasExtras
                     ? "bg-cyan-500/15 text-cyan-300 border-cyan-500/35 hover:bg-cyan-500/25"
                     : "bg-white/[0.04] text-zinc-300 border-white/10 hover:border-blue-500/60 hover:bg-blue-600/15 hover:text-blue-300"
@@ -4468,7 +4452,7 @@ export default function ProdPresetsMarketplace() {
                     ? `Download Audio Preview for ${item.filename}`
                     : "Unlock MIDI + Audio Preview bundle (1 Credit)"
                 }
-                className={`py-1 px-1.5 rounded-md border text-[10px] font-mono font-bold uppercase tracking-wide inline-flex items-center justify-center gap-1 whitespace-nowrap transition-all ${
+                className={`py-1.5 px-2 rounded-lg border text-[10px] font-mono font-bold uppercase tracking-wide inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition-all ${
                   hasExtras
                     ? "bg-blue-500/15 text-blue-300 border-blue-500/35 hover:bg-blue-500/25"
                     : "bg-white/[0.04] text-zinc-300 border-white/10 hover:border-blue-500/60 hover:bg-blue-600/15 hover:text-blue-300"
@@ -4477,8 +4461,28 @@ export default function ProdPresetsMarketplace() {
                 <UiIcon name={hasExtras ? "download" : "lock"} className="w-2.5 h-2.5" />
                 <span>AUDIO</span>
               </button>
-            </div>
+            </>
           )}
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleUnlockAsset(item);
+            }}
+            className={`w-[96px] sm:w-[104px] py-1.5 px-2.5 rounded-lg text-[10px] sm:text-[11px] font-bold tracking-wide uppercase inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+              isOwned
+                ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25"
+                : "bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
+            }`}
+          >
+            <UiIcon name="download" className="w-3 h-3" />
+            <span>
+              {isOwned
+                ? "DOWNLOAD"
+                : `${item.credits} ${item.credits === 1 ? "CREDIT" : "CREDITS"}`}
+            </span>
+          </button>
         </div>
       </div>
     );
@@ -4541,6 +4545,9 @@ export default function ProdPresetsMarketplace() {
                       if (item.label === "Home") {
                         setHomeDeckVisible(false);
                         setPianoRollOpen(false);
+                      }
+                      if (item.label === "Presets") {
+                        setPresetSort("popular");
                       }
                       setActiveTab(item.label);
                     }}
@@ -4653,6 +4660,9 @@ export default function ProdPresetsMarketplace() {
                     if (item.label === "Home") {
                       setHomeDeckVisible(false);
                       setPianoRollOpen(false);
+                    }
+                    if (item.label === "Presets") {
+                      setPresetSort("popular");
                     }
                     setActiveTab(item.label);
                     setMobileMenuOpen(false);
@@ -4787,6 +4797,9 @@ export default function ProdPresetsMarketplace() {
                           if (item.label === "Home") {
                             setHomeDeckVisible(false);
                             setPianoRollOpen(false);
+                          }
+                          if (item.label === "Presets") {
+                            setPresetSort("popular");
                           }
                           setActiveTab(item.label);
                         }}
@@ -5794,9 +5807,9 @@ export default function ProdPresetsMarketplace() {
                       label="Sort"
                       value={presetSort}
                       options={[
+                        { value: "popular", label: "Popular" },
                         { value: "newest", label: "Newest" },
                         { value: "for_you", label: "For You" },
-                        { value: "popular", label: "Popular" },
                       ]}
                       onChange={(val) => setPresetSort(val as PresetSortMode)}
                     />
@@ -6736,27 +6749,27 @@ export default function ProdPresetsMarketplace() {
                 </button>
               </div>
 
-              {fsSupported ? (
-                <div className="px-3 py-2 rounded-xl border border-blue-500/20 bg-blue-950/20 text-[11px] text-zinc-300 leading-relaxed">
-                  {desktopOs === "windows" ? (
-                    <>
-                      <span className="font-semibold text-cyan-300">Tip:</span> Click{" "}
-                      <span className="text-white font-medium">Copy Path</span>, click{" "}
-                      <span className="text-white font-medium">Link Folder</span>, then paste into
-                      the top folder address bar and press{" "}
-                      <span className="font-mono text-white">Enter</span>.
-                    </>
-                  ) : (
-                    <>
-                      <span className="font-semibold text-cyan-300">Tip:</span> Click{" "}
-                      <span className="text-white font-medium">Copy Path</span>, click{" "}
-                      <span className="text-white font-medium">Link Folder</span>, then press{" "}
-                      <span className="font-mono text-white">⌘ + Shift + G</span> and paste to jump
-                      straight there.
-                    </>
-                  )}
-                </div>
-              ) : (
+              <div className="px-3 py-2 rounded-xl border border-blue-500/20 bg-blue-950/20 text-[11px] text-zinc-300 leading-relaxed">
+                {desktopOs === "windows" ? (
+                  <>
+                    <span className="font-semibold text-cyan-300">Tip:</span> Click{" "}
+                    <span className="text-white font-medium">Copy Path</span>, click{" "}
+                    <span className="text-white font-medium">Link Folder</span>, then paste into
+                    the top folder address bar and press{" "}
+                    <span className="font-mono text-white">Enter</span>.
+                  </>
+                ) : (
+                  <>
+                    <span className="font-semibold text-cyan-300">Tip:</span> Click{" "}
+                    <span className="text-white font-medium">Copy Path</span>, click{" "}
+                    <span className="text-white font-medium">Link Folder</span>, then press{" "}
+                    <span className="font-mono text-white">⌘ + Shift + G</span> and paste to jump
+                    straight there.
+                  </>
+                )}
+              </div>
+
+              {!fsSupported && (
                 <div className="p-3.5 rounded-xl border border-blue-500/25 bg-blue-950/20 text-xs text-zinc-300 leading-relaxed">
                   Auto-saving to synth folders requires{" "}
                   <strong className="text-white">Chrome, Edge, Brave, or Arc</strong>. Normal
