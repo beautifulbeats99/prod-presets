@@ -5,11 +5,14 @@ import * as Tone from "tone";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase";
 import {
+  detectDesktopOS,
+  getDefaultSynthPresetPath,
   isFileSystemAccessSupported,
   listSynthFolders,
   pickAndSaveSynthFolder,
   removeSynthFolderHandle,
   savePresetToSynthFolder,
+  type DesktopOS,
   type StoredSynthFolder,
 } from "@/lib/synthFolders";
 
@@ -109,6 +112,7 @@ function UiIcon({
     | "midi"
     | "audio"
     | "folder"
+    | "copy"
     | "monitor"
     | "arrow-right"
     | "chevron-down";
@@ -246,6 +250,13 @@ function UiIcon({
       return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" d="M3 7a2 2 0 012-2h4.2a2 2 0 011.5.68L12.2 7.3A2 2 0 0013.7 8H19a2 2 0 012 2v7a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
+        </svg>
+      );
+    case "copy":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+          <rect x="9" y="9" width="11" height="11" rx="2" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
         </svg>
       );
     case "monitor":
@@ -2005,6 +2016,7 @@ export default function ProdPresetsMarketplace() {
   const [extrasError, setExtrasError] = useState<string | null>(null);
 
   const [fsSupported, setFsSupported] = useState<boolean>(false);
+  const [desktopOs, setDesktopOs] = useState<DesktopOS>("mac");
   const [synthFoldersLoaded, setSynthFoldersLoaded] = useState<boolean>(false);
   const [linkedSynthFolders, setLinkedSynthFolders] = useState<
     Record<string, StoredSynthFolder>
@@ -2012,6 +2024,8 @@ export default function ProdPresetsMarketplace() {
   const [synthBannerDismissed, setSynthBannerDismissed] = useState<boolean>(false);
   const [synthFoldersModalOpen, setSynthFoldersModalOpen] = useState<boolean>(false);
   const [linkingSynth, setLinkingSynth] = useState<string | null>(null);
+  const [copiedPathSynth, setCopiedPathSynth] = useState<string | null>(null);
+  const copiedPathTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [synthFolderError, setSynthFolderError] = useState<string | null>(null);
   const [downloadToast, setDownloadToast] = useState<{
     kind: "saved" | "reminder";
@@ -3408,6 +3422,7 @@ export default function ProdPresetsMarketplace() {
   useEffect(() => {
     const supported = isFileSystemAccessSupported();
     setFsSupported(supported);
+    setDesktopOs(detectDesktopOS());
 
     try {
       if (window.localStorage.getItem("vp_synth_folders_banner_dismissed") === "1") {
@@ -3437,6 +3452,9 @@ export default function ProdPresetsMarketplace() {
       cancelled = true;
       if (downloadToastTimerRef.current) {
         clearTimeout(downloadToastTimerRef.current);
+      }
+      if (copiedPathTimerRef.current) {
+        clearTimeout(copiedPathTimerRef.current);
       }
     };
   }, []);
@@ -3472,6 +3490,33 @@ export default function ProdPresetsMarketplace() {
     try {
       window.localStorage.setItem("vp_synth_folders_banner_dismissed", "1");
     } catch {}
+  };
+
+  const handleCopySynthPath = async (synth: string, path: string) => {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(path);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = path;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        textarea.remove();
+      }
+      if (copiedPathTimerRef.current) {
+        clearTimeout(copiedPathTimerRef.current);
+      }
+      setCopiedPathSynth(synth);
+      copiedPathTimerRef.current = setTimeout(() => {
+        setCopiedPathSynth(null);
+        copiedPathTimerRef.current = null;
+      }, 2000);
+    } catch {
+      setSynthFolderError("Could not copy path to clipboard.");
+    }
   };
 
   const handleLinkSynthFolder = async (synth: string) => {
@@ -6657,12 +6702,12 @@ export default function ProdPresetsMarketplace() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#09090b] text-zinc-100 shadow-2xl overflow-hidden"
+            className="relative w-full max-w-lg rounded-2xl border border-white/10 bg-[#09090b] text-zinc-100 shadow-2xl overflow-hidden"
           >
             <div className="pointer-events-none absolute -top-24 -right-24 w-56 h-56 rounded-full bg-blue-600/15 blur-3xl" />
             <div className="pointer-events-none absolute -bottom-24 -left-24 w-48 h-48 rounded-full bg-cyan-500/10 blur-3xl" />
 
-            <div className="relative z-10 p-6 space-y-5">
+            <div className="relative z-10 p-6 space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
                   <div className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-cyan-400 font-semibold">
@@ -6691,7 +6736,27 @@ export default function ProdPresetsMarketplace() {
                 </button>
               </div>
 
-              {!fsSupported && (
+              {fsSupported ? (
+                <div className="px-3 py-2 rounded-xl border border-blue-500/20 bg-blue-950/20 text-[11px] text-zinc-300 leading-relaxed">
+                  {desktopOs === "windows" ? (
+                    <>
+                      <span className="font-semibold text-cyan-300">Tip:</span> Click{" "}
+                      <span className="text-white font-medium">Copy Path</span>, click{" "}
+                      <span className="text-white font-medium">Link Folder</span>, then paste into
+                      the top folder address bar and press{" "}
+                      <span className="font-mono text-white">Enter</span>.
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-semibold text-cyan-300">Tip:</span> Click{" "}
+                      <span className="text-white font-medium">Copy Path</span>, click{" "}
+                      <span className="text-white font-medium">Link Folder</span>, then press{" "}
+                      <span className="font-mono text-white">⌘ + Shift + G</span> and paste to jump
+                      straight there.
+                    </>
+                  )}
+                </div>
+              ) : (
                 <div className="p-3.5 rounded-xl border border-blue-500/25 bg-blue-950/20 text-xs text-zinc-300 leading-relaxed">
                   Auto-saving to synth folders requires{" "}
                   <strong className="text-white">Chrome, Edge, Brave, or Arc</strong>. Normal
@@ -6699,61 +6764,93 @@ export default function ProdPresetsMarketplace() {
                 </div>
               )}
 
-              <div className="space-y-2 max-h-[50vh] overflow-y-auto pr-0.5">
+              <div className="space-y-2.5 max-h-[50vh] overflow-y-auto pr-0.5">
                 {catalogSynths.map((synth) => {
                   const linked = linkedSynthFolders[synth];
                   const isBusy = linkingSynth === synth;
+                  const defaultPath = getDefaultSynthPresetPath(synth, desktopOs);
+                  const isCopied = copiedPathSynth === synth;
                   return (
                     <div
                       key={synth}
-                      className="p-3 rounded-xl border border-white/[0.08] bg-white/[0.025] flex items-center justify-between gap-3"
+                      className="p-3 rounded-xl border border-white/[0.08] bg-white/[0.025] space-y-2"
                     >
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-white truncate">{synth}</div>
-                        <div className="flex items-center gap-1.5 mt-0.5 text-[11px] truncate">
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                              linked ? "bg-emerald-400" : "bg-zinc-600"
-                            }`}
-                          />
-                          <span
-                            className={
-                              linked
-                                ? "font-mono text-emerald-300 truncate"
-                                : "text-zinc-500 truncate"
-                            }
-                            title={linked ? linked.folderName : "Not linked"}
-                          >
-                            {linked ? linked.folderName : "Not linked"}
-                          </span>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-white truncate">{synth}</div>
+                          <div className="flex items-center gap-1.5 mt-0.5 text-[11px] truncate">
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                linked ? "bg-emerald-400" : "bg-zinc-600"
+                              }`}
+                            />
+                            <span
+                              className={
+                                linked
+                                  ? "font-mono text-emerald-300 truncate"
+                                  : "text-zinc-500 truncate"
+                              }
+                              title={linked ? linked.folderName : "Not linked"}
+                            >
+                              {linked ? linked.folderName : "Not linked"}
+                            </span>
+                          </div>
                         </div>
-                      </div>
 
-                      {fsSupported && (
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={!!linkingSynth}
-                            onClick={() => void handleLinkSynthFolder(synth)}
-                            className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors disabled:opacity-50 ${
-                              linked
-                                ? "border border-white/12 bg-white/[0.04] hover:bg-white/[0.09] text-zinc-200"
-                                : "bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
-                            }`}
-                          >
-                            {isBusy ? "Selecting..." : linked ? "Change" : "Link Folder"}
-                          </button>
+                        {fsSupported && (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {!linked && defaultPath && (
+                              <button
+                                type="button"
+                                disabled={!!linkingSynth}
+                                onClick={() => void handleCopySynthPath(synth, defaultPath)}
+                                className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors disabled:opacity-50 ${
+                                  isCopied
+                                    ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                                    : "border-white/12 bg-white/[0.04] hover:bg-white/[0.09] hover:border-cyan-400/45 text-zinc-200"
+                                }`}
+                              >
+                                <UiIcon
+                                  name={isCopied ? "check" : "copy"}
+                                  className="w-3 h-3"
+                                />
+                                <span>{isCopied ? "Copied!" : "Copy Path"}</span>
+                              </button>
+                            )}
 
-                          {linked && (
                             <button
                               type="button"
                               disabled={!!linkingSynth}
-                              onClick={() => void handleUnlinkSynthFolder(synth)}
-                              className="px-2.5 py-1.5 rounded-lg border border-white/10 text-[11px] font-medium text-zinc-400 hover:text-rose-300 hover:border-rose-500/40 disabled:opacity-50 transition-colors"
+                              onClick={() => void handleLinkSynthFolder(synth)}
+                              className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors disabled:opacity-50 ${
+                                linked
+                                  ? "border border-white/12 bg-white/[0.04] hover:bg-white/[0.09] text-zinc-200"
+                                  : "bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
+                              }`}
                             >
-                              Unlink
+                              {isBusy ? "Selecting..." : linked ? "Change" : "Link Folder"}
                             </button>
-                          )}
+
+                            {linked && (
+                              <button
+                                type="button"
+                                disabled={!!linkingSynth}
+                                onClick={() => void handleUnlinkSynthFolder(synth)}
+                                className="px-2.5 py-1.5 rounded-lg border border-white/10 text-[11px] font-medium text-zinc-400 hover:text-rose-300 hover:border-rose-500/40 disabled:opacity-50 transition-colors"
+                              >
+                                Unlink
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {!linked && defaultPath && (
+                        <div
+                          title={defaultPath}
+                          className="px-2.5 py-1.5 rounded-lg bg-black/50 border border-white/[0.06] font-mono text-[10px] text-zinc-400 truncate select-all"
+                        >
+                          {defaultPath}
                         </div>
                       )}
                     </div>

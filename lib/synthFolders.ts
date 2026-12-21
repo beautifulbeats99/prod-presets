@@ -1,5 +1,91 @@
 export type FolderPermissionMode = "read" | "readwrite";
 export type FolderPermissionState = "granted" | "denied" | "prompt";
+export type DesktopOS = "mac" | "windows" | "other";
+
+export interface SynthDefaultPaths {
+  mac: string;
+  windows: string;
+}
+
+export const DEFAULT_SYNTH_PRESET_PATHS: Record<string, SynthDefaultPaths> = {
+  serum: {
+    mac: "/Library/Audio/Presets/Xfer Records/Serum Presets/Presets/User",
+    windows: "%USERPROFILE%\\Documents\\Xfer\\Serum Presets\\Presets\\User",
+  },
+  "serum 2": {
+    mac: "/Library/Audio/Presets/Xfer Records/Serum Presets/Presets/User",
+    windows: "%USERPROFILE%\\Documents\\Xfer\\Serum Presets\\Presets\\User",
+  },
+  "analog lab": {
+    mac: "/Library/Arturia/Presets/Analog Lab V/User",
+    windows: "C:\\ProgramData\\Arturia\\Presets\\Analog Lab V\\User",
+  },
+  "analog lab v": {
+    mac: "/Library/Arturia/Presets/Analog Lab V/User",
+    windows: "C:\\ProgramData\\Arturia\\Presets\\Analog Lab V\\User",
+  },
+  "analog lab pro": {
+    mac: "/Library/Arturia/Presets/Analog Lab V/User",
+    windows: "C:\\ProgramData\\Arturia\\Presets\\Analog Lab V\\User",
+  },
+  vital: {
+    mac: "~/Music/Vital/User/Presets",
+    windows: "%USERPROFILE%\\Documents\\Vital\\User\\Presets",
+  },
+  sylenth1: {
+    mac: "~/Library/Application Support/LennarDigital/Sylenth1/SoundBanks",
+    windows: "%USERPROFILE%\\Documents\\LennarDigital\\Sylenth1\\SoundBanks",
+  },
+  pigments: {
+    mac: "/Library/Arturia/Presets/Pigments/User",
+    windows: "C:\\ProgramData\\Arturia\\Presets\\Pigments\\User",
+  },
+  omnisphere: {
+    mac: "~/Library/Application Support/Spectrasonics/STEAM/Omnisphere/Settings Library/Patches/User",
+    windows: "C:\\ProgramData\\Spectrasonics\\STEAM\\Omnisphere\\Settings Library\\Patches\\User",
+  },
+  diva: {
+    mac: "~/Library/Audio/Presets/u-he/Diva",
+    windows: "%USERPROFILE%\\Documents\\u-he\\Diva.data\\UserPresets\\Diva",
+  },
+  "massive x": {
+    mac: "~/Documents/Native Instruments/User Content/Massive X",
+    windows: "%USERPROFILE%\\Documents\\Native Instruments\\User Content\\Massive X",
+  },
+  "phase plant": {
+    mac: "~/Library/Audio/Presets/Kilohearts/Phase Plant",
+    windows: "%USERPROFILE%\\Documents\\Kilohearts\\Phase Plant\\User Presets",
+  },
+  spire: {
+    mac: "~/Library/Application Support/RevealSound/Banks",
+    windows: "%USERPROFILE%\\AppData\\Roaming\\RevealSound\\Banks",
+  },
+};
+
+export function detectDesktopOS(): DesktopOS {
+  if (typeof navigator === "undefined") return "other";
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const platform = (nav.userAgentData?.platform || navigator.platform || "").toLowerCase();
+  const ua = (navigator.userAgent || "").toLowerCase();
+
+  if (platform.includes("win") || ua.includes("windows")) {
+    return "windows";
+  }
+  if (platform.includes("mac") || ua.includes("mac os") || ua.includes("macintosh")) {
+    return "mac";
+  }
+  return "other";
+}
+
+export function getDefaultSynthPresetPath(
+  synth: string,
+  os: DesktopOS
+): string | null {
+  const key = synth.trim().toLowerCase();
+  const entry = DEFAULT_SYNTH_PRESET_PATHS[key];
+  if (!entry) return null;
+  return os === "windows" ? entry.windows : entry.mac;
+}
 
 export interface SynthDirectoryHandle extends FileSystemDirectoryHandle {
   queryPermission?: (descriptor?: {
@@ -194,7 +280,10 @@ export async function pickAndSaveSynthFolder(
   }
   const win = window as DirectoryPickerWindow;
   try {
-    const handle = await win.showDirectoryPicker!({ mode: "readwrite" });
+    const handle = await win.showDirectoryPicker!({
+      mode: "readwrite",
+      startIn: "documents",
+    });
     return await saveSynthFolderHandle(synth, handle);
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
