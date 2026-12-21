@@ -3609,10 +3609,7 @@ export default function ProdPresetsMarketplace() {
       return;
     }
     if (ownedIds.includes(asset.id)) {
-      const downloaded = await triggerFileDownload(asset, user.id);
-      if (downloaded && !extrasOwnedIds.includes(asset.id)) {
-        openExtrasUpsell(asset, "post_download");
-      }
+      await triggerFileDownload(asset, user.id);
       return;
     }
     if (credits < asset.credits) {
@@ -4291,7 +4288,6 @@ export default function ProdPresetsMarketplace() {
     const isCurrent = activeAsset?.id === item.id;
     const isRowPlaying = isCurrent && isPlayingPreview;
     const isOwned = ownedIds.includes(item.id);
-    const hasExtras = extrasOwnedIds.includes(item.id);
     const bars = item.waveformBars.split(",").map(Number);
     const coverUrl = getPublicStorageUrl(item.coverImage);
 
@@ -4391,11 +4387,7 @@ export default function ProdPresetsMarketplace() {
           ))}
         </div>
 
-        <div
-          className={`flex flex-row items-center gap-1.5 whitespace-nowrap shrink-0 ${
-            activeTab === "My Library" ? "w-[188px] sm:w-[202px]" : "w-[152px] sm:w-[164px]"
-          }`}
-        >
+        <div className="flex items-center justify-end gap-2 shrink-0 w-32 sm:w-36">
           {activeTab === "My Library" && (
             <button
               type="button"
@@ -4410,60 +4402,25 @@ export default function ProdPresetsMarketplace() {
             </button>
           )}
 
-          {isOwned ? (
-            <div className="flex items-center gap-1.5 w-full min-w-0">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void handleUnlockAsset(item);
-                }}
-                className="flex-1 min-w-0 py-1.5 px-2 rounded-lg text-[10px] font-bold tracking-wide uppercase inline-flex items-center justify-center gap-1 whitespace-nowrap transition-all bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25"
-              >
-                <UiIcon name="download" className="w-3 h-3" />
-                <span>DOWNLOAD</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (hasExtras) {
-                    void triggerExtraDownload(item, "midi");
-                  } else {
-                    openExtrasUpsell(item, "row");
-                  }
-                }}
-                title={
-                  hasExtras
-                    ? `Download MIDI for ${item.filename}`
-                    : "Unlock MIDI + Audio Preview bundle (1 Credit)"
-                }
-                className={`shrink-0 py-1.5 px-1.5 sm:px-2 rounded-lg border text-[10px] font-mono font-bold uppercase tracking-wide inline-flex items-center justify-center gap-1 whitespace-nowrap transition-all ${
-                  hasExtras
-                    ? "bg-cyan-500/15 text-cyan-300 border-cyan-500/35 hover:bg-cyan-500/25"
-                    : "bg-white/[0.04] text-zinc-300 border-white/10 hover:border-blue-500/60 hover:bg-blue-600/15 hover:text-blue-300"
-                }`}
-              >
-                <UiIcon name={hasExtras ? "download" : "lock"} className="w-2.5 h-2.5" />
-                <span>MIDI</span>
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                void handleUnlockAsset(item);
-              }}
-              className="w-full py-1.5 px-2.5 rounded-lg text-[11px] font-bold tracking-wide uppercase inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
-            >
-              <UiIcon name="download" className="w-3 h-3" />
-              <span>
-                {`${item.credits} ${item.credits === 1 ? "CREDIT" : "CREDITS"}`}
-              </span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleUnlockAsset(item);
+            }}
+            className={`flex-1 min-w-0 py-1.5 px-2.5 rounded-lg text-[11px] font-bold tracking-wide uppercase inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+              isOwned
+                ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25"
+                : "bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
+            }`}
+          >
+            <UiIcon name="download" className="w-3 h-3" />
+            <span>
+              {isOwned
+                ? "DOWNLOAD"
+                : `${item.credits} ${item.credits === 1 ? "CREDIT" : "CREDITS"}`}
+            </span>
+          </button>
         </div>
       </div>
     );
