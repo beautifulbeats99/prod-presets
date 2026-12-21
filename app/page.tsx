@@ -44,6 +44,12 @@ type PresetSortMode = "newest" | "for_you" | "popular";
 type SubscriptionPlan = "monthly" | "annual";
 type PianoRollToolMode = "pointer" | "pencil";
 type LegalDocType = "terms" | "privacy" | "license" | "refund" | null;
+type PendingPostAuthAction =
+  | { kind: "subscription"; plan: SubscriptionPlan }
+  | { kind: "topup" }
+  | { kind: "payment_modal"; plan: SubscriptionPlan };
+
+const PENDING_POST_AUTH_KEY = "vp_pending_post_auth_action";
 
 // Paste your hosted 30-45s studio demo .mp4 URL here when ready (e.g. from Supabase Storage)
 const DEMO_VIDEO_URL: string | null = null;
@@ -2000,8 +2006,10 @@ export default function ProdPresetsMarketplace() {
   const [authPassword, setAuthPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
+  const [googleAuthLoading, setGoogleAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [walletReadyUserId, setWalletReadyUserId] = useState<string | null>(null);
 
   const [credits, setCredits] = useState<number>(0);
   const [subscriptionStatus, setSubscriptionStatus] = useState<string>("inactive");
@@ -2701,9 +2709,39 @@ export default function ProdPresetsMarketplace() {
           })
         );
       }
+      setWalletReadyUserId(userId);
     },
     [supabase]
   );
+
+  const setPendingPostAuthAction = useCallback((action: PendingPostAuthAction | null) => {
+    try {
+      if (action) {
+        window.sessionStorage.setItem(PENDING_POST_AUTH_KEY, JSON.stringify(action));
+      } else {
+        window.sessionStorage.removeItem(PENDING_POST_AUTH_KEY);
+      }
+    } catch {}
+  }, []);
+
+  const consumePendingPostAuthAction = useCallback((): PendingPostAuthAction | null => {
+    try {
+      const raw = window.sessionStorage.getItem(PENDING_POST_AUTH_KEY);
+      if (!raw) return null;
+      window.sessionStorage.removeItem(PENDING_POST_AUTH_KEY);
+      const parsed = JSON.parse(raw) as Partial<PendingPostAuthAction>;
+      if (parsed.kind === "topup") return { kind: "topup" };
+      if (
+        (parsed.kind === "subscription" || parsed.kind === "payment_modal") &&
+        (parsed.plan === "monthly" || parsed.plan === "annual")
+      ) {
+        return { kind: parsed.kind, plan: parsed.plan };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }, []);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
@@ -2736,10 +2774,26 @@ export default function ProdPresetsMarketplace() {
         setExtrasUpsellAsset(null);
         setExtrasError(null);
         setCreditHistory([]);
+        setWalletReadyUserId(null);
       }
     });
 
     const params = new URLSearchParams(window.location.search);
+    const authErrorParam = params.get("auth_error");
+    if (authErrorParam === "oauth_failed") {
+      setAuthMode("signin");
+      setAuthError("Google sign-in could not be completed. Please try again.");
+      setAuthNotice(null);
+      setAuthModalOpen(true);
+      params.delete("auth_error");
+      const cleanSearch = params.toString();
+      window.history.replaceState(
+        {},
+        "",
+        `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ""}`
+      );
+    }
+
     const status = params.get("checkout");
     const isTopupParam = params.get("topup") === "1";
     const sessionId = params.get("session_id");
@@ -2873,7 +2927,34 @@ export default function ProdPresetsMarketplace() {
     setAuthPassword("");
   };
 
+  const handleGoogleSignIn = async () => {
+    setGoogleAuthLoading(true);
+    setAuthError(null);
+    setAuthNotice(null);
+
+    try {
+      const nextPath = `${window.location.pathname}${window.location.search}`;
+      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
+        nextPath
+      )}`;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo,
+        },
+      });
+      if (error) {
+        setAuthError(error.message);
+        setGoogleAuthLoading(false);
+      }
+    } catch {
+      setAuthError("Unable to start Google sign-in. Please try again.");
+      setGoogleAuthLoading(false);
+    }
+  };
+
   const handleSignOut = async () => {
+    setPendingPostAuthAction(null);
     await supabase.auth.signOut();
     setAccountOpen(false);
   };
@@ -3692,6 +3773,7 @@ export default function ProdPresetsMarketplace() {
 
   const handleTopupCredits = async () => {
     if (!user) {
+      setPendingPostAuthAction({ kind: "topup" });
       setPaymentModalOpen(false);
       setAuthMode("signin");
       setAuthError(null);
@@ -3727,6 +3809,43 @@ export default function ProdPresetsMarketplace() {
       setTopupLoading(false);
     }
   };
+
+  const handleStartSubscriptionRef = useRef(handleStartSubscription);
+  const handleTopupCreditsRef = useRef(handleTopupCredits);
+  useEffect(() => {
+    handleStartSubscriptionRef.current = handleStartSubscription;
+    handleTopupCreditsRef.current = handleTopupCredits;
+  });
+
+  useEffect(() => {
+    if (!user || walletReadyUserId !== user.id) return;
+    const pending = consumePendingPostAuthAction();
+    if (!pending) return;
+
+    if (pending.kind === "topup") {
+      if (isSubscribed) {
+        void handleTopupCreditsRef.current();
+      } else {
+        setPaymentModalOpen(true);
+      }
+      return;
+    }
+
+    if (pending.kind === "subscription") {
+      setSelectedPlan(pending.plan);
+      if (!isSubscribed) {
+        void handleStartSubscriptionRef.current(pending.plan);
+      }
+      return;
+    }
+
+    if (pending.kind === "payment_modal") {
+      setSelectedPlan(pending.plan);
+      if (!isSubscribed) {
+        setPaymentModalOpen(true);
+      }
+    }
+  }, [user, walletReadyUserId, isSubscribed, consumePendingPostAuthAction]);
 
   const handleOpenPortal = async () => {
     setPortalLoading(true);
@@ -6189,8 +6308,8 @@ export default function ProdPresetsMarketplace() {
       )}
 
       {authModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-2xl border p-6 space-y-4 shadow-2xl bg-[#111216] border-white/10 text-zinc-100">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-2xl border p-6 space-y-4 shadow-2xl bg-[#09090b] border-white/10 text-zinc-100">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold">
@@ -6210,7 +6329,9 @@ export default function ProdPresetsMarketplace() {
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => {
+                  setPendingPostAuthAction(null);
                   setAuthModalOpen(false);
                   setAuthMode("signin");
                 }}
@@ -6219,6 +6340,51 @@ export default function ProdPresetsMarketplace() {
                 <UiIcon name="close" className="w-3.5 h-3.5" />
               </button>
             </div>
+
+            {authMode === "signin" && (
+              <>
+                <button
+                  type="button"
+                  disabled={googleAuthLoading || authLoading}
+                  onClick={() => void handleGoogleSignIn()}
+                  className="w-full py-2.5 px-4 rounded-xl border border-white/15 bg-white/[0.06] hover:bg-white/[0.11] hover:border-white/25 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-2.5 transition-all"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-4 h-4 shrink-0"
+                    aria-hidden="true"
+                  >
+                    <path
+                      fill="#4285F4"
+                      d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1c.95-2.84 3.6-4.95 6.72-4.95z"
+                    />
+                  </svg>
+                  <span>
+                    {googleAuthLoading ? "Connecting to Google..." : "Continue with Google"}
+                  </span>
+                </button>
+
+                <div className="relative flex items-center py-0.5">
+                  <div className="flex-1 border-t border-white/[0.08]" />
+                  <span className="px-3 text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+                    or
+                  </span>
+                  <div className="flex-1 border-t border-white/[0.08]" />
+                </div>
+              </>
+            )}
 
             <form onSubmit={handleAuthSubmit} className="space-y-3">
               {authMode !== "reset" && authMode !== "welcome_password" && (
@@ -6483,6 +6649,29 @@ export default function ProdPresetsMarketplace() {
                     ? "Subscribe Annual • $89.99/yr"
                     : "Subscribe Monthly • $9.99/mo"}
                 </button>
+
+                {!user && (
+                  <div className="text-center text-xs text-zinc-400">
+                    Already have an account?{" "}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingPostAuthAction({
+                          kind: "payment_modal",
+                          plan: selectedPlan,
+                        });
+                        setPaymentModalOpen(false);
+                        setAuthMode("signin");
+                        setAuthError(null);
+                        setAuthNotice(null);
+                        setAuthModalOpen(true);
+                      }}
+                      className="text-blue-400 font-semibold hover:underline"
+                    >
+                      Sign in with Google or email
+                    </button>
+                  </div>
+                )}
               </>
             )}
           </div>
