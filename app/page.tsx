@@ -2206,7 +2206,7 @@ export default function ProdPresetsMarketplace() {
   const isPianoRollVisible = pianoRollOpen && activeTab !== "Home" && !!activeAsset;
   const showSynthDeck = !!activeAsset && (activeTab !== "Home" || homeDeckVisible);
   const isSubscribed = subscriptionStatus === "active" || subscriptionStatus === "trialing";
-  const isActiveMember = !!user && isSubscribed;
+  const canUseSynthFolders = !!user && (isSubscribed || credits > 0);
   const isLowCredits = isSubscribed && credits <= 6;
 
   const getPublicStorageUrl = useCallback((path?: string | null) => {
@@ -3574,7 +3574,7 @@ export default function ProdPresetsMarketplace() {
 
   const linkedSynthCount = Object.keys(linkedSynthFolders).length;
   const showSynthPromoBanner =
-    isActiveMember &&
+    canUseSynthFolders &&
     fsSupported &&
     synthFoldersLoaded &&
     linkedSynthCount === 0 &&
@@ -3687,7 +3687,7 @@ export default function ProdPresetsMarketplace() {
 
     window.location.href = data.url;
 
-    if (isActiveMember && fsSupported && !linkedSynthFolders[asset.engine]) {
+    if (canUseSynthFolders && fsSupported && !linkedSynthFolders[asset.engine]) {
       showDownloadToast({
         kind: "reminder",
         message: `Downloaded ${asset.filename}`,
@@ -5015,7 +5015,7 @@ export default function ProdPresetsMarketplace() {
             )}
 
             <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 ml-auto">
-              {isActiveMember && (
+              {canUseSynthFolders && (
                 <button
                   type="button"
                   onClick={() => {
