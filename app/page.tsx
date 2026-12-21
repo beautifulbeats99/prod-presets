@@ -2046,6 +2046,7 @@ export default function ProdPresetsMarketplace() {
   const [auditionedIds, setAuditionedIds] = useState<string[]>([]);
   const [accountOpen, setAccountOpen] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [paymentModalNotice, setPaymentModalNotice] = useState<string | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan>("annual");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [topupLoading, setTopupLoading] = useState(false);
@@ -2669,6 +2670,11 @@ export default function ProdPresetsMarketplace() {
             : null
         );
         setCurrentPeriodEnd(profile.current_period_end ?? null);
+      } else {
+        setCredits(0);
+        setSubscriptionStatus("inactive");
+        setSubscriptionPlan(null);
+        setCurrentPeriodEnd(null);
       }
       if (unlockRows) {
         const typedUnlocks = unlockRows as Array<{
@@ -2775,6 +2781,7 @@ export default function ProdPresetsMarketplace() {
         setExtrasError(null);
         setCreditHistory([]);
         setWalletReadyUserId(null);
+        setPaymentModalNotice(null);
       }
     });
 
@@ -3817,35 +3824,107 @@ export default function ProdPresetsMarketplace() {
     handleTopupCreditsRef.current = handleTopupCredits;
   });
 
+  const handleClosePaymentModal = useCallback(async () => {
+    if (checkoutLoading) return;
+    setPaymentModalOpen(false);
+    setPaymentModalNotice(null);
+    if (
+      user &&
+      walletReadyUserId === user.id &&
+      !isSubscribed &&
+      credits <= 0 &&
+      checkoutBanner?.type !== "success"
+    ) {
+      setPendingPostAuthAction(null);
+      await supabase.auth.signOut();
+    }
+  }, [
+    checkoutLoading,
+    user,
+    walletReadyUserId,
+    isSubscribed,
+    credits,
+    checkoutBanner?.type,
+    setPendingPostAuthAction,
+    supabase,
+  ]);
+
+  useEffect(() => {
+    if (!paymentModalOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        void handleClosePaymentModal();
+      }
+    };
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
+  }, [paymentModalOpen, handleClosePaymentModal]);
+
   useEffect(() => {
     if (!user || walletReadyUserId !== user.id) return;
+
     const pending = consumePendingPostAuthAction();
-    if (!pending) return;
-
-    if (pending.kind === "topup") {
-      if (isSubscribed) {
-        void handleTopupCreditsRef.current();
-      } else {
+    if (pending) {
+      if (pending.kind === "topup") {
+        if (isSubscribed) {
+          void handleTopupCreditsRef.current();
+          return;
+        }
+        if (credits <= 0) {
+          setPaymentModalNotice(
+            "No active membership found for this account. Choose a plan to get started."
+          );
+        }
         setPaymentModalOpen(true);
+        return;
       }
-      return;
+
+      if (pending.kind === "subscription") {
+        setSelectedPlan(pending.plan);
+        if (!isSubscribed) {
+          void handleStartSubscriptionRef.current(pending.plan);
+        }
+        return;
+      }
+
+      if (pending.kind === "payment_modal") {
+        setSelectedPlan(pending.plan);
+        if (!isSubscribed) {
+          if (credits <= 0) {
+            setPaymentModalNotice(
+              "No active membership found for this account. Choose a plan to get started."
+            );
+          }
+          setPaymentModalOpen(true);
+        }
+        return;
+      }
     }
 
-    if (pending.kind === "subscription") {
-      setSelectedPlan(pending.plan);
-      if (!isSubscribed) {
-        void handleStartSubscriptionRef.current(pending.plan);
-      }
-      return;
+    if (
+      !isSubscribed &&
+      credits <= 0 &&
+      !checkoutLoading &&
+      checkoutBanner?.type !== "success" &&
+      !(authModalOpen && (authMode === "welcome_password" || authMode === "reset"))
+    ) {
+      setAuthModalOpen(false);
+      setPaymentModalNotice(
+        "No active membership found for this account. Choose a plan to get started."
+      );
+      setPaymentModalOpen(true);
     }
-
-    if (pending.kind === "payment_modal") {
-      setSelectedPlan(pending.plan);
-      if (!isSubscribed) {
-        setPaymentModalOpen(true);
-      }
-    }
-  }, [user, walletReadyUserId, isSubscribed, consumePendingPostAuthAction]);
+  }, [
+    user,
+    walletReadyUserId,
+    isSubscribed,
+    credits,
+    checkoutLoading,
+    checkoutBanner?.type,
+    authModalOpen,
+    authMode,
+    consumePendingPostAuthAction,
+  ]);
 
   const handleOpenPortal = async () => {
     setPortalLoading(true);
@@ -4960,50 +5039,68 @@ export default function ProdPresetsMarketplace() {
                 </button>
               )}
 
-              <button
-                onClick={() => setPaymentModalOpen(true)}
-                title={isSubscribed ? "Membership & Credit Top-Up" : "Join Virtual Presets Membership"}
-                className="px-2.5 sm:px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 border bg-white/[0.04] border-white/[0.08] text-zinc-200 hover:border-blue-500/60 whitespace-nowrap transition-all"
-              >
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${
-                    isLowCredits
-                      ? "bg-amber-400 animate-pulse"
-                      : isSubscribed
-                      ? "bg-emerald-400"
-                      : "bg-blue-500 animate-pulse"
-                  }`}
-                />
-                <span className="font-mono tracking-tight">{credits} CR</span>
-                <span className="px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">
-                  {isSubscribed ? "PRO" : "+"}
-                </span>
-              </button>
-
               {user ? (
-                <button
-                  onClick={() => setAccountOpen(true)}
-                  className="flex items-center gap-2 p-1 pr-2.5 rounded-full border text-xs font-medium bg-white/[0.04] border-white/[0.08] hover:border-blue-500/60 whitespace-nowrap transition-colors"
-                >
-                  <div className="w-6 h-6 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 text-white flex items-center justify-center font-bold text-[11px] uppercase shrink-0">
-                    {user.email?.[0] ?? "P"}
-                  </div>
-                  <span className="hidden sm:inline max-w-[110px] truncate opacity-85">
-                    {user.email}
-                  </span>
-                </button>
+                <>
+                  <button
+                    onClick={() => {
+                      setPaymentModalNotice(null);
+                      setPaymentModalOpen(true);
+                    }}
+                    title={isSubscribed ? "Membership & Credit Top-Up" : "Join Virtual Presets Membership"}
+                    className="px-2.5 sm:px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 border bg-white/[0.04] border-white/[0.08] text-zinc-200 hover:border-blue-500/60 whitespace-nowrap transition-all"
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        isLowCredits
+                          ? "bg-amber-400 animate-pulse"
+                          : isSubscribed
+                          ? "bg-emerald-400"
+                          : "bg-blue-500 animate-pulse"
+                      }`}
+                    />
+                    <span className="font-mono tracking-tight">{credits} CR</span>
+                    <span className="px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">
+                      {isSubscribed ? "PRO" : "+"}
+                    </span>
+                  </button>
+
+                  <button
+                    onClick={() => setAccountOpen(true)}
+                    className="flex items-center gap-2 p-1 pr-2.5 rounded-full border text-xs font-medium bg-white/[0.04] border-white/[0.08] hover:border-blue-500/60 whitespace-nowrap transition-colors"
+                  >
+                    <div className="w-6 h-6 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 text-white flex items-center justify-center font-bold text-[11px] uppercase shrink-0">
+                      {user.email?.[0] ?? "P"}
+                    </div>
+                    <span className="hidden sm:inline max-w-[110px] truncate opacity-85">
+                      {user.email}
+                    </span>
+                  </button>
+                </>
               ) : (
-                <button
-                  onClick={() => {
-                    setAuthMode("signin");
-                    setAuthError(null);
-                    setAuthNotice(null);
-                    setAuthModalOpen(true);
-                  }}
-                  className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold tracking-wide whitespace-nowrap shrink-0 transition-colors shadow-sm shadow-blue-600/25"
-                >
-                  Sign In
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode("signin");
+                      setAuthError(null);
+                      setAuthNotice(null);
+                      setAuthModalOpen(true);
+                    }}
+                    className="px-3.5 py-2 rounded-full border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] hover:border-white/20 text-zinc-200 hover:text-white text-xs font-semibold tracking-wide whitespace-nowrap shrink-0 transition-all"
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPaymentModalNotice(null);
+                      setPaymentModalOpen(true);
+                    }}
+                    className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold tracking-wide whitespace-nowrap shrink-0 transition-colors shadow-sm shadow-blue-600/25"
+                  >
+                    Get Started
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -6516,8 +6613,14 @@ export default function ProdPresetsMarketplace() {
       )}
 
       {paymentModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl border p-6 space-y-5 shadow-2xl bg-[#111216] border-white/10 text-zinc-100">
+        <div
+          onClick={() => void handleClosePaymentModal()}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border p-6 space-y-5 shadow-2xl bg-[#09090b] border-white/10 text-zinc-100"
+          >
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold">
@@ -6530,12 +6633,21 @@ export default function ProdPresetsMarketplace() {
                 </p>
               </div>
               <button
-                onClick={() => setPaymentModalOpen(false)}
-                className="px-2.5 py-1 rounded-lg hover:bg-white/10"
+                type="button"
+                disabled={checkoutLoading}
+                onClick={() => void handleClosePaymentModal()}
+                aria-label="Close membership modal"
+                className="px-2.5 py-1 rounded-lg hover:bg-white/10 disabled:opacity-40"
               >
                 <UiIcon name="close" className="w-3.5 h-3.5" />
               </button>
             </div>
+
+            {paymentModalNotice && !isSubscribed && (
+              <div className="px-3.5 py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs text-amber-200 leading-relaxed">
+                {paymentModalNotice}
+              </div>
+            )}
 
             {isSubscribed ? (
               <div className="space-y-4">
