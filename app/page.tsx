@@ -2091,6 +2091,7 @@ export default function ProdPresetsMarketplace() {
   const previewTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoPlayAfterLoadRef = useRef<boolean>(false);
 
+  const isHomeTopNav = activeTab === "Home";
   const isSubscriberHome = activeTab === "Home" && !!user;
 
   useEffect(() => {
@@ -2195,6 +2196,7 @@ export default function ProdPresetsMarketplace() {
   const isPianoRollVisible = pianoRollOpen && activeTab !== "Home" && !!activeAsset;
   const showSynthDeck = !!activeAsset && (activeTab !== "Home" || homeDeckVisible);
   const isSubscribed = subscriptionStatus === "active" || subscriptionStatus === "trialing";
+  const isActiveMember = !!user && isSubscribed;
   const isLowCredits = isSubscribed && credits <= 6;
 
   const getPublicStorageUrl = useCallback((path?: string | null) => {
@@ -3483,7 +3485,11 @@ export default function ProdPresetsMarketplace() {
 
   const linkedSynthCount = Object.keys(linkedSynthFolders).length;
   const showSynthPromoBanner =
-    fsSupported && synthFoldersLoaded && linkedSynthCount === 0 && !synthBannerDismissed;
+    isActiveMember &&
+    fsSupported &&
+    synthFoldersLoaded &&
+    linkedSynthCount === 0 &&
+    !synthBannerDismissed;
 
   const handleDismissSynthBanner = () => {
     setSynthBannerDismissed(true);
@@ -3592,7 +3598,7 @@ export default function ProdPresetsMarketplace() {
 
     window.location.href = data.url;
 
-    if (fsSupported && !linkedSynthFolders[asset.engine]) {
+    if (isActiveMember && fsSupported && !linkedSynthFolders[asset.engine]) {
       showDownloadToast({
         kind: "reminder",
         message: `Downloaded ${asset.filename}`,
@@ -3887,6 +3893,30 @@ export default function ProdPresetsMarketplace() {
     };
   }, [assets, activeTab, ownedIds, selectedPack, selectedEngine, selectedType, selectedTag, searchQuery]);
 
+  const sortAssetsByPopularity = useCallback((list: AudioAsset[]) => {
+    const stableHash = (str: string) => {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0) % 1000;
+    };
+
+    return [...list].sort((a, b) => {
+      const diff = (b.unlockCount ?? 0) - (a.unlockCount ?? 0);
+      if (diff !== 0) return diff;
+      const aPopTie = (a.previewPath ? 50 : 0) + stableHash(`pop:${a.id}`);
+      const bPopTie = (b.previewPath ? 50 : 0) + stableHash(`pop:${b.id}`);
+      return bPopTie - aPopTie;
+    });
+  }, []);
+
+  const popularHomeAssets = useMemo(
+    () => sortAssetsByPopularity(assets).slice(0, 6),
+    [assets, sortAssetsByPopularity]
+  );
+
   const filteredAssets = useMemo(() => {
     const { directAssets, similarAssets, hasActiveSearch } = searchResultPartition;
 
@@ -3919,13 +3949,7 @@ export default function ProdPresetsMarketplace() {
     }
 
     if (presetSort === "popular") {
-      return [...base].sort((a, b) => {
-        const diff = (b.unlockCount ?? 0) - (a.unlockCount ?? 0);
-        if (diff !== 0) return diff;
-        const aPopTie = (a.previewPath ? 50 : 0) + stableHash(`pop:${a.id}`);
-        const bPopTie = (b.previewPath ? 50 : 0) + stableHash(`pop:${b.id}`);
-        return bPopTie - aPopTie;
-      });
+      return sortAssetsByPopularity(base);
     }
 
     const ownedSet = new Set(ownedIds);
@@ -3967,11 +3991,19 @@ export default function ProdPresetsMarketplace() {
     };
 
     return [...base].sort((a, b) => scoreAsset(b) - scoreAsset(a));
-  }, [searchResultPartition, activeTab, presetSort, ownedIds, auditionedIds, assets]);
+  }, [
+    searchResultPartition,
+    activeTab,
+    presetSort,
+    ownedIds,
+    auditionedIds,
+    assets,
+    sortAssetsByPopularity,
+  ]);
 
   const handleSelectAdjacentPreset = useCallback(
     (direction: 1 | -1) => {
-      const list = activeTab === "Home" ? assets : filteredAssets;
+      const list = activeTab === "Home" ? (!user ? popularHomeAssets : assets) : filteredAssets;
       if (list.length === 0) return;
       const currIdx = activeAsset ? list.findIndex((a) => a.id === activeAsset.id) : -1;
       const nextIdx =
@@ -3984,7 +4016,7 @@ export default function ProdPresetsMarketplace() {
       if (!nextAsset) return;
       void handleTogglePlay(nextAsset);
     },
-    [activeAsset, activeTab, assets, filteredAssets, handleTogglePlay]
+    [activeAsset, activeTab, assets, filteredAssets, handleTogglePlay, popularHomeAssets, user]
   );
 
   useEffect(() => {
@@ -4453,7 +4485,7 @@ export default function ProdPresetsMarketplace() {
         className="hidden"
       />
 
-      {!isSubscriberHome && (
+      {!isHomeTopNav && (
         <aside className="hidden md:flex flex-col justify-between w-56 shrink-0 sticky top-0 h-screen border-r px-3.5 py-5 select-none bg-[#09090b] border-white/[0.06]">
           <div className="space-y-6">
             <div
@@ -4663,14 +4695,14 @@ export default function ProdPresetsMarketplace() {
       <div className="flex-1 min-w-0 flex flex-col">
         <header
           className={`sticky top-0 z-20 ${
-            isSubscriberHome
+            isHomeTopNav
               ? "bg-gradient-to-b from-[#09090b] via-[#09090b]/90 to-transparent backdrop-blur-md"
               : "backdrop-blur-xl border-b bg-[#09090b]/90 border-white/[0.06]"
           }`}
         >
           <div
             className={`${
-              isSubscriberHome ? "max-w-[1520px] px-5 sm:px-9 h-20" : "max-w-7xl px-3 sm:px-7 h-16"
+              isHomeTopNav ? "max-w-[1520px] px-5 sm:px-9 h-20" : "max-w-7xl px-3 sm:px-7 h-16"
             } mx-auto flex items-center justify-between gap-2 sm:gap-4`}
           >
             <div className="flex md:hidden items-center gap-2 min-w-0">
@@ -4704,7 +4736,7 @@ export default function ProdPresetsMarketplace() {
               )}
             </div>
 
-            {isSubscriberHome && (
+            {isHomeTopNav && (
               <div className="hidden md:flex items-center gap-7 min-w-0">
                 <button
                   type="button"
@@ -4784,27 +4816,29 @@ export default function ProdPresetsMarketplace() {
             )}
 
             <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 ml-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  setSynthFolderError(null);
-                  setSynthFoldersModalOpen(true);
-                }}
-                title="Link local synth folders for automatic preset saving"
-                className={`px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-medium inline-flex items-center gap-1.5 border whitespace-nowrap transition-all ${
-                  linkedSynthCount > 0
-                    ? "bg-blue-600/10 border-blue-500/35 text-cyan-300 hover:border-cyan-400/60 hover:bg-blue-600/15"
-                    : "bg-white/[0.04] border-white/[0.08] text-zinc-300 hover:text-white hover:border-blue-500/60"
-                }`}
-              >
-                <UiIcon name="folder" className="w-3.5 h-3.5 text-cyan-400" />
-                <span className="hidden sm:inline">Synth Folders</span>
-                {linkedSynthCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px] font-mono font-bold leading-none">
-                    {linkedSynthCount}
-                  </span>
-                )}
-              </button>
+              {isActiveMember && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSynthFolderError(null);
+                    setSynthFoldersModalOpen(true);
+                  }}
+                  title="Link local synth folders for automatic preset saving"
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-medium inline-flex items-center gap-1.5 border whitespace-nowrap transition-all ${
+                    linkedSynthCount > 0
+                      ? "bg-blue-600/10 border-blue-500/35 text-cyan-300 hover:border-cyan-400/60 hover:bg-blue-600/15"
+                      : "bg-white/[0.04] border-white/[0.08] text-zinc-300 hover:text-white hover:border-blue-500/60"
+                  }`}
+                >
+                  <UiIcon name="folder" className="w-3.5 h-3.5 text-cyan-400" />
+                  <span className="hidden sm:inline">Synth Folders</span>
+                  {linkedSynthCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px] font-mono font-bold leading-none">
+                      {linkedSynthCount}
+                    </span>
+                  )}
+                </button>
+              )}
 
               <button
                 onClick={() => setPaymentModalOpen(true)}
@@ -4886,7 +4920,7 @@ export default function ProdPresetsMarketplace() {
           <div className="relative z-10 border-b border-white/[0.07] bg-gradient-to-r from-[#09090b] via-blue-950/25 to-[#09090b]">
             <div
               className={`${
-                isSubscriberHome ? "max-w-[1520px] px-5 sm:px-9" : "max-w-7xl px-4 sm:px-7"
+                isHomeTopNav ? "max-w-[1520px] px-5 sm:px-9" : "max-w-7xl px-4 sm:px-7"
               } mx-auto py-2 flex items-center justify-between gap-3`}
             >
               <div className="flex items-center gap-2.5 min-w-0 text-xs">
@@ -4924,7 +4958,7 @@ export default function ProdPresetsMarketplace() {
 
         <main
           className={`${
-            isSubscriberHome ? "max-w-[1520px] px-5 sm:px-9" : "max-w-7xl px-4 sm:px-7"
+            isHomeTopNav ? "max-w-[1520px] px-5 sm:px-9" : "max-w-7xl px-4 sm:px-7"
           } w-full mx-auto py-6 space-y-10`}
         >
           {checkoutBanner && (
@@ -5462,8 +5496,8 @@ export default function ProdPresetsMarketplace() {
                               type="button"
                               onClick={() => {
                                 setDemoPreviewActive(true);
-                                if (assets[0]) {
-                                  void handleTogglePlay(assets[0]);
+                                if (popularHomeAssets[0]) {
+                                  void handleTogglePlay(popularHomeAssets[0]);
                                 }
                               }}
                               className="group my-auto mx-auto flex flex-col items-center gap-2.5 text-center"
@@ -5547,7 +5581,7 @@ export default function ProdPresetsMarketplace() {
                   {loadingCatalog ? (
                     <div className="py-8 text-center text-xs opacity-50">Loading catalog...</div>
                   ) : (
-                    assets.slice(0, 6).map((item) => renderAssetRow(item))
+                    popularHomeAssets.map((item) => renderAssetRow(item))
                   )}
                 </div>
               </section>
@@ -5569,12 +5603,12 @@ export default function ProdPresetsMarketplace() {
                     {
                       step: "02",
                       title: "Pick Only The Sounds You Need",
-                      desc: "Each preset is just 2 credits. Cherry-pick individual leads, keys, basses, and pads across every pack instead of paying $50 for filler sounds.",
+                      desc: "Each preset is just 2 credits. Cherry-pick individual leads, keys, basses, and pads across every pack instead of paying $50 for filler sounds—backed by a 100% royalty-free commercial release license.",
                     },
                     {
                       step: "03",
-                      title: "Instant DAW Download & License",
-                      desc: "Download native .labx, .SerumPreset, and .vital files straight to your studio—backed by a 100% royalty-free commercial release license.",
+                      title: "Instant DAW Download",
+                      desc: "Download presets instantly into your synth's User folders so they are ready to use next time you open your DAW. No hassle of finding each folder and dragging every preset you download every time.",
                     },
                   ].map((card) => (
                     <div
