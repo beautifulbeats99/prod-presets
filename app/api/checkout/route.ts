@@ -42,7 +42,7 @@ export async function POST(req: Request) {
     const siteUrl =
       process.env.NEXT_PUBLIC_SITE_URL || "https://www.virtualpresets.com";
 
-    // 1. Member-only Instant Credit Top-Up ($7.99 for 100 Credits)
+    // 1. Member-only Instant Credit Top-Up ($7.99 for 50 Credits)
     if (checkoutMode === "topup") {
       if (!user) {
         return NextResponse.json(
@@ -65,13 +65,14 @@ export async function POST(req: Request) {
         return NextResponse.json(
           {
             error:
-              "Instant credit top-ups ($7.99 / 100 credits) are available exclusively to active members.",
+              "Instant credit top-ups ($7.99 / 50 credits) are available exclusively to active members.",
           },
           { status: 403 }
         );
       }
 
-      const topupPriceId = process.env.STRIPE_PRICE_TOPUP_100;
+      const topupPriceId =
+        process.env.STRIPE_PRICE_TOPUP_50 || process.env.STRIPE_PRICE_TOPUP_100;
       const lineItem: Stripe.Checkout.SessionCreateParams.LineItem = topupPriceId
         ? { price: topupPriceId, quantity: 1 }
         : {
@@ -79,9 +80,9 @@ export async function POST(req: Request) {
               currency: "usd",
               unit_amount: 799,
               product_data: {
-                name: "Virtual Presets — 100 Instant Credits Top-Up",
+                name: "Virtual Presets — 50 Instant Credits Top-Up",
                 description:
-                  "Member-exclusive instant credit bundle (50 presets). Credits roll over while active.",
+                  "Member-exclusive instant credit bundle (25 presets). Credits roll over while active.",
                 tax_code: "txcd_10402100",
               },
             },
@@ -90,7 +91,7 @@ export async function POST(req: Request) {
 
       const topupMetadata: Record<string, string> = {
         kind: "credit_topup",
-        credits: "100",
+        credits: "50",
         user_id: user.id,
       };
 

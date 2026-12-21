@@ -2766,7 +2766,7 @@ export default function ProdPresetsMarketplace() {
                 {
                   currency: "USD",
                   value: 7.99,
-                  content_name: "Virtual Presets 60 Credits Member Top-Up",
+                  content_name: "Virtual Presets 50 Credits Member Top-Up",
                 },
                 sessionId
               );
@@ -3696,7 +3696,7 @@ export default function ProdPresetsMarketplace() {
     trackPixelEvent("InitiateCheckout", {
       currency: "USD",
       value: 7.99,
-      content_name: "Virtual Presets 60 Credits Member Top-Up",
+      content_name: "Virtual Presets 50 Credits Member Top-Up",
     });
 
     setTopupLoading(true);
@@ -4942,8 +4942,8 @@ export default function ProdPresetsMarketplace() {
                 <span>
                   {checkoutBanner.type === "success"
                     ? checkoutBanner.isTopup
-                      ? "60 top-up credits added to your wallet!"
-                      : "Membership active! Your credits and 5 Bonus Presets have been added to your wallet."
+                      ? "50 top-up credits added to your wallet!"
+                      : "Membership active! Your credits and 10 bonus credits have been added to your wallet."
                     : "Checkout canceled — no charges were made."}
                 </span>
               </span>
@@ -4969,7 +4969,7 @@ export default function ProdPresetsMarketplace() {
                   disabled={topupLoading}
                   className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-bold transition-colors shadow-xs"
                 >
-                  {topupLoading ? "Redirecting..." : "+60 Credits • $7.99"}
+                  {topupLoading ? "Redirecting..." : "+50 Credits • $7.99"}
                 </button>
                 <button
                   type="button"
@@ -5393,7 +5393,7 @@ export default function ProdPresetsMarketplace() {
                   <div className="lg:col-span-7 space-y-5">
                     <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-mono uppercase tracking-wider font-semibold">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                      Launch Offer: 5 Bonus Presets on Any Plan
+                      Get 10 bonus credits your first month
                     </div>
 
                     <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.08]">
@@ -5414,7 +5414,7 @@ export default function ProdPresetsMarketplace() {
                         onClick={() => setPaymentModalOpen(true)}
                         className="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-lg shadow-blue-600/25 transition-all"
                       >
-                        <span>Claim 5 Bonus Presets</span>
+                        <span>Claim 10 Bonus Credits</span>
                         <UiIcon name="arrow-right" className="w-4 h-4" />
                       </button>
                     </div>
@@ -5600,7 +5600,7 @@ export default function ProdPresetsMarketplace() {
               >
                 <div className="max-w-xl space-y-1.5">
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-mono uppercase tracking-wider font-bold">
-                    5 Bonus Presets Included on Signup
+                    Get 10 bonus credits your first month
                   </div>
                   <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
                     Simple Producer Membership
@@ -5620,20 +5620,20 @@ export default function ProdPresetsMarketplace() {
                           Monthly Plan
                         </span>
                         <span className="px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-300 text-[10px] font-mono font-bold">
-                          5 BONUS PRESETS
+                          +10 BONUS CREDITS
                         </span>
                       </div>
                       <div className="text-3xl font-extrabold">
                         $9.99<span className="text-sm font-medium opacity-60">/month</span>
                       </div>
                       <p className="text-xs text-zinc-400">
-                        Start with <strong className="text-white">70 credits in Month 1</strong>{" "}
-                        (60 monthly + 5 bonus presets), then 60 credits every month.
+                        <strong className="text-white">50 credits every month</strong> (25 presets).
+                        Get 10 bonus credits your first month.
                       </p>
                       <ul className="space-y-1.5 text-xs text-zinc-300 pt-2 border-t border-white/10">
                         <li className="flex items-center gap-1.5">
                           <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>35 preset downloads in Month 1 (30/mo after)</span>
+                          <span>50 credits/month (25 presets) + 10 bonus credits Month 1</span>
                         </li>
                         <li className="flex items-center gap-1.5">
                           <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
@@ -5669,24 +5669,24 @@ export default function ProdPresetsMarketplace() {
                           Annual Plan
                         </span>
                         <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-bold">
-                          5 BONUS PRESETS
+                          +10 BONUS CREDITS
                         </span>
                       </div>
                       <div className="flex items-baseline gap-2">
                         <span className="text-3xl font-extrabold">$89.99</span>
                         <span className="text-sm font-medium opacity-60">/year</span>
                         <span className="text-xs font-semibold text-emerald-400">
-                          ($7.50/mo)
+                          (~$7.50/mo)
                         </span>
                       </div>
                       <p className="text-xs text-zinc-300">
-                        Get <strong className="text-white">550 credits upfront</strong> (540
-                        annual + 5 bonus presets) to download whenever inspiration hits.
+                        <strong className="text-white">600 credits every year</strong> (300
+                        presets). Get 10 bonus credits your first month.
                       </p>
                       <ul className="space-y-1.5 text-xs text-zinc-200 pt-2 border-t border-white/10">
                         <li className="flex items-center gap-1.5">
                           <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>275 preset downloads all year long</span>
+                          <span>600 credits/year (300 presets) + 10 bonus credits Month 1</span>
                         </li>
                         <li className="flex items-center gap-1.5">
                           <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
@@ -6305,7 +6305,7 @@ export default function ProdPresetsMarketplace() {
                       }}
                       className="text-blue-400 font-semibold hover:underline"
                     >
-                      Join Membership (5 Bonus Presets)
+                      Join Membership (10 Bonus Credits)
                     </button>
                   </>
                 ) : (
@@ -6340,8 +6340,8 @@ export default function ProdPresetsMarketplace() {
                 </h3>
                 <p className="text-xs opacity-60">
                   {isSubscribed
-                    ? `Current balance: ${credits} credits • Member rate: $7.99 / 60 credits`
-                    : "5 Bonus Presets included • Cancel anytime"}
+                    ? `Current balance: ${credits} credits • Member rate: $7.99 / 50 credits`
+                    : "Get 10 bonus credits your first month • Cancel anytime"}
                 </p>
               </div>
               <button
@@ -6364,10 +6364,10 @@ export default function ProdPresetsMarketplace() {
                     </span>
                   </div>
                   <div className="text-2xl font-extrabold text-white">
-                    +60 Credits • <span className="text-cyan-300">$7.99</span>
+                    +50 Credits • <span className="text-cyan-300">$7.99</span>
                   </div>
                   <p className="text-xs text-zinc-300 leading-relaxed">
-                    Top up anytime mid-cycle for 30 more preset unlocks. Credits are added
+                    Top up anytime mid-cycle for 25 more preset unlocks. Credits are added
                     instantly and roll over while your membership is active.
                   </p>
                 </div>
@@ -6379,7 +6379,7 @@ export default function ProdPresetsMarketplace() {
                 >
                   {topupLoading
                     ? "Redirecting to Stripe..."
-                    : "Buy 60 Credits Now • $7.99"}
+                    : "Buy 50 Credits Now • $7.99"}
                 </button>
               </div>
             ) : (
@@ -6403,9 +6403,9 @@ export default function ProdPresetsMarketplace() {
                     </div>
                     <div className="mt-3 pt-3 border-t border-white/10 space-y-0.5">
                       <div className="text-xs font-bold text-blue-400 uppercase">
-                        70 CREDITS MO 1
+                        50 CREDITS / MO
                       </div>
-                      <div className="text-[11px] opacity-60">60 + 5 bonus presets</div>
+                      <div className="text-[11px] opacity-60">25 presets • +10 bonus Mo 1</div>
                     </div>
                   </button>
 
@@ -6427,13 +6427,13 @@ export default function ProdPresetsMarketplace() {
                       <div className="text-2xl font-extrabold mt-1">
                         $89.99<span className="text-xs font-medium opacity-60">/yr</span>
                       </div>
-                      <div className="text-[11px] text-emerald-400 font-medium">$7.50 / month</div>
+                      <div className="text-[11px] text-emerald-400 font-medium">~$7.50 / month</div>
                     </div>
                     <div className="mt-3 pt-3 border-t border-white/10 space-y-0.5">
                       <div className="text-xs font-bold text-blue-400 uppercase">
-                        550 CREDITS YR 1
+                        600 CREDITS / YR
                       </div>
-                      <div className="text-[11px] opacity-60">540 + 5 bonus presets</div>
+                      <div className="text-[11px] opacity-60">300 presets • +10 bonus Mo 1</div>
                     </div>
                   </button>
                 </div>
@@ -7043,7 +7043,7 @@ export default function ProdPresetsMarketplace() {
                         disabled={topupLoading}
                         className="px-3 py-1.5 rounded-lg bg-white text-blue-700 text-xs font-bold hover:bg-blue-50 disabled:opacity-50 transition-colors uppercase"
                       >
-                        {topupLoading ? "Redirecting..." : "+60 Credits • $7.99"}
+                        {topupLoading ? "Redirecting..." : "+50 Credits • $7.99"}
                       </button>
                       <button
                         onClick={handleOpenPortal}

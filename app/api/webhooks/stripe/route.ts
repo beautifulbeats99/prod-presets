@@ -19,8 +19,8 @@ const supabaseAdmin = createClient(
 const LAUNCH_BONUS_CREDITS = 10;
 
 const CREDITS_BY_PRICE: Record<string, { credits: number; plan: "monthly" | "annual" }> = {
-  [process.env.STRIPE_PRICE_MONTHLY || ""]: { credits: 100, plan: "monthly" },
-  [process.env.STRIPE_PRICE_ANNUAL || ""]: { credits: 1200, plan: "annual" },
+  [process.env.STRIPE_PRICE_MONTHLY || ""]: { credits: 50, plan: "monthly" },
+  [process.env.STRIPE_PRICE_ANNUAL || ""]: { credits: 600, plan: "annual" },
 };
 
 type FlexibleLineItem = {
@@ -140,7 +140,7 @@ export async function POST(req: Request) {
 
       // Handle one-time member instant credit top-up
       if (session.metadata?.kind === "credit_topup" && session.payment_status === "paid") {
-        const topupCredits = Math.max(1, Number(session.metadata?.credits || 100));
+        const topupCredits = Math.max(1, Number(session.metadata?.credits || 50));
         const userId = await resolveOrCreateUser({
           existingUserId: session.client_reference_id || session.metadata?.user_id,
           customerId,

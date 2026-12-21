@@ -42,7 +42,7 @@ export async function POST(req: Request) {
     if (kind === "credit_topup") {
       return NextResponse.json({
         kind: "credit_topup",
-        credits: Number(session.metadata?.credits || 100),
+        credits: Number(session.metadata?.credits || 50),
       });
     }
 
