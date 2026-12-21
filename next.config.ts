@@ -5,7 +5,6 @@ const nextConfig: NextConfig = {
     return [
       { source: "/presets", destination: "/" },
       { source: "/packs", destination: "/" },
-      { source: "/packs/:slug", destination: "/" },
       { source: "/library", destination: "/" },
     ];
   },

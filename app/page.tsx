@@ -6,6 +6,11 @@ import * as Tone from "tone";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase";
 import {
+  ensureUniquePackSlugs,
+  getPackPath,
+  slugifyPackTitle,
+} from "@/lib/packSlug";
+import {
   detectDesktopOS,
   getDefaultSynthPresetPath,
   isFileSystemAccessSupported,
@@ -413,6 +418,7 @@ interface AudioAsset {
 
 interface Pack {
   id: string;
+  slug: string;
   title: string;
   creator: string;
   coverGradient: string;
@@ -823,14 +829,6 @@ function rankSimilarAssets(
   return result;
 }
 
-function slugifyPackTitle(title: string): string {
-  return title
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
 function engineToPathSegment(engine: SynthEngine): string | null {
   switch (engine) {
     case "Serum":
@@ -858,7 +856,7 @@ function parseEngineFromSegment(segment: string): SynthEngine | null {
 
 function getPathForState(tab: TabType, pack: Pack | null, engine: SynthEngine): string {
   if (pack) {
-    return `/packs/${slugifyPackTitle(pack.title)}`;
+    return getPackPath(pack);
   }
   switch (tab) {
     case "Presets": {
@@ -2144,13 +2142,36 @@ export default function ProdPresetsMarketplace() {
     const cleanPath = pathname.replace(/\/+$/, "") || "/";
 
     if (cleanPath.startsWith("/packs/")) {
-      const slug = decodeURIComponent(cleanPath.slice("/packs/".length));
-      const matched = availablePacks.find(
-        (p) => slugifyPackTitle(p.title) === slug || p.id === slug
-      );
-      setActiveTab("Presets");
-      setSelectedEngine("All");
-      setSelectedPack(matched ?? null);
+      const rawSegment = decodeURIComponent(cleanPath.slice("/packs/".length)).trim();
+      const lowerSegment = rawSegment.toLowerCase();
+      const normalizedSegment = slugifyPackTitle(rawSegment);
+
+      const matched =
+        availablePacks.find((p) => p.slug.toLowerCase() === lowerSegment) ??
+        availablePacks.find(
+          (p) =>
+            p.slug === normalizedSegment ||
+            slugifyPackTitle(p.title) === normalizedSegment ||
+            p.id === rawSegment
+        );
+
+      if (matched) {
+        const canonicalPath = getPackPath(matched);
+        if (
+          typeof window !== "undefined" &&
+          cleanPath !== canonicalPath &&
+          !window.location.search.includes("checkout=")
+        ) {
+          window.history.replaceState({}, "", canonicalPath);
+        }
+        setActiveTab("Presets");
+        setSelectedEngine("All");
+        setSelectedPack(matched);
+      } else {
+        setActiveTab("Packs");
+        setSelectedEngine("All");
+        setSelectedPack(null);
+      }
       return;
     }
 
@@ -2356,15 +2377,18 @@ export default function ProdPresetsMarketplace() {
         }
       }
 
-      const mappedPacks: Pack[] = (dbPacks ?? []).map((p) => ({
-        id: p.id,
-        title: p.title,
-        creator: p.creator || "Virtual Presets",
-        coverGradient: p.cover_gradient || "from-indigo-600 via-blue-600 to-cyan-500",
-        coverImage: p.cover_image ?? null,
-        description: p.description || "",
-        genre: p.genre || "Electronic",
-      }));
+      const mappedPacks: Pack[] = ensureUniquePackSlugs(
+        (dbPacks ?? []).map((p) => ({
+          id: p.id,
+          slug: typeof p.slug === "string" ? p.slug : "",
+          title: p.title,
+          creator: p.creator || "Virtual Presets",
+          coverGradient: p.cover_gradient || "from-indigo-600 via-blue-600 to-cyan-500",
+          coverImage: p.cover_image ?? null,
+          description: p.description || "",
+          genre: p.genre || "Electronic",
+        }))
+      );
       setPacks(mappedPacks);
 
       if (typeof window !== "undefined") {
@@ -4410,14 +4434,18 @@ export default function ProdPresetsMarketplace() {
 
   const renderPackCard = (pack: Pack, gridClassName: string) => {
     const coverUrl = getPublicStorageUrl(pack.coverImage);
+    const packHref = getPackPath(pack);
     return (
-      <div
+      <a
         key={pack.id}
-        onClick={() => {
+        href={packHref}
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+          e.preventDefault();
           setSelectedPack(pack);
           setActiveTab("Presets");
         }}
-        className={`group relative rounded-xl overflow-hidden cursor-pointer border transition-all hover:-translate-y-0.5 border-white/[0.07] bg-zinc-900/60 hover:border-blue-500/60 ${gridClassName}`}
+        className={`group block relative rounded-xl overflow-hidden cursor-pointer border transition-all hover:-translate-y-0.5 border-white/[0.07] bg-zinc-900/60 hover:border-blue-500/60 ${gridClassName}`}
       >
         <div
           className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} flex items-center justify-center relative overflow-hidden`}
@@ -4439,7 +4467,7 @@ export default function ProdPresetsMarketplace() {
             </span>
           </div>
         </div>
-      </div>
+      </a>
     );
   };
 
@@ -5314,11 +5342,22 @@ export default function ProdPresetsMarketplace() {
                                 </div>
                                 {homeLiveSearch.matchingPacks.map((pack) => {
                                   const coverUrl = getPublicStorageUrl(pack.coverImage);
+                                  const packHref = getPackPath(pack);
                                   return (
-                                    <button
+                                    <a
                                       key={pack.id}
-                                      type="button"
-                                      onClick={() => {
+                                      href={packHref}
+                                      onClick={(e) => {
+                                        if (
+                                          e.metaKey ||
+                                          e.ctrlKey ||
+                                          e.shiftKey ||
+                                          e.altKey ||
+                                          e.button !== 0
+                                        ) {
+                                          return;
+                                        }
+                                        e.preventDefault();
                                         setHomeSearchFocused(false);
                                         setSearchQuery("");
                                         setSelectedPack(pack);
@@ -5353,7 +5392,7 @@ export default function ProdPresetsMarketplace() {
                                         name="arrow-right"
                                         className="w-3.5 h-3.5 text-cyan-400 shrink-0"
                                       />
-                                    </button>
+                                    </a>
                                   );
                                 })}
                               </div>
