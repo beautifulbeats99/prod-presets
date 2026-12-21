@@ -449,8 +449,11 @@ const PREFIX_EXPANSIONS: Record<string, string[]> = {
   ky: ["key", "keys", "piano", "synth keys"],
   ld: ["lead", "leads", "synth lead"],
   bs: ["bass", "basses", "sub", "808"],
+  ba: ["bass", "basses", "sub", "808"],
   pd: ["pad", "pads", "atmosphere", "ambient"],
   pl: ["pluck", "plucks"],
+  bl: ["bell", "bells", "pluck", "plucks", "mallet"],
+  br: ["brass", "horn", "synth brass", "chord"],
   ch: ["chord", "chords", "stab"],
   sq: ["seq", "sequence", "sequencer", "arp"],
   arp: ["arp", "arpeggio", "sequence"],
@@ -464,28 +467,62 @@ const SYNONYM_MAP: Record<string, string[]> = {
   key: ["keys", "piano", "ep", "rhodes", "wurli", "organ", "clav"],
   keys: ["key", "piano", "ep", "rhodes", "wurli", "organ", "clav"],
   piano: ["key", "keys", "ep", "grand", "upright"],
-  pad: ["pads", "ambient", "atmosphere", "swell", "wash", "drone"],
-  pads: ["pad", "ambient", "atmosphere", "swell", "wash", "drone"],
-  lead: ["leads", "solo", "melody", "saw"],
-  leads: ["lead", "solo", "melody", "saw"],
-  bass: ["basses", "sub", "808", "reese", "low"],
-  basses: ["bass", "sub", "808", "reese", "low"],
-  pluck: ["plucks", "mallet", "bell"],
-  plucks: ["pluck", "mallet", "bell"],
-  chord: ["chords", "stab", "stabs"],
-  chords: ["chord", "stab", "stabs"],
+  pad: ["pads", "ambient", "atmosphere", "swell", "wash", "drone", "strings"],
+  pads: ["pad", "ambient", "atmosphere", "swell", "wash", "drone", "strings"],
+  lead: ["leads", "solo", "melody", "saw", "sync"],
+  leads: ["lead", "solo", "melody", "saw", "sync"],
+  bass: ["basses", "sub", "808", "reese", "low", "punchy", "phat"],
+  basses: ["bass", "sub", "808", "reese", "low", "punchy", "phat"],
+  pluck: ["plucks", "mallet", "bell", "poly"],
+  plucks: ["pluck", "mallet", "bell", "poly"],
+  bell: ["bells", "pluck", "plucks", "airy", "bright", "glassy"],
+  brass: ["horn", "warm", "vintage", "80s", "analog", "wide"],
+  arp: ["arpeggio", "sequence", "seq", "melody", "pluck"],
+  chord: ["chords", "stab", "stabs", "keys", "brass"],
+  chords: ["chord", "stab", "stabs", "keys", "brass"],
   soft: ["gentle", "mellow", "warm", "smooth", "lush", "delicate", "chill", "calm", "ambient"],
-  warm: ["soft", "analog", "vintage", "lush", "rich", "tape", "nostalgic"],
-  hard: ["aggressive", "heavy", "dirty", "distorted", "gritty", "harsh", "screech"],
+  warm: ["soft", "analog", "vintage", "lush", "rich", "tape", "nostalgic", "soulful"],
+  hard: ["aggressive", "heavy", "dirty", "distorted", "gritty", "harsh", "screech", "punchy"],
   aggressive: ["hard", "heavy", "dirty", "distorted", "gritty"],
   dark: ["moody", "deep", "eerie", "ominous", "noir"],
   bright: ["airy", "crisp", "shiny", "sparkle", "clean", "glassy"],
-  dreamy: ["ethereal", "lush", "ambient", "floating", "nostalgic", "soft"],
-  analog: ["vintage", "retro", "warm", "tape", "classic", "nostalgic"],
-  vintage: ["analog", "retro", "warm", "tape", "nostalgic"],
+  dreamy: ["ethereal", "lush", "ambient", "floating", "nostalgic", "soft", "dreamscape"],
+  analog: ["vintage", "retro", "warm", "tape", "classic", "nostalgic", "vhs"],
+  vintage: ["analog", "retro", "warm", "tape", "nostalgic", "vhs", "80s"],
   serum: ["xfer", "serumpreset"],
   vital: ["vital"],
   analoglab: ["analog", "lab", "arturia", "labx"],
+};
+
+const SYNTH_NOISE_WORDS = new Set([
+  "serum",
+  "serumpreset",
+  "xfer",
+  "vital",
+  "analoglab",
+  "lab",
+  "labx",
+  "arturia",
+  "fxp",
+  "preset",
+  "presets",
+]);
+
+const RELATED_CATEGORY_MAP: Record<string, string[]> = {
+  keys: ["pads", "plucks", "brass", "lead", "arp", "texture"],
+  key: ["pads", "plucks", "brass", "lead", "arp", "texture"],
+  pads: ["keys", "texture", "vocal", "brass", "plucks", "arp"],
+  pad: ["keys", "texture", "vocal", "brass", "plucks", "arp"],
+  plucks: ["keys", "arp", "lead", "pads", "brass"],
+  pluck: ["keys", "arp", "lead", "pads", "brass"],
+  lead: ["arp", "brass", "plucks", "keys", "bass"],
+  leads: ["arp", "brass", "plucks", "keys", "bass"],
+  arp: ["lead", "plucks", "keys", "pads", "bass"],
+  brass: ["keys", "lead", "pads", "bass"],
+  bass: ["lead", "brass", "drums", "keys", "arp"],
+  texture: ["pads", "vocal", "keys", "arp"],
+  vocal: ["pads", "texture", "keys", "lead"],
+  drums: ["bass", "plucks", "arp", "texture"],
 };
 
 function normalizeSearchWord(w: string): string {
@@ -568,33 +605,189 @@ function scoreAssetSearchMatch(item: AudioAsset, rawQuery: string, queryTokens: 
   return score;
 }
 
-function computeSimilarityScore(candidate: AudioAsset, seeds: AudioAsset[]): number {
+function extractSoundDescriptors(item: AudioAsset): Set<string> {
+  const cleanName = item.filename
+    .replace(/\.[^/.]+$/, "")
+    .replace(/[_-]+/g, " ")
+    .toLowerCase();
+
+  const prefixMatch = item.filename.match(/^([A-Za-z]{2,3})[_-]/);
+  const prefixTerms = prefixMatch
+    ? PREFIX_EXPANSIONS[prefixMatch[1].toLowerCase()] ?? []
+    : [];
+
+  const packWords = new Set(
+    item.packTitle
+      .toLowerCase()
+      .split(/[\s,._-]+/)
+      .map(normalizeSearchWord)
+      .filter(Boolean)
+  );
+
+  const rawWords = [
+    ...cleanName.split(/\s+/),
+    ...item.category.toLowerCase().split(/\s+/),
+    ...item.tags.flatMap((t) => t.toLowerCase().split(/\s+/)),
+    ...prefixTerms,
+  ].filter(Boolean);
+
+  const descriptors = new Set<string>();
+  for (const w of rawWords) {
+    const norm = normalizeSearchWord(w);
+    if (norm.length < 2) continue;
+    if (SYNTH_NOISE_WORDS.has(w) || SYNTH_NOISE_WORDS.has(norm)) continue;
+    if (packWords.has(norm)) continue;
+    descriptors.add(norm);
+  }
+  return descriptors;
+}
+
+function computeSimilarityScore(
+  candidate: AudioAsset,
+  seeds: AudioAsset[],
+  queryTokens: string[] = []
+): number {
+  const candCat = (candidate.category || "").toLowerCase();
+  const candDescriptors = extractSoundDescriptors(candidate);
+  const candExpanded = new Set<string>(candDescriptors);
+  for (const d of candDescriptors) {
+    for (const syn of SYNONYM_MAP[d] ?? []) {
+      candExpanded.add(normalizeSearchWord(syn));
+    }
+  }
+
   let sim = 0;
-  for (const seed of seeds) {
-    if (candidate.category && candidate.category.toLowerCase() === seed.category.toLowerCase()) {
-      sim += 12;
+
+  if (seeds.length > 0) {
+    let seedSum = 0;
+    for (const seed of seeds) {
+      let pairScore = 0;
+      const seedCat = (seed.category || "").toLowerCase();
+      if (candCat && seedCat) {
+        if (candCat === seedCat) {
+          pairScore += 18;
+        } else {
+          const related = RELATED_CATEGORY_MAP[seedCat] ?? [];
+          const relIdx = related.indexOf(candCat);
+          if (relIdx !== -1) {
+            pairScore += relIdx < 2 ? 7 : 4;
+          }
+        }
+      }
+
+      const seedDescriptors = extractSoundDescriptors(seed);
+      let descMatches = 0;
+      let synMatches = 0;
+      for (const sd of seedDescriptors) {
+        if (candDescriptors.has(sd)) {
+          descMatches += 1;
+        } else if (candExpanded.has(sd)) {
+          synMatches += 1;
+        }
+      }
+      pairScore += Math.min(24, descMatches * 8 + synMatches * 4);
+
+      if (
+        candidate.musicalKey &&
+        seed.musicalKey &&
+        candidate.musicalKey.toLowerCase() === seed.musicalKey.toLowerCase()
+      ) {
+        pairScore += 3;
+      }
+
+      if (
+        typeof candidate.bpm === "number" &&
+        typeof seed.bpm === "number" &&
+        Math.abs(candidate.bpm - seed.bpm) <= 15
+      ) {
+        pairScore += 2;
+      }
+
+      seedSum += pairScore;
     }
-    if (candidate.engine && candidate.engine === seed.engine) {
-      sim += 8;
+    sim += seedSum / seeds.length;
+  }
+
+  for (const rawToken of queryTokens) {
+    const token = rawToken.toLowerCase();
+    const norm = normalizeSearchWord(token);
+    if (norm.length < 2 || SYNTH_NOISE_WORDS.has(token) || SYNTH_NOISE_WORDS.has(norm)) {
+      continue;
     }
-    if (candidate.packId && candidate.packId === seed.packId) {
-      sim += 6;
+    if (candDescriptors.has(norm)) {
+      sim += 7;
+    } else if (candExpanded.has(norm)) {
+      sim += 4;
     }
-    if (
-      candidate.musicalKey &&
-      seed.musicalKey &&
-      candidate.musicalKey.toLowerCase() === seed.musicalKey.toLowerCase()
-    ) {
-      sim += 3;
+  }
+
+  if (sim > 0) {
+    sim += Math.min(2, (candidate.unlockCount ?? 0) * 0.15);
+  }
+
+  return sim;
+}
+
+function rankSimilarAssets(
+  candidates: AudioAsset[],
+  seeds: AudioAsset[],
+  queryTokens: string[] = []
+): AudioAsset[] {
+  const scored = candidates
+    .map((item) => ({ item, sim: computeSimilarityScore(item, seeds, queryTokens) }))
+    .filter((entry) => entry.sim > 0)
+    .sort((a, b) => {
+      if (b.sim !== a.sim) return b.sim - a.sim;
+      return (b.item.unlockCount ?? 0) - (a.item.unlockCount ?? 0);
+    });
+
+  if (scored.length <= 1) {
+    return scored.map((s) => s.item);
+  }
+
+  const tiers = new Map<number, typeof scored>();
+  for (const entry of scored) {
+    const tierKey = Math.floor(entry.sim / 6);
+    const list = tiers.get(tierKey);
+    if (list) list.push(entry);
+    else tiers.set(tierKey, [entry]);
+  }
+
+  const orderedTierKeys = Array.from(tiers.keys()).sort((a, b) => b - a);
+  const primarySeedEngine = seeds[0]?.engine ?? null;
+  const result: AudioAsset[] = [];
+
+  for (const tierKey of orderedTierKeys) {
+    const tierItems = tiers.get(tierKey)!;
+    const byEngine = new Map<string, AudioAsset[]>();
+    for (const { item } of tierItems) {
+      const list = byEngine.get(item.engine);
+      if (list) list.push(item);
+      else byEngine.set(item.engine, [item]);
     }
-    for (const tag of candidate.tags) {
-      if (seed.tags.some((st) => st.toLowerCase() === tag.toLowerCase())) {
-        sim += 5;
+
+    const engines = Array.from(byEngine.keys()).sort((a, b) => {
+      if (primarySeedEngine) {
+        if (a === primarySeedEngine && b !== primarySeedEngine) return 1;
+        if (b === primarySeedEngine && a !== primarySeedEngine) return -1;
+      }
+      return a.localeCompare(b);
+    });
+
+    let remaining = true;
+    while (remaining) {
+      remaining = false;
+      for (const eng of engines) {
+        const list = byEngine.get(eng);
+        if (list && list.length > 0) {
+          result.push(list.shift()!);
+          if (list.length > 0) remaining = true;
+        }
       }
     }
   }
-  sim += Math.min(4, (candidate.unlockCount ?? 0) * 0.2);
-  return sim;
+
+  return result;
 }
 
 function slugifyPackTitle(title: string): string {
@@ -3408,16 +3601,11 @@ export default function ProdPresetsMarketplace() {
     const directIds = new Set(directMatches.map((m) => m.id));
     const seedPool = directMatches.slice(0, 3);
 
-    const similarAssets =
-      seedPool.length > 0
-        ? assets
-            .filter((item) => !directIds.has(item.id))
-            .map((item) => ({ item, sim: computeSimilarityScore(item, seedPool) }))
-            .filter((entry) => entry.sim > 0)
-            .sort((a, b) => b.sim - a.sim)
-            .slice(0, 4)
-            .map((entry) => entry.item)
-        : [];
+    const similarAssets = rankSimilarAssets(
+      assets.filter((item) => !directIds.has(item.id)),
+      seedPool,
+      queryTokens
+    ).slice(0, 4);
 
     return {
       matchingPacks: matchingPacks.slice(0, 3),
@@ -3468,16 +3656,14 @@ export default function ProdPresetsMarketplace() {
     const directIds = new Set(directAssets.map((a) => a.id));
     const seedPool = directAssets.slice(0, 3);
 
-    const similarAssets =
-      seedPool.length > 0
-        ? filterEligible
-            .filter((item) => !directIds.has(item.id))
-            .map((item) => ({ item, sim: computeSimilarityScore(item, seedPool) }))
-            .filter((entry) => entry.sim > 0)
-            .sort((a, b) => b.sim - a.sim)
-            .slice(0, 8)
-            .map((entry) => entry.item)
-        : [];
+    // Recommend similar presets across ALL synths in the catalog (no synth lock-in)
+    const similarPool = assets.filter((item) => {
+      if (directIds.has(item.id)) return false;
+      if (activeTab === "My Library" && !ownedIds.includes(item.id)) return false;
+      return true;
+    });
+
+    const similarAssets = rankSimilarAssets(similarPool, seedPool, queryTokens).slice(0, 60);
 
     return {
       directAssets,
@@ -4699,15 +4885,23 @@ export default function ProdPresetsMarketplace() {
                                 {homeLiveSearch.matchingAssets.map((item) => {
                                   const isRowPlaying =
                                     activeAsset?.id === item.id && isPlayingPreview;
+                                  const isOwned = ownedIds.includes(item.id);
                                   const coverUrl = getPublicStorageUrl(item.coverImage);
                                   return (
-                                    <button
+                                    <div
                                       key={item.id}
-                                      type="button"
+                                      role="button"
+                                      tabIndex={0}
                                       onClick={() => {
                                         void handleTogglePlay(item);
                                       }}
-                                      className="w-full px-2.5 py-2 rounded-xl hover:bg-white/[0.06] flex items-center justify-between gap-3 text-left transition-colors"
+                                      onKeyDown={(e) => {
+                                        if (e.key === "Enter" || e.key === " ") {
+                                          e.preventDefault();
+                                          void handleTogglePlay(item);
+                                        }
+                                      }}
+                                      className="w-full px-2.5 py-2 rounded-xl hover:bg-white/[0.06] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
                                     >
                                       <div className="flex items-center gap-2.5 min-w-0">
                                         <div
@@ -4736,10 +4930,26 @@ export default function ProdPresetsMarketplace() {
                                           </div>
                                         </div>
                                       </div>
-                                      <span className="text-[10px] font-mono text-cyan-300 shrink-0">
-                                        {isRowPlaying ? "Playing" : "Preview"}
-                                      </span>
-                                    </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          void handleUnlockAsset(item);
+                                        }}
+                                        className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold tracking-wide uppercase inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+                                          isOwned
+                                            ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25"
+                                            : "bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
+                                        }`}
+                                      >
+                                        <UiIcon name="download" className="w-3 h-3" />
+                                        <span>
+                                          {isOwned
+                                            ? "DOWNLOAD"
+                                            : `${item.credits} ${item.credits === 1 ? "CREDIT" : "CREDITS"}`}
+                                        </span>
+                                      </button>
+                                    </div>
                                   );
                                 })}
                               </div>
@@ -4753,15 +4963,23 @@ export default function ProdPresetsMarketplace() {
                                 {homeLiveSearch.similarAssets.map((item) => {
                                   const isRowPlaying =
                                     activeAsset?.id === item.id && isPlayingPreview;
+                                  const isOwned = ownedIds.includes(item.id);
                                   const coverUrl = getPublicStorageUrl(item.coverImage);
                                   return (
-                                    <button
+                                    <div
                                       key={item.id}
-                                      type="button"
+                                      role="button"
+                                      tabIndex={0}
                                       onClick={() => {
                                         void handleTogglePlay(item);
                                       }}
-                                      className="w-full px-2.5 py-2 rounded-xl hover:bg-white/[0.06] flex items-center justify-between gap-3 text-left transition-colors"
+                                      onKeyDown={(e) => {
+                                        if (e.key === "Enter" || e.key === " ") {
+                                          e.preventDefault();
+                                          void handleTogglePlay(item);
+                                        }
+                                      }}
+                                      className="w-full px-2.5 py-2 rounded-xl hover:bg-white/[0.06] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
                                     >
                                       <div className="flex items-center gap-2.5 min-w-0">
                                         <div
@@ -4790,30 +5008,46 @@ export default function ProdPresetsMarketplace() {
                                           </div>
                                         </div>
                                       </div>
-                                      <span className="text-[10px] font-mono text-zinc-400 shrink-0">
-                                        {isRowPlaying ? "Playing" : "Similar"}
-                                      </span>
-                                    </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          void handleUnlockAsset(item);
+                                        }}
+                                        className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold tracking-wide uppercase inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+                                          isOwned
+                                            ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25"
+                                            : "bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
+                                        }`}
+                                      >
+                                        <UiIcon name="download" className="w-3 h-3" />
+                                        <span>
+                                          {isOwned
+                                            ? "DOWNLOAD"
+                                            : `${item.credits} ${item.credits === 1 ? "CREDIT" : "CREDITS"}`}
+                                        </span>
+                                      </button>
+                                    </div>
                                   );
                                 })}
                               </div>
                             )}
 
-                            {homeLiveSearch.totalMatches > 0 && (
+                            {(homeLiveSearch.totalMatches > 0 ||
+                              homeLiveSearch.similarAssets.length > 0) && (
                               <button
                                 type="button"
                                 onClick={() => {
                                   setHomeSearchFocused(false);
                                   setSelectedPack(null);
+                                  setSelectedEngine("All");
+                                  setSelectedType("All");
+                                  setSelectedTag(null);
                                   setActiveTab("Presets");
                                 }}
                                 className="w-full px-4 py-2.5 bg-blue-600/15 hover:bg-blue-600/25 text-xs font-bold text-cyan-300 flex items-center justify-center gap-1.5 transition-colors"
                               >
-                                <span>
-                                  See all {homeLiveSearch.totalMatches + homeLiveSearch.similarAssets.length}{" "}
-                                  presets ({homeLiveSearch.totalMatches}{" "}
-                                  {homeLiveSearch.totalMatches === 1 ? "match" : "matches"} + similar)
-                                </span>
+                                <span>See all similar presets</span>
                                 <UiIcon name="arrow-right" className="w-3.5 h-3.5" />
                               </button>
                             )}
@@ -5366,17 +5600,28 @@ export default function ProdPresetsMarketplace() {
           {activeTab !== "Home" && !(activeTab === "Packs" && !selectedPack) && (
             <section className="space-y-1">
               {searchResultPartition.hasActiveSearch &&
-              searchResultPartition.directAssets.length > 0 ? (
+              (searchResultPartition.directAssets.length > 0 ||
+                searchResultPartition.similarAssets.length > 0) ? (
                 <>
-                  <div className="px-3 pb-1 text-[11px] font-mono uppercase tracking-widest opacity-45">
-                    Matching Presets ({searchResultPartition.directAssets.length})
-                  </div>
-                  {searchResultPartition.directAssets.map((item) => renderAssetRow(item))}
+                  {searchResultPartition.directAssets.length > 0 && (
+                    <>
+                      <div className="px-3 pb-1 text-[11px] font-mono uppercase tracking-widest opacity-45">
+                        Matching Presets ({searchResultPartition.directAssets.length})
+                      </div>
+                      {searchResultPartition.directAssets.map((item) => renderAssetRow(item))}
+                    </>
+                  )}
 
                   {searchResultPartition.similarAssets.length > 0 && (
-                    <div className="pt-5 space-y-1">
+                    <div
+                      className={
+                        searchResultPartition.directAssets.length > 0
+                          ? "pt-5 space-y-1"
+                          : "space-y-1"
+                      }
+                    >
                       <div className="px-3 pb-1.5 text-[11px] font-mono uppercase tracking-widest text-cyan-400/80">
-                        Similar Presets
+                        Similar Presets ({searchResultPartition.similarAssets.length})
                       </div>
                       {searchResultPartition.similarAssets.map((item) => renderAssetRow(item))}
                     </div>
