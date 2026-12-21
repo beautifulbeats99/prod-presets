@@ -4,6 +4,14 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import * as Tone from "tone";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase";
+import {
+  isFileSystemAccessSupported,
+  listSynthFolders,
+  pickAndSaveSynthFolder,
+  removeSynthFolderHandle,
+  savePresetToSynthFolder,
+  type StoredSynthFolder,
+} from "@/lib/synthFolders";
 
 declare global {
   interface Window {
@@ -100,6 +108,7 @@ function UiIcon({
     | "piano"
     | "midi"
     | "audio"
+    | "folder"
     | "monitor"
     | "arrow-right"
     | "chevron-down";
@@ -231,6 +240,12 @@ function UiIcon({
       return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" />
+        </svg>
+      );
+    case "folder":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 7a2 2 0 012-2h4.2a2 2 0 011.5.68L12.2 7.3A2 2 0 0013.7 8H19a2 2 0 012 2v7a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
         </svg>
       );
     case "monitor":
@@ -1988,6 +2003,23 @@ export default function ProdPresetsMarketplace() {
   );
   const [unlockingExtrasId, setUnlockingExtrasId] = useState<string | null>(null);
   const [extrasError, setExtrasError] = useState<string | null>(null);
+
+  const [fsSupported, setFsSupported] = useState<boolean>(false);
+  const [synthFoldersLoaded, setSynthFoldersLoaded] = useState<boolean>(false);
+  const [linkedSynthFolders, setLinkedSynthFolders] = useState<
+    Record<string, StoredSynthFolder>
+  >({});
+  const [synthBannerDismissed, setSynthBannerDismissed] = useState<boolean>(false);
+  const [synthFoldersModalOpen, setSynthFoldersModalOpen] = useState<boolean>(false);
+  const [linkingSynth, setLinkingSynth] = useState<string | null>(null);
+  const [synthFolderError, setSynthFolderError] = useState<string | null>(null);
+  const [downloadToast, setDownloadToast] = useState<{
+    kind: "saved" | "reminder";
+    message: string;
+    synth?: string;
+  } | null>(null);
+  const downloadToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [auditionedIds, setAuditionedIds] = useState<string[]>([]);
   const [accountOpen, setAccountOpen] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
@@ -3359,6 +3391,123 @@ export default function ProdPresetsMarketplace() {
     }
   };
 
+  const showDownloadToast = useCallback(
+    (toast: { kind: "saved" | "reminder"; message: string; synth?: string }) => {
+      if (downloadToastTimerRef.current) {
+        clearTimeout(downloadToastTimerRef.current);
+      }
+      setDownloadToast(toast);
+      downloadToastTimerRef.current = setTimeout(() => {
+        setDownloadToast(null);
+        downloadToastTimerRef.current = null;
+      }, 6000);
+    },
+    []
+  );
+
+  useEffect(() => {
+    const supported = isFileSystemAccessSupported();
+    setFsSupported(supported);
+
+    try {
+      if (window.localStorage.getItem("vp_synth_folders_banner_dismissed") === "1") {
+        setSynthBannerDismissed(true);
+      }
+    } catch {}
+
+    let cancelled = false;
+    if (supported) {
+      listSynthFolders()
+        .then((folders) => {
+          if (!cancelled) {
+            setLinkedSynthFolders(folders);
+            setSynthFoldersLoaded(true);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setSynthFoldersLoaded(true);
+          }
+        });
+    } else {
+      setSynthFoldersLoaded(true);
+    }
+
+    return () => {
+      cancelled = true;
+      if (downloadToastTimerRef.current) {
+        clearTimeout(downloadToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!synthFoldersModalOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !linkingSynth) {
+        setSynthFoldersModalOpen(false);
+        setSynthFolderError(null);
+      }
+    };
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
+  }, [synthFoldersModalOpen, linkingSynth]);
+
+  const catalogSynths = useMemo(() => {
+    const set = new Set<string>(["Analog Lab", "Serum", "Vital"]);
+    for (const item of assets) {
+      if (item.engine && item.engine.trim()) {
+        set.add(item.engine.trim());
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [assets]);
+
+  const linkedSynthCount = Object.keys(linkedSynthFolders).length;
+  const showSynthPromoBanner =
+    fsSupported && synthFoldersLoaded && linkedSynthCount === 0 && !synthBannerDismissed;
+
+  const handleDismissSynthBanner = () => {
+    setSynthBannerDismissed(true);
+    try {
+      window.localStorage.setItem("vp_synth_folders_banner_dismissed", "1");
+    } catch {}
+  };
+
+  const handleLinkSynthFolder = async (synth: string) => {
+    setLinkingSynth(synth);
+    setSynthFolderError(null);
+    try {
+      const saved = await pickAndSaveSynthFolder(synth);
+      if (saved) {
+        setLinkedSynthFolders((prev) => ({
+          ...prev,
+          [saved.synth]: saved,
+        }));
+      }
+    } catch (err) {
+      setSynthFolderError(
+        err instanceof Error ? err.message : `Unable to link folder for ${synth}.`
+      );
+    } finally {
+      setLinkingSynth(null);
+    }
+  };
+
+  const handleUnlinkSynthFolder = async (synth: string) => {
+    setSynthFolderError(null);
+    try {
+      await removeSynthFolderHandle(synth);
+      setLinkedSynthFolders((prev) => {
+        const next = { ...prev };
+        delete next[synth];
+        return next;
+      });
+    } catch {
+      setSynthFolderError(`Unable to unlink folder for ${synth}.`);
+    }
+  };
+
   const triggerFileDownload = async (asset: AudioAsset, userId: string): Promise<boolean> => {
     if (!asset.storagePath) {
       alert(`No storage file attached for ${asset.filename}`);
@@ -3376,13 +3525,37 @@ export default function ProdPresetsMarketplace() {
       }),
     });
     const data = await res.json();
-    if (data.url) {
-      window.location.href = data.url;
-      return true;
-    } else {
+    if (!data.url) {
       alert(data.error || "Unable to download file");
       return false;
     }
+
+    const folderResult = await savePresetToSynthFolder({
+      synth: asset.engine,
+      packName: asset.packTitle,
+      fileName: asset.filename,
+      fileUrl: data.url,
+    });
+
+    if (folderResult.saved) {
+      showDownloadToast({
+        kind: "saved",
+        message: `Saved to ${folderResult.path}`,
+      });
+      return true;
+    }
+
+    window.location.href = data.url;
+
+    if (fsSupported && !linkedSynthFolders[asset.engine]) {
+      showDownloadToast({
+        kind: "reminder",
+        message: `Downloaded ${asset.filename}`,
+        synth: asset.engine,
+      });
+    }
+
+    return true;
   };
 
   const handleUnlockAsset = async (asset: AudioAsset) => {
@@ -4616,6 +4789,28 @@ export default function ProdPresetsMarketplace() {
 
             <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 ml-auto">
               <button
+                type="button"
+                onClick={() => {
+                  setSynthFolderError(null);
+                  setSynthFoldersModalOpen(true);
+                }}
+                title="Link local synth folders for automatic preset saving"
+                className={`px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-medium inline-flex items-center gap-1.5 border whitespace-nowrap transition-all ${
+                  linkedSynthCount > 0
+                    ? "bg-blue-600/10 border-blue-500/35 text-cyan-300 hover:border-cyan-400/60 hover:bg-blue-600/15"
+                    : "bg-white/[0.04] border-white/[0.08] text-zinc-300 hover:text-white hover:border-blue-500/60"
+                }`}
+              >
+                <UiIcon name="folder" className="w-3.5 h-3.5 text-cyan-400" />
+                <span className="hidden sm:inline">Synth Folders</span>
+                {linkedSynthCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px] font-mono font-bold leading-none">
+                    {linkedSynthCount}
+                  </span>
+                )}
+              </button>
+
+              <button
                 onClick={() => setPaymentModalOpen(true)}
                 title={isSubscribed ? "Membership & Credit Top-Up" : "Join Virtual Presets Membership"}
                 className="px-2.5 sm:px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 border bg-white/[0.04] border-white/[0.08] text-zinc-200 hover:border-blue-500/60 whitespace-nowrap transition-all"
@@ -4690,6 +4885,46 @@ export default function ProdPresetsMarketplace() {
             </div>
           )}
         </header>
+
+        {showSynthPromoBanner && (
+          <div className="relative z-10 border-b border-white/[0.07] bg-gradient-to-r from-[#09090b] via-blue-950/25 to-[#09090b]">
+            <div
+              className={`${
+                isSubscriberHome ? "max-w-[1520px] px-5 sm:px-9" : "max-w-7xl px-4 sm:px-7"
+              } mx-auto py-2 flex items-center justify-between gap-3`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0 text-xs">
+                <span className="w-6 h-6 rounded-lg bg-blue-600/15 border border-cyan-500/30 text-cyan-300 flex items-center justify-center shrink-0">
+                  <UiIcon name="folder" className="w-3.5 h-3.5" />
+                </span>
+                <span className="text-zinc-200 truncate">
+                  Download presets straight into your synth folder
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSynthFolderError(null);
+                    setSynthFoldersModalOpen(true);
+                  }}
+                  className="px-3 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 border border-blue-500/45 text-cyan-300 hover:text-white text-[11px] font-semibold whitespace-nowrap transition-colors"
+                >
+                  Link Synth Folders
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDismissSynthBanner}
+                  aria-label="Dismiss Synth Folders banner"
+                  className="p-1 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06] transition-colors"
+                >
+                  <UiIcon name="close" className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <main
           className={`${
@@ -6406,6 +6641,204 @@ export default function ProdPresetsMarketplace() {
                 </>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {synthFoldersModalOpen && (
+        <div
+          onClick={() => {
+            if (!linkingSynth) {
+              setSynthFoldersModalOpen(false);
+              setSynthFolderError(null);
+            }
+          }}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#09090b] text-zinc-100 shadow-2xl overflow-hidden"
+          >
+            <div className="pointer-events-none absolute -top-24 -right-24 w-56 h-56 rounded-full bg-blue-600/15 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 -left-24 w-48 h-48 rounded-full bg-cyan-500/10 blur-3xl" />
+
+            <div className="relative z-10 p-6 space-y-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-cyan-400 font-semibold">
+                    <UiIcon name="folder" className="w-3 h-3" />
+                    <span>Auto-Save Downloads</span>
+                  </div>
+                  <h3 className="text-lg font-extrabold tracking-tight text-white">
+                    Synth Folders
+                  </h3>
+                  <p className="text-xs text-zinc-400">
+                    Link each synth&apos;s preset folder to auto-save downloads into{" "}
+                    <span className="font-mono text-zinc-300">Virtual Presets / [Pack]</span>.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!!linkingSynth}
+                  onClick={() => {
+                    setSynthFoldersModalOpen(false);
+                    setSynthFolderError(null);
+                  }}
+                  aria-label="Close Synth Folders modal"
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 disabled:opacity-40 transition-colors"
+                >
+                  <UiIcon name="close" className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {!fsSupported && (
+                <div className="p-3.5 rounded-xl border border-blue-500/25 bg-blue-950/20 text-xs text-zinc-300 leading-relaxed">
+                  Auto-saving to synth folders requires{" "}
+                  <strong className="text-white">Chrome, Edge, Brave, or Arc</strong>. Normal
+                  browser downloads still work automatically.
+                </div>
+              )}
+
+              <div className="space-y-2 max-h-[50vh] overflow-y-auto pr-0.5">
+                {catalogSynths.map((synth) => {
+                  const linked = linkedSynthFolders[synth];
+                  const isBusy = linkingSynth === synth;
+                  return (
+                    <div
+                      key={synth}
+                      className="p-3 rounded-xl border border-white/[0.08] bg-white/[0.025] flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-white truncate">{synth}</div>
+                        <div className="flex items-center gap-1.5 mt-0.5 text-[11px] truncate">
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              linked ? "bg-emerald-400" : "bg-zinc-600"
+                            }`}
+                          />
+                          <span
+                            className={
+                              linked
+                                ? "font-mono text-emerald-300 truncate"
+                                : "text-zinc-500 truncate"
+                            }
+                            title={linked ? linked.folderName : "Not linked"}
+                          >
+                            {linked ? linked.folderName : "Not linked"}
+                          </span>
+                        </div>
+                      </div>
+
+                      {fsSupported && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={!!linkingSynth}
+                            onClick={() => void handleLinkSynthFolder(synth)}
+                            className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors disabled:opacity-50 ${
+                              linked
+                                ? "border border-white/12 bg-white/[0.04] hover:bg-white/[0.09] text-zinc-200"
+                                : "bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
+                            }`}
+                          >
+                            {isBusy ? "Selecting..." : linked ? "Change" : "Link Folder"}
+                          </button>
+
+                          {linked && (
+                            <button
+                              type="button"
+                              disabled={!!linkingSynth}
+                              onClick={() => void handleUnlinkSynthFolder(synth)}
+                              className="px-2.5 py-1.5 rounded-lg border border-white/10 text-[11px] font-medium text-zinc-400 hover:text-rose-300 hover:border-rose-500/40 disabled:opacity-50 transition-colors"
+                            >
+                              Unlink
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {synthFolderError && (
+                <div className="px-3 py-2 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+                  {synthFolderError}
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={!!linkingSynth}
+                onClick={() => {
+                  setSynthFoldersModalOpen(false);
+                  setSynthFolderError(null);
+                }}
+                className="w-full py-2.5 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-40 text-zinc-200 text-xs font-semibold transition-colors"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {downloadToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-20 right-4 sm:right-6 z-[60] max-w-sm w-[calc(100vw-2rem)]"
+        >
+          <div
+            className={`rounded-xl border bg-[#09090b]/95 backdrop-blur-xl px-4 py-3 shadow-2xl flex items-start justify-between gap-3 ${
+              downloadToast.kind === "saved"
+                ? "border-emerald-500/35"
+                : "border-blue-500/35"
+            }`}
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              <span
+                className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
+                  downloadToast.kind === "saved"
+                    ? "bg-emerald-500/15 border border-emerald-500/30 text-emerald-300"
+                    : "bg-blue-600/15 border border-cyan-500/30 text-cyan-300"
+                }`}
+              >
+                <UiIcon
+                  name={downloadToast.kind === "saved" ? "check" : "folder"}
+                  className="w-3.5 h-3.5"
+                />
+              </span>
+              <div className="min-w-0 space-y-1">
+                <div className="text-xs font-semibold text-zinc-100 leading-snug break-words">
+                  {downloadToast.message}
+                </div>
+                {downloadToast.kind === "reminder" && downloadToast.synth && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDownloadToast(null);
+                      setExtrasUpsellAsset(null);
+                      setSynthFolderError(null);
+                      setSynthFoldersModalOpen(true);
+                    }}
+                    className="text-[11px] font-medium text-cyan-400 hover:text-cyan-300 hover:underline inline-flex items-center gap-1 text-left transition-colors"
+                  >
+                    <span>Link {downloadToast.synth} folder to auto-save next time</span>
+                    <UiIcon name="arrow-right" className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setDownloadToast(null)}
+              aria-label="Dismiss notification"
+              className="p-1 rounded-md text-zinc-500 hover:text-white hover:bg-white/10 shrink-0 transition-colors"
+            >
+              <UiIcon name="close" className="w-3 h-3" />
+            </button>
           </div>
         </div>
       )}
