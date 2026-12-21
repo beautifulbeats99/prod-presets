@@ -5704,7 +5704,7 @@ export default function ProdPresetsMarketplace() {
                     </span>
                     <span className="text-zinc-500 font-semibold mx-2">-</span>
                     <span className="text-sm sm:text-base font-medium text-zinc-200">
-                      Select A Preset, connect your MIDI controller, type on your keyboard or build
+                      Select a preset, connect your MIDI controller, type on your keyboard or build
                       a melody in the piano roll to hear how it sounds!
                     </span>
                   </h2>
