@@ -2067,6 +2067,9 @@ export default function ProdPresetsMarketplace() {
   const [homeDeckVisible, setHomeDeckVisible] = useState(false);
 
   const mobileAudioRef = useRef<HTMLAudioElement | null>(null);
+  const activeAssetRef = useRef<AudioAsset | null>(null);
+  const isPlayingPreviewRef = useRef<boolean>(false);
+  const hasActivatedMediaSessionRef = useRef<boolean>(false);
 
   const [midiSupported, setMidiSupported] = useState(false);
   const [midiAuthorized, setMidiAuthorized] = useState(false);
@@ -2240,6 +2243,72 @@ export default function ProdPresetsMarketplace() {
       .map(encodeURIComponent)
       .join("/");
     return `${baseUrl}/storage/v1/object/public/Previews/${encodedPath}`;
+  }, []);
+
+  const updateMediaSessionMetadata = useCallback(
+    (asset: AudioAsset) => {
+      if (
+        typeof navigator === "undefined" ||
+        !("mediaSession" in navigator) ||
+        typeof MediaMetadata === "undefined"
+      ) {
+        return;
+      }
+
+      const fallbackLogoUrl =
+        typeof window !== "undefined"
+          ? new URL("/logo-square.png", window.location.origin).href
+          : "/logo-square.png";
+      const rawCoverUrl = getPublicStorageUrl(asset.coverImage);
+      let artworkSrc = fallbackLogoUrl;
+      if (rawCoverUrl && typeof window !== "undefined") {
+        try {
+          artworkSrc = new URL(rawCoverUrl, window.location.origin).href;
+        } catch {
+          artworkSrc = fallbackLogoUrl;
+        }
+      }
+
+      let artworkType = "image/png";
+      try {
+        const pathname = new URL(artworkSrc).pathname.toLowerCase();
+        if (pathname.endsWith(".jpg") || pathname.endsWith(".jpeg")) {
+          artworkType = "image/jpeg";
+        } else if (pathname.endsWith(".webp")) {
+          artworkType = "image/webp";
+        }
+      } catch {}
+
+      const packName = asset.packTitle || "Virtual Presets";
+      const artist = asset.engine ? `${packName} • ${asset.engine}` : packName;
+
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: asset.filename,
+          artist,
+          album: "Virtual Presets",
+          artwork: [
+            { src: artworkSrc, sizes: "96x96", type: artworkType },
+            { src: artworkSrc, sizes: "192x192", type: artworkType },
+            { src: artworkSrc, sizes: "512x512", type: artworkType },
+          ],
+        });
+        hasActivatedMediaSessionRef.current = true;
+      } catch {}
+    },
+    [getPublicStorageUrl]
+  );
+
+  const setMediaSessionPlaybackState = useCallback((state: MediaSessionPlaybackState) => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+    if (state === "playing") {
+      hasActivatedMediaSessionRef.current = true;
+    } else if (!hasActivatedMediaSessionRef.current) {
+      return;
+    }
+    try {
+      navigator.mediaSession.playbackState = state;
+    } catch {}
   }, []);
 
   const stopMobileHtmlAudio = useCallback(() => {
@@ -2997,18 +3066,23 @@ export default function ProdPresetsMarketplace() {
       const el = mobileAudioRef.current;
       if (!el) return;
 
+      activeAssetRef.current = asset;
+
       try {
         el.pause();
         el.src = previewUrl;
         el.currentTime = 0;
         setIsPlayingPreview(true);
         await el.play();
+        updateMediaSessionMetadata(asset);
+        setMediaSessionPlaybackState("playing");
       } catch (err) {
         console.error("Mobile audio play failed:", err);
         setIsPlayingPreview(false);
+        setMediaSessionPlaybackState("paused");
       }
     },
-    [getPublicStorageUrl]
+    [getPublicStorageUrl, updateMediaSessionMetadata, setMediaSessionPlaybackState]
   );
 
   const triggerSpriteSlice = useCallback(
@@ -3366,6 +3440,7 @@ export default function ProdPresetsMarketplace() {
     const wasPlayingSameAsset = activeAsset?.id === asset.id && isPlayingPreview;
     stopAllAudio();
     setHomeDeckVisible(true);
+    activeAssetRef.current = asset;
     setActiveAsset(asset);
     setAuditionedIds((prev) =>
       prev.includes(asset.id) ? prev : [asset.id, ...prev].slice(0, 25)
@@ -3396,6 +3471,99 @@ export default function ProdPresetsMarketplace() {
       }
     }
   };
+
+  const handleTogglePlayRef = useRef(handleTogglePlay);
+
+  useEffect(() => {
+    handleTogglePlayRef.current = handleTogglePlay;
+  });
+
+  useEffect(() => {
+    activeAssetRef.current = activeAsset;
+    isPlayingPreviewRef.current = isPlayingPreview;
+
+    if (isPlayingPreview && activeAsset) {
+      updateMediaSessionMetadata(activeAsset);
+      setMediaSessionPlaybackState("playing");
+    } else if (!isPlayingPreview) {
+      setMediaSessionPlaybackState("paused");
+    }
+  }, [
+    activeAsset,
+    isPlayingPreview,
+    updateMediaSessionMetadata,
+    setMediaSessionPlaybackState,
+  ]);
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+
+    const handleMediaPlay = () => {
+      const currentAsset = activeAssetRef.current;
+      if (!currentAsset) return;
+
+      if (isMobileViewport()) {
+        const el = mobileAudioRef.current;
+        if (el && el.src) {
+          if (el.ended) {
+            el.currentTime = 0;
+          }
+          updateMediaSessionMetadata(currentAsset);
+          setIsPlayingPreview(true);
+          el.play()
+            .then(() => {
+              setMediaSessionPlaybackState("playing");
+            })
+            .catch(() => {
+              setIsPlayingPreview(false);
+              setMediaSessionPlaybackState("paused");
+            });
+          return;
+        }
+        void playMobilePreview(currentAsset);
+        return;
+      }
+
+      if (!isPlayingPreviewRef.current) {
+        void handleTogglePlayRef.current(currentAsset);
+      }
+    };
+
+    const handleMediaPause = () => {
+      if (isMobileViewport()) {
+        const el = mobileAudioRef.current;
+        if (el) {
+          try {
+            el.pause();
+          } catch {}
+        }
+        setIsPlayingPreview(false);
+        setMediaSessionPlaybackState("paused");
+        return;
+      }
+
+      stopPreviewAudio();
+      setMediaSessionPlaybackState("paused");
+    };
+
+    try {
+      navigator.mediaSession.setActionHandler("play", handleMediaPlay);
+      navigator.mediaSession.setActionHandler("pause", handleMediaPause);
+    } catch {}
+
+    return () => {
+      try {
+        navigator.mediaSession.setActionHandler("play", null);
+        navigator.mediaSession.setActionHandler("pause", null);
+      } catch {}
+    };
+  }, [
+    isMobileViewport,
+    playMobilePreview,
+    stopPreviewAudio,
+    updateMediaSessionMetadata,
+    setMediaSessionPlaybackState,
+  ]);
 
   useEffect(() => {
     if (!extrasUpsellAsset) return;
@@ -4697,8 +4865,20 @@ export default function ProdPresetsMarketplace() {
         ref={mobileAudioRef}
         playsInline
         preload="metadata"
-        onEnded={() => setIsPlayingPreview(false)}
-        onPause={() => setIsPlayingPreview(false)}
+        onPlay={() => {
+          if (activeAssetRef.current) {
+            updateMediaSessionMetadata(activeAssetRef.current);
+          }
+          setMediaSessionPlaybackState("playing");
+        }}
+        onEnded={() => {
+          setIsPlayingPreview(false);
+          setMediaSessionPlaybackState("paused");
+        }}
+        onPause={() => {
+          setIsPlayingPreview(false);
+          setMediaSessionPlaybackState("paused");
+        }}
         className="hidden"
       />
 
