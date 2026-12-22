@@ -2070,6 +2070,7 @@ export default function ProdPresetsMarketplace() {
   const activeAssetRef = useRef<AudioAsset | null>(null);
   const isPlayingPreviewRef = useRef<boolean>(false);
   const hasActivatedMediaSessionRef = useRef<boolean>(false);
+  const isSwitchingMobileAudioRef = useRef<boolean>(false);
 
   const [midiSupported, setMidiSupported] = useState(false);
   const [midiAuthorized, setMidiAuthorized] = useState(false);
@@ -2245,6 +2246,40 @@ export default function ProdPresetsMarketplace() {
     return `${baseUrl}/storage/v1/object/public/Previews/${encodedPath}`;
   }, []);
 
+  const resolveMediaSessionArtwork = useCallback(
+    (coverImage?: string | null): { src: string; type: string } => {
+      const origin =
+        typeof window !== "undefined" ? window.location.origin : "https://www.virtualpresets.com";
+      const fallbackSrc = new URL("/logo-square.png", origin).href;
+      const rawCoverUrl = getPublicStorageUrl(coverImage);
+      if (!rawCoverUrl) {
+        return { src: fallbackSrc, type: "image/png" };
+      }
+
+      try {
+        const parsed = new URL(rawCoverUrl, origin);
+        if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+          return { src: fallbackSrc, type: "image/png" };
+        }
+        const pathname = parsed.pathname.toLowerCase();
+        // iOS Safari Lock Screen cannot render SVGs in MediaMetadata artwork.
+        if (pathname.endsWith(".svg")) {
+          return { src: fallbackSrc, type: "image/png" };
+        }
+        const type =
+          pathname.endsWith(".jpg") || pathname.endsWith(".jpeg")
+            ? "image/jpeg"
+            : pathname.endsWith(".webp")
+            ? "image/webp"
+            : "image/png";
+        return { src: parsed.href, type };
+      } catch {
+        return { src: fallbackSrc, type: "image/png" };
+      }
+    },
+    [getPublicStorageUrl]
+  );
+
   const updateMediaSessionMetadata = useCallback(
     (asset: AudioAsset) => {
       if (
@@ -2255,30 +2290,7 @@ export default function ProdPresetsMarketplace() {
         return;
       }
 
-      const fallbackLogoUrl =
-        typeof window !== "undefined"
-          ? new URL("/logo-square.png", window.location.origin).href
-          : "/logo-square.png";
-      const rawCoverUrl = getPublicStorageUrl(asset.coverImage);
-      let artworkSrc = fallbackLogoUrl;
-      if (rawCoverUrl && typeof window !== "undefined") {
-        try {
-          artworkSrc = new URL(rawCoverUrl, window.location.origin).href;
-        } catch {
-          artworkSrc = fallbackLogoUrl;
-        }
-      }
-
-      let artworkType = "image/png";
-      try {
-        const pathname = new URL(artworkSrc).pathname.toLowerCase();
-        if (pathname.endsWith(".jpg") || pathname.endsWith(".jpeg")) {
-          artworkType = "image/jpeg";
-        } else if (pathname.endsWith(".webp")) {
-          artworkType = "image/webp";
-        }
-      } catch {}
-
+      const { src: artworkSrc, type: artworkType } = resolveMediaSessionArtwork(asset.coverImage);
       const packName = asset.packTitle || "Virtual Presets";
       const artist = asset.engine ? `${packName} • ${asset.engine}` : packName;
 
@@ -2287,16 +2299,12 @@ export default function ProdPresetsMarketplace() {
           title: asset.filename,
           artist,
           album: "Virtual Presets",
-          artwork: [
-            { src: artworkSrc, sizes: "96x96", type: artworkType },
-            { src: artworkSrc, sizes: "192x192", type: artworkType },
-            { src: artworkSrc, sizes: "512x512", type: artworkType },
-          ],
+          artwork: [{ src: artworkSrc, sizes: "512x512", type: artworkType }],
         });
         hasActivatedMediaSessionRef.current = true;
       } catch {}
     },
-    [getPublicStorageUrl]
+    [resolveMediaSessionArtwork]
   );
 
   const setMediaSessionPlaybackState = useCallback((state: MediaSessionPlaybackState) => {
@@ -2380,19 +2388,23 @@ export default function ProdPresetsMarketplace() {
   }, [releasePreviewVoice, stopMobileHtmlAudio]);
 
   const stopSamplerAudio = useCallback(() => {
-    rampGain(samplerGainRef.current, 0.0001, FAST_CUT_SEC);
+    if (samplerGainRef.current) {
+      rampGain(samplerGainRef.current, 0.0001, FAST_CUT_SEC);
+    }
 
-    const now = Tone.now();
-    activeSpriteVoicesRef.current.forEach((voices) => {
-      voices.forEach(({ source, gain }) => {
-        try {
-          gain.gain.cancelScheduledValues(now);
-          gain.gain.linearRampToValueAtTime(0, now + FAST_CUT_SEC);
-          source.stop(now + FAST_CUT_SEC);
-        } catch {}
+    if (activeSpriteVoicesRef.current.size > 0) {
+      const now = Tone.now();
+      activeSpriteVoicesRef.current.forEach((voices) => {
+        voices.forEach(({ source, gain }) => {
+          try {
+            gain.gain.cancelScheduledValues(now);
+            gain.gain.linearRampToValueAtTime(0, now + FAST_CUT_SEC);
+            source.stop(now + FAST_CUT_SEC);
+          } catch {}
+        });
       });
-    });
-    activeSpriteVoicesRef.current.clear();
+      activeSpriteVoicesRef.current.clear();
+    }
 
     sustainPedalDownRef.current = false;
     heldMidiNotesRef.current.clear();
@@ -2557,13 +2569,20 @@ export default function ProdPresetsMarketplace() {
   useEffect(() => {
     const el = mobileAudioRef.current;
     if (!el || !activeAsset) return;
+    if (isSwitchingMobileAudioRef.current || !el.paused) return;
     const previewUrl = getPublicStorageUrl(activeAsset.previewPath);
     if (!previewUrl) {
       el.removeAttribute("src");
       return;
     }
-    if (el.src !== previewUrl) {
-      el.src = previewUrl;
+    let normalizedUrl = previewUrl;
+    if (typeof window !== "undefined") {
+      try {
+        normalizedUrl = new URL(previewUrl, window.location.origin).href;
+      } catch {}
+    }
+    if (el.src !== normalizedUrl && el.currentSrc !== normalizedUrl) {
+      el.src = normalizedUrl;
       el.load();
     }
   }, [activeAsset, getPublicStorageUrl]);
@@ -3062,22 +3081,33 @@ export default function ProdPresetsMarketplace() {
   const playMobilePreview = useCallback(
     async (asset: AudioAsset) => {
       const previewUrl = getPublicStorageUrl(asset.previewPath);
-      if (!previewUrl) return;
+      if (!previewUrl) {
+        isSwitchingMobileAudioRef.current = false;
+        return;
+      }
       const el = mobileAudioRef.current;
-      if (!el) return;
+      if (!el) {
+        isSwitchingMobileAudioRef.current = false;
+        return;
+      }
 
       activeAssetRef.current = asset;
+      isSwitchingMobileAudioRef.current = true;
 
       try {
-        el.pause();
+        if (!el.paused) {
+          el.pause();
+        }
         el.src = previewUrl;
         el.currentTime = 0;
         setIsPlayingPreview(true);
         await el.play();
+        isSwitchingMobileAudioRef.current = false;
         updateMediaSessionMetadata(asset);
         setMediaSessionPlaybackState("playing");
       } catch (err) {
         console.error("Mobile audio play failed:", err);
+        isSwitchingMobileAudioRef.current = false;
         setIsPlayingPreview(false);
         setMediaSessionPlaybackState("paused");
       }
@@ -3438,6 +3468,11 @@ export default function ProdPresetsMarketplace() {
 
   const handleTogglePlay = async (asset: AudioAsset) => {
     const wasPlayingSameAsset = activeAsset?.id === asset.id && isPlayingPreview;
+    if (!wasPlayingSameAsset && isMobileViewport()) {
+      isSwitchingMobileAudioRef.current = true;
+    } else {
+      isSwitchingMobileAudioRef.current = false;
+    }
     stopAllAudio();
     setHomeDeckVisible(true);
     activeAssetRef.current = asset;
@@ -4865,21 +4900,31 @@ export default function ProdPresetsMarketplace() {
         ref={mobileAudioRef}
         playsInline
         preload="metadata"
+        aria-hidden="true"
         onPlay={() => {
           if (activeAssetRef.current) {
             updateMediaSessionMetadata(activeAssetRef.current);
           }
           setMediaSessionPlaybackState("playing");
         }}
+        onPlaying={() => {
+          isSwitchingMobileAudioRef.current = false;
+          setIsPlayingPreview(true);
+          if (activeAssetRef.current) {
+            updateMediaSessionMetadata(activeAssetRef.current);
+          }
+          setMediaSessionPlaybackState("playing");
+        }}
         onEnded={() => {
+          isSwitchingMobileAudioRef.current = false;
           setIsPlayingPreview(false);
           setMediaSessionPlaybackState("paused");
         }}
         onPause={() => {
+          if (isSwitchingMobileAudioRef.current) return;
           setIsPlayingPreview(false);
           setMediaSessionPlaybackState("paused");
         }}
-        className="hidden"
       />
 
       <input
