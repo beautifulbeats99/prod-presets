@@ -5829,46 +5829,43 @@ export default function ProdPresetsMarketplace() {
                 </div>
               </section>
 
-              {/* Three Bigger Ways to Preview a Preset */}
+              {/* Three-Step Workflow Cards */}
               <section
-                aria-label="Ways to Preview Presets"
-                className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5"
+                aria-label="How Virtual Presets Works"
+                className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 items-stretch"
               >
-                <div className="p-5 sm:p-6 rounded-2xl bg-white/[0.035] hover:bg-white/[0.055] transition-colors flex items-start gap-4">
-                  <div className="w-11 h-11 rounded-xl bg-blue-600/20 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5">
-                    <UiIcon name="sliders" className="w-5 h-5" />
+                {[
+                  {
+                    icon: "search" as const,
+                    title: "Browse Presets",
+                    desc: "Search for individual presets, browse by packs, or filter by synth/preset type to easily find the kind of sound you’re looking for.",
+                  },
+                  {
+                    icon: "piano" as const,
+                    title: "Audition Sounds",
+                    desc: "Listen to previews on any device—or open Virtual Presets on desktop to play every preset live on your MIDI keyboard and interactive Piano Roll before you download.",
+                  },
+                  {
+                    icon: "folder" as const,
+                    title: "Connect Folders",
+                    desc: "Download presets instantly into your synth’s User folders, making them instantly ready to use next time you open your DAW. No searching for folders or self-import needed.",
+                  },
+                ].map((card) => (
+                  <div
+                    key={card.title}
+                    className="h-full p-5 sm:p-6 rounded-2xl bg-white/[0.035] hover:bg-white/[0.055] transition-colors flex items-start gap-4"
+                  >
+                    <div className="w-11 h-11 rounded-xl bg-blue-600/20 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5">
+                      <UiIcon name={card.icon} className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1 min-w-0">
+                      <div className="text-base font-bold text-white">{card.title}</div>
+                      <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                        {card.desc}
+                      </p>
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <div className="text-base font-bold text-white">Connect your MIDI</div>
-                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                      Plug in a USB MIDI controller and play any preset live in your browser.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="p-5 sm:p-6 rounded-2xl bg-white/[0.035] hover:bg-white/[0.055] transition-colors flex items-start gap-4">
-                  <div className="w-11 h-11 rounded-xl bg-blue-600/20 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5">
-                    <UiIcon name="piano" className="w-5 h-5" />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="text-base font-bold text-white">Piano Roll</div>
-                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                      Draw notes, adjust BPM, or import a .MID file to audition melodies on loop.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="p-5 sm:p-6 rounded-2xl bg-white/[0.035] hover:bg-white/[0.055] transition-colors flex items-start gap-4">
-                  <div className="w-11 h-11 rounded-xl bg-blue-600/20 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5">
-                    <UiIcon name="monitor" className="w-5 h-5" />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="text-base font-bold text-white">Keyboard keys</div>
-                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                      Use your computer keyboard or click the on-screen keys right away.
-                    </p>
-                  </div>
-                </div>
+                ))}
               </section>
 
               {/* Popular Packs Section */}
@@ -6083,29 +6080,29 @@ export default function ProdPresetsMarketplace() {
                 </div>
 
                 {/* Open 3-Step How It Works Strip */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 items-stretch">
                   {[
                     {
                       step: "01",
-                      title: "Listen and Play Before Spending Credits",
-                      desc: "Listen to studio previews on any device—or open Virtual Presets on desktop to play every patch live on your USB MIDI keyboard and interactive Piano Roll.",
+                      title: "Browse Presets",
+                      desc: "Search for individual presets, browse by packs, or filter by synth/preset type to easily find the kind of sound you’re looking for.",
                     },
                     {
                       step: "02",
-                      title: "Pick Only The Sounds You Need",
-                      desc: "Each preset is just 2 credits. Cherry-pick individual leads, keys, basses, and pads across every pack instead of paying $50 for filler sounds—backed by a 100% royalty-free commercial release license.",
+                      title: "Audition Sounds",
+                      desc: "Listen to previews on any device—or open Virtual Presets on desktop to play every preset live on your MIDI keyboard and interactive Piano Roll before you download.",
                     },
                     {
                       step: "03",
-                      title: "Instant DAW Download",
-                      desc: "Download presets instantly into your synth's User folders so they are ready to use next time you open your DAW. No hassle of finding each folder and dragging every preset you download every time.",
+                      title: "Connect Folders",
+                      desc: "Download presets instantly into your synth’s User folders, making them instantly ready to use next time you open your DAW. No searching for folders or self-import needed.",
                     },
                   ].map((card) => (
                     <div
                       key={card.step}
-                      className="rounded-2xl p-5 sm:p-6 space-y-2 bg-white/[0.03] hover:bg-white/[0.05] transition-colors"
+                      className="h-full flex flex-col rounded-2xl p-5 sm:p-6 space-y-2 bg-white/[0.03] hover:bg-white/[0.05] transition-colors"
                     >
-                      <span className="inline-block px-2 py-0.5 rounded bg-blue-500/15 text-blue-400 font-mono text-[11px] font-bold">
+                      <span className="self-start inline-block px-2 py-0.5 rounded bg-blue-500/15 text-blue-400 font-mono text-[11px] font-bold">
                         STEP {card.step}
                       </span>
                       <h3 className="font-bold text-sm sm:text-base text-white">{card.title}</h3>
