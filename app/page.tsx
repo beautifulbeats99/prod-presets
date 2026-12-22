@@ -4590,10 +4590,10 @@ export default function ProdPresetsMarketplace() {
             </span>
           </div>
 
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0">
               <span
-                className={`font-semibold text-[13px] truncate transition-colors ${
+                className={`font-semibold text-[13px] truncate min-w-0 transition-colors ${
                   isCurrent && showSynthDeck ? "text-blue-400" : "group-hover:text-blue-400"
                 }`}
               >
@@ -4606,10 +4606,8 @@ export default function ProdPresetsMarketplace() {
                 />
               )}
             </div>
-            <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider opacity-45 mt-0.5 truncate">
-              <span>{item.packTitle}</span>
-              <span>•</span>
-              <span>{item.engine}</span>
+            <div className="text-[10px] font-mono uppercase tracking-wider opacity-45 mt-0.5 truncate min-w-0">
+              {item.packTitle} • {item.engine}
             </div>
           </div>
         </div>
@@ -4646,7 +4644,7 @@ export default function ProdPresetsMarketplace() {
           ))}
         </div>
 
-        <div className="flex items-center justify-end gap-2 shrink-0 w-32 sm:w-36">
+        <div className="flex items-center justify-end gap-2 shrink-0 md:w-36">
           {activeTab === "My Library" && (
             <button
               type="button"
@@ -4667,7 +4665,7 @@ export default function ProdPresetsMarketplace() {
               e.stopPropagation();
               void handleUnlockAsset(item);
             }}
-            className={`flex-1 min-w-0 py-1.5 px-2.5 rounded-lg text-[11px] font-bold tracking-wide uppercase inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`px-3 py-2 text-xs shrink-0 md:flex-1 md:min-w-0 md:py-1.5 md:px-2.5 md:text-[11px] rounded-lg font-bold tracking-wide uppercase inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               isOwned
                 ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25"
                 : "bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
@@ -4687,7 +4685,7 @@ export default function ProdPresetsMarketplace() {
 
   return (
     <div
-      className={`min-h-screen flex transition-colors duration-200 ${
+      className={`min-h-screen flex overflow-x-hidden transition-colors duration-200 ${
         !showSynthDeck ? "pb-12" : isPianoRollVisible ? "pb-[430px]" : "pb-44 md:pb-48"
       } ${
         isSubscriberHome
@@ -4945,7 +4943,9 @@ export default function ProdPresetsMarketplace() {
                   alt="Virtual Presets"
                   className="w-8 h-8 rounded-lg object-cover shrink-0 ring-1 ring-white/10"
                 />
-                <span className="text-xs font-semibold text-zinc-200 pr-1">{activeTab}</span>
+                <span className="hidden md:inline-flex text-xs font-semibold text-zinc-200 pr-1">
+                  {activeTab}
+                </span>
               </button>
 
               {activeTab !== "Home" && (
@@ -5681,10 +5681,10 @@ export default function ProdPresetsMarketplace() {
 
               {/* Section 1: Open Centered Hero */}
               <section className="relative z-10 w-full mx-auto text-center pt-10 sm:pt-16 pb-2 space-y-6">
-                <h1 className="text-[clamp(0.95rem,4.4vw,4.25rem)] font-extrabold tracking-tight leading-[1.08] text-white">
-                  <span className="whitespace-nowrap">The Best Presets In The Industry</span>
-                  <br />
-                  <span className="whitespace-nowrap">
+                <h1 className="text-4xl leading-[1.1] text-balance md:text-[clamp(0.95rem,4.4vw,4.25rem)] md:leading-[1.08] md:text-wrap font-extrabold tracking-tight text-white">
+                  <span className="md:whitespace-nowrap">The Best Presets In The Industry</span>{" "}
+                  <br className="hidden md:inline" />
+                  <span className="md:whitespace-nowrap">
                     For The Synths You{" "}
                     <span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
                       Already Own
@@ -5692,15 +5692,13 @@ export default function ProdPresetsMarketplace() {
                   </span>
                 </h1>
 
-                <p className="text-[clamp(0.55rem,1.35vw,1.125rem)] leading-relaxed mx-auto text-zinc-400">
-                  <span className="whitespace-nowrap">
-                    Stop spending money on packs and VST’s just to use a few sounds. Audition
-                    Analog Lab, Serum 2, and Vital
-                  </span>
-                  <br />
-                  <span className="whitespace-nowrap">
-                    presets live in your browser with a piano roll or midi controller before you
-                    spend a single credit.
+                <p className="text-base leading-relaxed text-zinc-400 max-w-md mx-auto md:max-w-none md:text-[clamp(0.95rem,1.35vw,1.125rem)]">
+                  <span className="md:whitespace-nowrap">
+                    Audition Analog Lab, Serum 2, and Vital presets
+                  </span>{" "}
+                  <br className="hidden md:inline" />
+                  <span className="md:whitespace-nowrap">
+                    live in your browser before you spend a single credit.
                   </span>
                 </p>
 
