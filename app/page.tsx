@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import * as Tone from "tone";
 import type { User } from "@supabase/supabase-js";
@@ -4774,10 +4775,13 @@ export default function ProdPresetsMarketplace() {
           className={`aspect-square w-full bg-gradient-to-br ${pack.coverGradient} flex items-center justify-center relative overflow-hidden`}
         >
           {coverUrl ? (
-            <img
+            <Image
               src={coverUrl}
               alt={pack.title}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+              fill
+              sizes="(max-width: 768px) 50vw, 280px"
+              quality={80}
+              className="object-cover group-hover:scale-105 transition-transform duration-300"
             />
           ) : (
             <span className="text-lg font-extrabold tracking-tight text-white/90">
@@ -4891,7 +4895,7 @@ export default function ProdPresetsMarketplace() {
     </section>
   );
 
-  const renderAssetRow = (item: AudioAsset) => {
+  const renderAssetRow = (item: AudioAsset, options?: { priority?: boolean }) => {
     const isCurrent = activeAsset?.id === item.id;
     const isRowPlaying = isCurrent && isPlayingPreview;
     const isOwned = ownedIds.includes(item.id);
@@ -4915,10 +4919,14 @@ export default function ProdPresetsMarketplace() {
             className={`relative w-10 h-10 rounded-lg bg-gradient-to-br ${item.coverGradient} flex items-center justify-center text-white shrink-0 shadow-sm overflow-hidden`}
           >
             {coverUrl ? (
-              <img
+              <Image
                 src={coverUrl}
                 alt={item.packTitle}
-                className="absolute inset-0 w-full h-full object-cover"
+                fill
+                sizes="48px"
+                quality={75}
+                preload={options?.priority}
+                className="object-cover"
               />
             ) : (
               <span
@@ -5806,13 +5814,16 @@ export default function ProdPresetsMarketplace() {
                                     >
                                       <div className="flex items-center gap-2.5 min-w-0">
                                         <div
-                                          className={`w-8 h-8 rounded-lg bg-gradient-to-br ${pack.coverGradient} overflow-hidden flex items-center justify-center text-[10px] font-extrabold text-white shrink-0`}
+                                          className={`relative w-8 h-8 rounded-lg bg-gradient-to-br ${pack.coverGradient} overflow-hidden flex items-center justify-center text-[10px] font-extrabold text-white shrink-0`}
                                         >
                                           {coverUrl ? (
-                                            <img
+                                            <Image
                                               src={coverUrl}
                                               alt={pack.title}
-                                              className="w-full h-full object-cover"
+                                              fill
+                                              sizes="32px"
+                                              quality={75}
+                                              className="object-cover"
                                             />
                                           ) : (
                                             "VP"
@@ -5868,10 +5879,13 @@ export default function ProdPresetsMarketplace() {
                                           className={`relative w-8 h-8 rounded-lg bg-gradient-to-br ${item.coverGradient} overflow-hidden flex items-center justify-center text-[10px] font-extrabold text-white shrink-0`}
                                         >
                                           {coverUrl && (
-                                            <img
+                                            <Image
                                               src={coverUrl}
                                               alt={item.packTitle}
-                                              className="absolute inset-0 w-full h-full object-cover"
+                                              fill
+                                              sizes="32px"
+                                              quality={75}
+                                              className="object-cover"
                                             />
                                           )}
                                           <span className="relative z-10 w-5 h-5 rounded-full bg-black/55 flex items-center justify-center">
@@ -5946,10 +5960,13 @@ export default function ProdPresetsMarketplace() {
                                           className={`relative w-8 h-8 rounded-lg bg-gradient-to-br ${item.coverGradient} overflow-hidden flex items-center justify-center text-[10px] font-extrabold text-white shrink-0`}
                                         >
                                           {coverUrl && (
-                                            <img
+                                            <Image
                                               src={coverUrl}
                                               alt={item.packTitle}
-                                              className="absolute inset-0 w-full h-full object-cover"
+                                              fill
+                                              sizes="32px"
+                                              quality={75}
+                                              className="object-cover"
                                             />
                                           )}
                                           <span className="relative z-10 w-5 h-5 rounded-full bg-black/55 flex items-center justify-center">
@@ -6184,7 +6201,9 @@ export default function ProdPresetsMarketplace() {
                   {loadingCatalog ? (
                     <div className="py-8 text-center text-xs opacity-50">Loading catalog...</div>
                   ) : (
-                    popularHomeAssets.map((item) => renderAssetRow(item))
+                    popularHomeAssets.map((item, idx) =>
+                      renderAssetRow(item, { priority: idx < 5 })
+                    )
                   )}
                 </div>
               </section>
@@ -6710,11 +6729,14 @@ export default function ProdPresetsMarketplace() {
                 <div
                   className={`relative w-14 h-14 rounded-xl overflow-hidden bg-gradient-to-br ${selectedPack.coverGradient} flex items-center justify-center text-white shadow-lg shrink-0 font-extrabold text-xs`}
                 >
-                  {selectedPack.coverImage ? (
-                    <img
-                      src={getPublicStorageUrl(selectedPack.coverImage) || ""}
+                  {selectedPack.coverImage && getPublicStorageUrl(selectedPack.coverImage) ? (
+                    <Image
+                      src={getPublicStorageUrl(selectedPack.coverImage)!}
                       alt={selectedPack.title}
-                      className="w-full h-full object-cover"
+                      fill
+                      sizes="64px"
+                      quality={80}
+                      className="object-cover"
                     />
                   ) : (
                     "VP"
@@ -6817,11 +6839,14 @@ export default function ProdPresetsMarketplace() {
                 <div
                   className={`relative w-8 h-8 rounded-lg overflow-hidden bg-gradient-to-br ${activeAsset.coverGradient} flex items-center justify-center text-white text-[10px] font-extrabold shrink-0`}
                 >
-                  {activeAsset.coverImage ? (
-                    <img
-                      src={getPublicStorageUrl(activeAsset.coverImage) || ""}
+                  {activeAsset.coverImage && getPublicStorageUrl(activeAsset.coverImage) ? (
+                    <Image
+                      src={getPublicStorageUrl(activeAsset.coverImage)!}
                       alt={activeAsset.packTitle}
-                      className="w-full h-full object-cover"
+                      fill
+                      sizes="48px"
+                      quality={75}
+                      className="object-cover"
                     />
                   ) : (
                     "VP"
@@ -6925,11 +6950,14 @@ export default function ProdPresetsMarketplace() {
                     <div
                       className={`relative w-10 h-10 rounded-lg overflow-hidden bg-gradient-to-br ${activeAsset.coverGradient} flex items-center justify-center text-white text-[10px] font-extrabold shrink-0`}
                     >
-                      {activeAsset.coverImage ? (
-                        <img
-                          src={getPublicStorageUrl(activeAsset.coverImage) || ""}
+                      {activeAsset.coverImage && getPublicStorageUrl(activeAsset.coverImage) ? (
+                        <Image
+                          src={getPublicStorageUrl(activeAsset.coverImage)!}
                           alt={activeAsset.packTitle}
-                          className="w-full h-full object-cover"
+                          fill
+                          sizes="48px"
+                          quality={75}
+                          className="object-cover"
                         />
                       ) : (
                         "VP"
