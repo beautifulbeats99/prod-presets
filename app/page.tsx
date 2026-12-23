@@ -4559,12 +4559,15 @@ export default function ProdPresetsMarketplace() {
     stopSamplerAudio,
   ]);
 
-  const navItems: { label: TabType; icon: "home" | "sliders" | "layers" | "download" }[] = [
+  const allNavItems: { label: TabType; icon: "home" | "sliders" | "layers" | "download" }[] = [
     { label: "Home", icon: "home" },
     { label: "Presets", icon: "sliders" },
     { label: "Packs", icon: "layers" },
     { label: "My Library", icon: "download" },
   ];
+  const navItems = user
+    ? allNavItems
+    : allNavItems.filter((item) => item.label === "Home" || item.label === "Presets");
 
   const renderOctaveControls = () => (
     <div className="flex flex-col items-center justify-center gap-1 shrink-0 select-none">
@@ -5279,12 +5282,12 @@ export default function ProdPresetsMarketplace() {
                     setPianoRollOpen(false);
                     setActiveTab("Home");
                   }}
-                  className="shrink-0 group overflow-hidden rounded-lg"
+                  className="shrink-0 group inline-flex items-center pr-1"
                 >
                   <img
                     src="/logo-wide.png"
                     alt="Virtual Presets"
-                    className="h-11 sm:h-12 w-auto scale-110 origin-left object-contain transition-opacity group-hover:opacity-90"
+                    className="h-14 sm:h-16 w-auto shrink-0 object-contain transition-opacity group-hover:opacity-90"
                   />
                 </button>
 
