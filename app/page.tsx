@@ -2253,13 +2253,34 @@ export default function ProdPresetsMarketplace() {
   const isLowCredits = isSubscribed && credits <= 6;
 
   const getPublicStorageUrl = useCallback((path?: string | null) => {
-    if (!path) return null;
-    if (path.startsWith("http")) return path;
-    const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    if (!baseUrl) return null;
-    const encodedPath = path
+    const trimmed = path?.trim();
+    if (!trimmed) return null;
+    if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+      try {
+        const parsed = new URL(trimmed);
+        parsed.pathname = parsed.pathname.replace(/\/{2,}/g, "/");
+        return parsed.toString();
+      } catch {
+        return encodeURI(trimmed);
+      }
+    }
+    if (trimmed.startsWith("/")) {
+      return trimmed;
+    }
+    const rawBaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+    if (!rawBaseUrl) return null;
+    const baseUrl = rawBaseUrl.replace(/\/+$/, "");
+    const encodedPath = trimmed
+      .replace(/^\/+/, "")
       .split("/")
-      .map(encodeURIComponent)
+      .filter(Boolean)
+      .map((segment) => {
+        try {
+          return encodeURIComponent(decodeURIComponent(segment));
+        } catch {
+          return encodeURIComponent(segment);
+        }
+      })
       .join("/");
     return `${baseUrl}/storage/v1/object/public/Previews/${encodedPath}`;
   }, []);

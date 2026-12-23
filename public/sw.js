@@ -20,8 +20,14 @@ self.addEventListener("fetch", (event) => {
   // Never intercept cross-origin requests (Supabase, Stripe, Google Fonts, Meta Pixel)
   if (url.origin !== self.location.origin) return;
 
-  // Never intercept API or auth callback routes
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) return;
+  // Never intercept API, auth callback, or Next.js internal asset/image routes
+  if (
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/auth/") ||
+    url.pathname.startsWith("/_next/")
+  ) {
+    return;
+  }
 
   // Pure network pass-through (no CacheStorage) so auth state and catalog are never stale
   event.respondWith(fetch(request));

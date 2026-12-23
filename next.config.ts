@@ -1,15 +1,41 @@
 import type { NextConfig } from "next";
 
+const supabaseHostname = (() => {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  if (!raw) return null;
+  try {
+    return new URL(raw).hostname;
+  } catch {
+    return null;
+  }
+})();
+
+const remotePatterns: NonNullable<NextConfig["images"]>["remotePatterns"] = [
+  {
+    protocol: "https",
+    hostname: "**.supabase.co",
+  },
+  {
+    protocol: "https",
+    hostname: "dxuofqigebwukpelrbvw.supabase.co",
+  },
+];
+
+if (
+  supabaseHostname &&
+  supabaseHostname !== "dxuofqigebwukpelrbvw.supabase.co" &&
+  !supabaseHostname.endsWith(".supabase.co")
+) {
+  remotePatterns.push({
+    protocol: "https",
+    hostname: supabaseHostname,
+  });
+}
+
 const nextConfig: NextConfig = {
   images: {
     qualities: [75, 80],
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "**.supabase.co",
-        pathname: "/storage/v1/object/public/**",
-      },
-    ],
+    remotePatterns,
   },
   async rewrites() {
     return [
