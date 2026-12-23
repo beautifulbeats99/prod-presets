@@ -2056,6 +2056,10 @@ export default function ProdPresetsMarketplace() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [paymentModalNotice, setPaymentModalNotice] = useState<string | null>(null);
+  const [trialUnlockAsset, setTrialUnlockAsset] = useState<AudioAsset | null>(null);
+  const [trialCardHighlighted, setTrialCardHighlighted] = useState(false);
+  const trialHighlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
   const [billingInterval, setBillingInterval] = useState<BillingInterval>("monthly");
   const [selectedPlan, setSelectedPlan] = useState<CheckoutPlan>("pro_monthly");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
@@ -3508,6 +3512,37 @@ export default function ProdPresetsMarketplace() {
     return () => window.removeEventListener("keydown", handleEsc);
   }, [midiUnsupportedModalOpen]);
 
+  useEffect(() => {
+    if (!trialUnlockAsset) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !checkoutLoading) {
+        setTrialUnlockAsset(null);
+      }
+    };
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
+  }, [trialUnlockAsset, checkoutLoading]);
+
+  const navigateToPricingSection = useCallback((highlightTrial = true) => {
+    const pricingEl = document.getElementById("pricing");
+    if (pricingEl) {
+      pricingEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (highlightTrial) {
+        if (trialHighlightTimerRef.current) {
+          clearTimeout(trialHighlightTimerRef.current);
+        }
+        setTrialCardHighlighted(true);
+        trialHighlightTimerRef.current = setTimeout(() => {
+          setTrialCardHighlighted(false);
+          trialHighlightTimerRef.current = null;
+        }, 2600);
+      }
+      return;
+    }
+    setPaymentModalNotice(null);
+    setPaymentModalOpen(true);
+  }, []);
+
   const handleTogglePlay = async (asset: AudioAsset) => {
     const wasPlayingSameAsset = activeAsset?.id === asset.id && isPlayingPreview;
     if (!wasPlayingSameAsset && isMobileViewport()) {
@@ -3988,7 +4023,7 @@ export default function ProdPresetsMarketplace() {
 
   const handleUnlockAsset = async (asset: AudioAsset) => {
     if (!user) {
-      setPaymentModalOpen(true);
+      setTrialUnlockAsset(asset);
       return;
     }
     if (ownedIds.includes(asset.id)) {
@@ -5502,10 +5537,7 @@ export default function ProdPresetsMarketplace() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setPaymentModalNotice(null);
-                      setPaymentModalOpen(true);
-                    }}
+                    onClick={() => navigateToPricingSection(true)}
                     className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold tracking-wide whitespace-nowrap shrink-0 transition-colors shadow-sm shadow-blue-600/25"
                   >
                     Get Started
@@ -6082,22 +6114,19 @@ export default function ProdPresetsMarketplace() {
                   </span>
                 </p>
 
-                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <div className="flex flex-col items-center justify-center gap-2.5 pt-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      const pricingEl = document.getElementById("pricing");
-                      if (pricingEl) {
-                        pricingEl.scrollIntoView({ behavior: "smooth", block: "start" });
-                      } else {
-                        void handleStartSubscription("trial");
-                      }
-                    }}
+                    onClick={() => navigateToPricingSection(true)}
                     className="px-8 py-4 md:px-12 md:py-4 lg:px-14 lg:min-w-[280px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-base md:text-lg font-extrabold inline-flex items-center justify-center gap-2.5 shadow-xl shadow-blue-600/35 transition-all"
                   >
                     <span>Try It For $1</span>
                     <UiIcon name="arrow-right" className="w-4 h-4 md:w-5 md:h-5" />
                   </button>
+                  <p className="text-xs sm:text-[13px] text-zinc-400">
+                    7-day trial + {CHECKOUT_PLAN_META.trial.initialCredits} starter credits, then
+                    $9.99/mo. Cancel in 1 click.
+                  </p>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-mono text-zinc-400 pt-1">
@@ -6460,7 +6489,13 @@ export default function ProdPresetsMarketplace() {
 
                 {/* $1 7-Day Trial CTA (hidden if logged-in user already used trial) */}
                 {!(user && hasUsedTrial) && (
-                  <div className="rounded-2xl border border-cyan-500/30 bg-gradient-to-r from-cyan-500/10 via-[#0d111a] to-blue-600/10 p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div
+                    className={`rounded-2xl border bg-gradient-to-r from-cyan-500/10 via-[#0d111a] to-blue-600/10 p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all duration-300 ${
+                      trialCardHighlighted
+                        ? "border-cyan-400 ring-2 ring-cyan-400/50 shadow-[0_0_40px_-8px_rgba(34,211,238,0.45)]"
+                        : "border-cyan-500/30"
+                    }`}
+                  >
                     <div className="space-y-1.5">
                       <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-mono uppercase tracking-wider font-bold">
                         $1 7-Day Trial • Instant Access
@@ -6492,7 +6527,74 @@ export default function ProdPresetsMarketplace() {
                 )}
               </section>
 
-              {/* Section 5: Borderless Producer Social Proof Carousel */}
+              {/* Section 5: Compact 4-Question FAQ Accordion */}
+              <section aria-label="Frequently Asked Questions" className="relative z-10 w-full max-w-4xl mx-auto space-y-6">
+                <div className="text-center space-y-1.5">
+                  <h2 className="text-xl sm:text-3xl font-extrabold tracking-tight text-white">
+                    Frequently Asked Questions
+                  </h2>
+                  <p className="text-xs sm:text-sm text-zinc-400">
+                    Quick answers before you start your $1 trial.
+                  </p>
+                </div>
+
+                <div className="space-y-2.5">
+                  {[
+                    {
+                      q: "What synths and DAWs do I need?",
+                      a: "Our presets are built for Analog Lab, Serum 2, and Vital, and work in any DAW—including FL Studio, Ableton Live, Logic Pro, Pro Tools, and Studio One.",
+                    },
+                    {
+                      q: "Do I keep my presets if I cancel?",
+                      a: "Yes. Every preset you unlock and download is yours to keep forever, even if you cancel your membership.",
+                    },
+                    {
+                      q: "How does the $1 7-day trial work?",
+                      a: "Try Virtual Presets for 7 days for $1 with starter credits included. If you love it, your membership continues automatically—or cancel anytime in 1 click from your account settings.",
+                    },
+                    {
+                      q: "Are these 100% royalty-free for commercial releases?",
+                      a: "Yes. Every preset you download is 100% royalty-free for beats, syncs, commercial releases, and major placements.",
+                    },
+                  ].map((item, idx) => {
+                    const isOpen = openFaqIndex === idx;
+                    return (
+                      <div
+                        key={item.q}
+                        className={`rounded-2xl border transition-colors ${
+                          isOpen
+                            ? "border-blue-500/35 bg-white/[0.04]"
+                            : "border-white/[0.08] bg-white/[0.02] hover:border-white/15"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                          className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left"
+                        >
+                          <span className="text-sm sm:text-[15px] font-bold text-white">
+                            {item.q}
+                          </span>
+                          <UiIcon
+                            name="chevron-down"
+                            className={`w-4 h-4 text-zinc-400 shrink-0 transition-transform duration-200 ${
+                              isOpen ? "rotate-180 text-cyan-300" : ""
+                            }`}
+                          />
+                        </button>
+                        {isOpen && (
+                          <div className="px-5 pb-4 text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                            {item.a}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Section 6: Borderless Producer Social Proof Carousel */}
               <div className="relative z-10">{renderProducerCarousel(true)}</div>
             </div>
           )}
@@ -7156,6 +7258,95 @@ export default function ProdPresetsMarketplace() {
                 )}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {trialUnlockAsset && !user && (
+        <div
+          onClick={() => {
+            if (!checkoutLoading) setTrialUnlockAsset(null);
+          }}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#09090b] text-zinc-100 shadow-2xl overflow-hidden"
+          >
+            <div className="pointer-events-none absolute -top-24 -right-24 w-56 h-56 rounded-full bg-blue-600/20 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 -left-24 w-48 h-48 rounded-full bg-cyan-500/12 blur-3xl" />
+
+            <div className="relative z-10 p-6 space-y-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1.5">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-mono uppercase tracking-wider font-bold">
+                    $1 7-Day Trial
+                  </span>
+                  <h3 className="text-lg font-extrabold tracking-tight text-white leading-snug">
+                    Unlock this preset with your $1 7-Day Trial
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  disabled={checkoutLoading}
+                  onClick={() => setTrialUnlockAsset(null)}
+                  aria-label="Close trial unlock modal"
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 disabled:opacity-40 transition-colors"
+                >
+                  <UiIcon name="close" className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="px-3.5 py-3 rounded-xl border border-white/[0.08] bg-white/[0.03] flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-white truncate">
+                    {trialUnlockAsset.filename}
+                  </div>
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 truncate mt-0.5">
+                    {trialUnlockAsset.packTitle} • {trialUnlockAsset.engine}
+                  </div>
+                </div>
+                <span className="px-2 py-0.5 rounded-md bg-blue-600/20 border border-blue-500/35 text-blue-300 text-[10px] font-mono font-bold shrink-0">
+                  {trialUnlockAsset.credits} CREDITS
+                </span>
+              </div>
+
+              <p className="text-xs text-zinc-300 leading-relaxed">
+                Get <strong className="text-white">{CHECKOUT_PLAN_META.trial.initialCredits} starter credits</strong>{" "}
+                immediately (enough for 5 presets, including this one) with full MIDI, Piano Roll,
+                and Link Folders access. Continues at $9.99/mo after 7 days—cancel in 1 click.
+              </p>
+
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  disabled={checkoutLoading}
+                  onClick={() => void handleStartSubscription("trial")}
+                  className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-sm font-extrabold shadow-lg shadow-blue-600/30 transition-colors inline-flex items-center justify-center gap-2"
+                >
+                  <span>
+                    {checkoutLoading && selectedPlan === "trial"
+                      ? "Redirecting to Stripe..."
+                      : "Start $1 Trial"}
+                  </span>
+                  <UiIcon name="arrow-right" className="w-4 h-4" />
+                </button>
+
+                <div className="text-center">
+                  <button
+                    type="button"
+                    disabled={checkoutLoading}
+                    onClick={() => {
+                      setTrialUnlockAsset(null);
+                      navigateToPricingSection(false);
+                    }}
+                    className="text-xs font-medium text-zinc-400 hover:text-cyan-300 hover:underline transition-colors"
+                  >
+                    View all plans
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}
