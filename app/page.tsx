@@ -6013,27 +6013,32 @@ export default function ProdPresetsMarketplace() {
                   </span>
                 </h1>
 
-                <p className="text-base leading-relaxed text-zinc-400 max-w-md mx-auto md:max-w-none md:text-[clamp(0.95rem,1.35vw,1.125rem)]">
+                <p className="text-base leading-relaxed text-zinc-400 max-w-md mx-auto md:max-w-none md:text-[clamp(0.75rem,1.35vw,1.125rem)]">
                   <span className="md:whitespace-nowrap">
-                    Audition Analog Lab, Serum 2, and Vital presets
+                    Stop wasting money on filler sounds in VST’s and Packs. Audition Analog Lab,
                   </span>{" "}
                   <br className="hidden md:inline" />
                   <span className="md:whitespace-nowrap">
-                    live in your browser before you spend a single credit.
+                    Serum 2, and Vital presets live in your browser before you spend a single
+                    credit.
                   </span>
                 </p>
 
-                <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                   <button
                     type="button"
                     onClick={() => {
-                      setPaymentModalNotice(null);
-                      setPaymentModalOpen(true);
+                      const pricingEl = document.getElementById("pricing");
+                      if (pricingEl) {
+                        pricingEl.scrollIntoView({ behavior: "smooth", block: "start" });
+                      } else {
+                        void handleStartSubscription("trial");
+                      }
                     }}
-                    className="px-7 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold inline-flex items-center gap-2 shadow-lg shadow-blue-600/30 transition-all"
+                    className="px-8 py-4 md:px-12 md:py-4 lg:px-14 lg:min-w-[280px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-base md:text-lg font-extrabold inline-flex items-center justify-center gap-2.5 shadow-xl shadow-blue-600/35 transition-all"
                   >
-                    <span>Start 7-Day Trial for $1</span>
-                    <UiIcon name="arrow-right" className="w-4 h-4" />
+                    <span>Try It For $1</span>
+                    <UiIcon name="arrow-right" className="w-4 h-4 md:w-5 md:h-5" />
                   </button>
                 </div>
 
@@ -6087,19 +6092,19 @@ export default function ProdPresetsMarketplace() {
                 </div>
               </section>
 
-              {/* Section 3: Centered & Wide 35s Studio Demo Video Preview */}
-              <section className="relative z-10 w-full space-y-10">
-                <div className="rounded-2xl border border-white/[0.1] bg-[#0a0c12] overflow-hidden shadow-[0_0_70px_-20px_rgba(37,99,235,0.35)]">
+              {/* Section 3: Studio Demo Video Preview + Stacked Steps Side-by-Side on Desktop */}
+              <section className="relative z-10 w-full grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-stretch">
+                <div className="lg:col-span-9 rounded-2xl border border-white/[0.1] bg-[#0a0c12] overflow-hidden shadow-[0_0_70px_-20px_rgba(37,99,235,0.35)] flex flex-col">
                   {DEMO_VIDEO_URL ? (
                     <video
                       src={DEMO_VIDEO_URL}
                       controls
                       playsInline
                       preload="metadata"
-                      className="w-full aspect-video object-cover bg-black"
+                      className="w-full h-full aspect-video object-cover bg-black"
                     />
                   ) : (
-                    <div className="relative aspect-video w-full bg-gradient-to-br from-[#13192b] via-[#0d111c] to-[#08090d] p-5 sm:p-8 flex flex-col justify-between">
+                    <div className="relative aspect-video lg:aspect-auto lg:min-h-[460px] flex-1 w-full bg-gradient-to-br from-[#13192b] via-[#0d111c] to-[#08090d] p-5 sm:p-8 flex flex-col justify-between">
                       <div className="flex items-center justify-between">
                         <span className="px-3 py-1 rounded-md bg-blue-600/20 border border-blue-500/35 text-blue-300 text-[10px] sm:text-[11px] font-mono uppercase tracking-wider font-bold">
                           35s Studio Demo
@@ -6178,8 +6183,8 @@ export default function ProdPresetsMarketplace() {
                   )}
                 </div>
 
-                {/* Open 3-Step How It Works Strip */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 items-stretch">
+                {/* 3-Step How It Works Column (Right of Video on Desktop, Stacked on Mobile) */}
+                <div className="lg:col-span-3 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-1 gap-3.5 sm:gap-4 h-full">
                   {[
                     {
                       step: "01",
@@ -6199,7 +6204,7 @@ export default function ProdPresetsMarketplace() {
                   ].map((card) => (
                     <div
                       key={card.step}
-                      className="h-full flex flex-col rounded-2xl p-5 sm:p-6 space-y-2 bg-white/[0.03] hover:bg-white/[0.05] transition-colors"
+                      className="h-full flex flex-col justify-center rounded-2xl p-5 space-y-1.5 bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] transition-colors"
                     >
                       <span className="self-start inline-block px-2 py-0.5 rounded bg-blue-500/15 text-blue-400 font-mono text-[11px] font-bold">
                         STEP {card.step}
@@ -6216,11 +6221,10 @@ export default function ProdPresetsMarketplace() {
                 <div className="max-w-2xl mx-auto text-center space-y-4">
                   <div className="space-y-2">
                     <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
-                      Simple Producer Membership
+                      Pick Your Plan
                     </h2>
                     <p className="text-xs sm:text-sm text-zinc-400">
-                      Unlock any preset for 2 credits. MIDI, Piano Roll, and Synth Folder auto-save
-                      are included on every plan—cancel or switch anytime.
+                      Thousands of presets from industry leaders. Cancel or switch anytime.
                     </p>
                   </div>
 
