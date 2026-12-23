@@ -6091,7 +6091,7 @@ export default function ProdPresetsMarketplace() {
               />
 
               {/* Section 1: Open Centered Hero */}
-              <section className="relative z-10 w-full mx-auto text-center pt-10 sm:pt-16 pb-2 space-y-6">
+              <section className="relative z-10 w-full mx-auto text-center pt-10 sm:pt-16 space-y-6">
                 <h1 className="text-4xl leading-[1.1] text-balance md:text-[clamp(0.95rem,4.4vw,4.25rem)] md:leading-[1.08] md:text-wrap font-extrabold tracking-tight text-white">
                   <span className="md:whitespace-nowrap">The Best Presets In The Industry</span>{" "}
                   <br className="hidden md:inline" />
@@ -6127,21 +6127,6 @@ export default function ProdPresetsMarketplace() {
                     7-day trial + {CHECKOUT_PLAN_META.trial.initialCredits} starter credits, then
                     $9.99/mo. Cancel in 1 click.
                   </p>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-mono text-zinc-400 pt-1">
-                  <span className="inline-flex items-center gap-1.5">
-                    <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>100% Royalty-Free</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Unused Credits Roll Over</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Cancel Anytime</span>
-                  </span>
                 </div>
               </section>
 
@@ -6525,6 +6510,21 @@ export default function ProdPresetsMarketplace() {
                     </button>
                   </div>
                 )}
+
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-mono text-zinc-400">
+                  <span className="inline-flex items-center gap-1.5">
+                    <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>100% Royalty-Free</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Unused Credits Roll Over</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Cancel Anytime</span>
+                  </span>
+                </div>
               </section>
 
               {/* Section 5: Compact 4-Question FAQ Accordion */}
