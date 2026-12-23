@@ -2086,6 +2086,7 @@ export default function ProdPresetsMarketplace() {
   const [midiSupported, setMidiSupported] = useState(false);
   const [midiAuthorized, setMidiAuthorized] = useState(false);
   const [midiDevices, setMidiDevices] = useState<string[]>([]);
+  const [midiUnsupportedModalOpen, setMidiUnsupportedModalOpen] = useState(false);
   const midiAccessRef = useRef<MidiAccessLike | null>(null);
   const sustainPedalDownRef = useRef<boolean>(false);
   const heldMidiNotesRef = useRef<Set<string>>(new Set());
@@ -3424,15 +3425,18 @@ export default function ProdPresetsMarketplace() {
     const nav = navigator as Navigator & {
       requestMIDIAccess?: (options?: { sysex?: boolean }) => Promise<unknown>;
     };
-    if (typeof nav.requestMIDIAccess !== "function") {
+    const hasWebMidi =
+      "requestMIDIAccess" in navigator && typeof nav.requestMIDIAccess === "function";
+    if (!hasWebMidi) {
       setMidiSupported(false);
+      setMidiUnsupportedModalOpen(true);
       return;
     }
 
     setMidiSupported(true);
 
     try {
-      const access = (await nav.requestMIDIAccess({ sysex: false })) as unknown as MidiAccessLike;
+      const access = (await nav.requestMIDIAccess!({ sysex: false })) as unknown as MidiAccessLike;
       midiAccessRef.current = access;
       setMidiAuthorized(true);
 
@@ -3461,7 +3465,9 @@ export default function ProdPresetsMarketplace() {
       requestMIDIAccess?: (options?: { sysex?: boolean }) => Promise<unknown>;
     };
 
-    if (typeof nav.requestMIDIAccess !== "function") {
+    const hasWebMidi =
+      "requestMIDIAccess" in navigator && typeof nav.requestMIDIAccess === "function";
+    if (!hasWebMidi) {
       setMidiSupported(false);
       return;
     }
@@ -3489,6 +3495,17 @@ export default function ProdPresetsMarketplace() {
       }
     };
   }, [connectHardwareMidi]);
+
+  useEffect(() => {
+    if (!midiUnsupportedModalOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMidiUnsupportedModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
+  }, [midiUnsupportedModalOpen]);
 
   const handleTogglePlay = async (asset: AudioAsset) => {
     const wasPlayingSameAsset = activeAsset?.id === asset.id && isPlayingPreview;
@@ -6833,12 +6850,31 @@ export default function ProdPresetsMarketplace() {
 
                     {midiSupported && !midiAuthorized && (
                       <button
+                        type="button"
                         onClick={connectHardwareMidi}
                         title="Connect a USB or Bluetooth MIDI keyboard to preview presets"
                         className="px-3.5 py-2 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 transition-colors border-white/15 bg-white/[0.07] text-white hover:border-blue-400 hover:bg-white/[0.12]"
                       >
                         <UiIcon name="sliders" className="w-3.5 h-3.5" />
                         <span>Connect MIDI</span>
+                      </button>
+                    )}
+
+                    {!midiSupported && (
+                      <button
+                        type="button"
+                        onClick={() => void connectHardwareMidi()}
+                        title="Hardware MIDI controller browser compatibility info"
+                        className="px-3.5 py-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors border-white/10 bg-white/[0.03] text-zinc-400 hover:text-zinc-200 hover:border-white/20 hover:bg-white/[0.06]"
+                      >
+                        <UiIcon name="midi" className="w-3.5 h-3.5 opacity-80" />
+                        <span>Connect MIDI</span>
+                        <span
+                          aria-hidden="true"
+                          className="w-3.5 h-3.5 rounded-full border border-zinc-500/70 text-[9px] font-mono font-bold inline-flex items-center justify-center leading-none text-zinc-400"
+                        >
+                          i
+                        </span>
                       </button>
                     )}
 
@@ -7529,6 +7565,71 @@ export default function ProdPresetsMarketplace() {
                   </div>
                 </>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {midiUnsupportedModalOpen && (
+        <div
+          onClick={() => setMidiUnsupportedModalOpen(false)}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-white/10 bg-[#09090b] text-zinc-100 p-6 space-y-5 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="w-10 h-10 rounded-xl bg-blue-600/15 border border-blue-500/30 text-cyan-300 flex items-center justify-center shrink-0">
+                  <UiIcon name="midi" className="w-5 h-5" />
+                </span>
+                <div>
+                  <h3 className="text-base font-bold text-white">Hardware MIDI Keyboard</h3>
+                  <p className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
+                    Browser Compatibility
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMidiUnsupportedModalOpen(false)}
+                aria-label="Close MIDI compatibility modal"
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
+              >
+                <UiIcon name="close" className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <p className="text-sm text-zinc-300 leading-relaxed">
+              Hardware MIDI controllers aren&apos;t natively supported in Safari. Switch to Chrome,
+              Edge, or Firefox to plug in your MIDI keyboard—or use your computer keyboard and the
+              Piano Roll right here.
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMidiUnsupportedModalOpen(false);
+                  if (activeTab === "Home") {
+                    setSelectedPack(null);
+                    setActiveTab("Presets");
+                  }
+                  setPianoRollOpen(true);
+                }}
+                className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <UiIcon name="piano" className="w-3.5 h-3.5" />
+                <span>Open Piano Roll</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMidiUnsupportedModalOpen(false)}
+                className="px-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 text-xs font-semibold transition-colors"
+              >
+                Got it
+              </button>
             </div>
           </div>
         </div>
