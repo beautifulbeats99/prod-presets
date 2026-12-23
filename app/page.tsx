@@ -6612,7 +6612,7 @@ export default function ProdPresetsMarketplace() {
                   {[
                     {
                       q: "What synths and DAWs do I need?",
-                      a: "Our presets are built for Analog Lab, Serum 2, and Vital, and work in any DAW—including FL Studio, Ableton Live, Logic Pro, Pro Tools, and Studio One.",
+                      a: "Our presets are built for Analog Lab, Serum 2, and Vital, and work in any DAW—including FL Studio, Ableton Live, Logic Pro, Pro Tools, and Studio One. You don't even need paid synths to get started: our Analog Lab presets work with the free version (Analog Lab Play), and Vital is 100% free to download.",
                     },
                     {
                       q: "Do I keep my presets if I cancel?",
