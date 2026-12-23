@@ -6153,8 +6153,9 @@ export default function ProdPresetsMarketplace() {
                 className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[1200px] max-w-[100vw] h-[540px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(37,99,235,0.22)_0%,rgba(6,182,212,0.1)_42%,rgba(9,9,11,0)_75%)] blur-2xl -z-0"
               />
 
-              {/* Section 1: Open Centered Hero */}
-              <section className="relative z-10 w-full mx-auto text-center pt-8 pb-6 md:pt-16 md:pb-0 space-y-4 md:space-y-6">
+              <div className="relative z-10">
+                {/* Section 1: Open Centered Hero */}
+                <section className="w-full mx-auto text-center pt-8 pb-6 md:pt-16 md:pb-8 space-y-4 md:space-y-6">
                 <h1 className="text-3xl sm:text-4xl leading-tight text-balance md:text-[clamp(0.95rem,4.4vw,4.25rem)] md:leading-[1.08] md:text-wrap font-extrabold tracking-tight text-white">
                   <span className="md:whitespace-nowrap">The Best Presets In The Industry</span>{" "}
                   <br className="hidden md:inline" />
@@ -6186,15 +6187,15 @@ export default function ProdPresetsMarketplace() {
                     <span>Try It For $1</span>
                     <UiIcon name="arrow-right" className="w-4 h-4 md:w-5 md:h-5" />
                   </button>
-                  <p className="text-xs px-4 md:px-0 md:text-[13px] text-zinc-400">
+                  <p className="text-sm md:text-[15px] font-medium text-zinc-300 px-4 md:px-0">
                     7-day trial + {CHECKOUT_PLAN_META.trial.initialCredits} starter credits, then
                     $9.99/mo. Cancel in 1 click.
                   </p>
                 </div>
               </section>
 
-              {/* Section 2: Interactive Most Popular Presets Directly Under Hero */}
-              <section className="relative z-10 w-full space-y-3">
+                {/* Section 2: Interactive Most Popular Presets Directly Under Hero */}
+                <section className="w-full space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 md:gap-3 px-1 pb-2">
                   <h2 className="text-lg sm:text-xl lg:text-2xl font-extrabold tracking-tight text-white leading-snug">
                     <span className="block md:inline bg-gradient-to-r from-cyan-300 to-blue-400 bg-clip-text text-transparent">
@@ -6228,6 +6229,7 @@ export default function ProdPresetsMarketplace() {
                   )}
                 </div>
               </section>
+              </div>
 
               {/* Section 3: Studio Demo Video Preview + Stacked Steps Side-by-Side on Desktop */}
               <section className="relative z-10 w-full grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-stretch">
