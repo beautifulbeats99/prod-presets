@@ -293,16 +293,46 @@ export async function pickAndSaveSynthFolder(
   }
 }
 
+export async function ensureSynthFolderPermission(
+  synth: string,
+  onRequestingPermission?: () => void
+): Promise<FolderPermissionState | "unlinked" | "unsupported"> {
+  if (!isFileSystemAccessSupported()) {
+    return "unsupported";
+  }
+
+  try {
+    const handle = await getSynthFolderHandle(synth);
+    if (!handle) {
+      return "unlinked";
+    }
+
+    let permission: FolderPermissionState = "granted";
+    if (typeof handle.queryPermission === "function") {
+      permission = await handle.queryPermission({ mode: "readwrite" });
+    }
+    if (permission !== "granted" && typeof handle.requestPermission === "function") {
+      onRequestingPermission?.();
+      permission = await handle.requestPermission({ mode: "readwrite" });
+    }
+    return permission;
+  } catch {
+    return "denied";
+  }
+}
+
 export async function savePresetToSynthFolder({
   synth,
   packName,
   fileName,
   fileUrl,
+  onRequestingPermission,
 }: {
   synth: string;
   packName: string;
   fileName: string;
   fileUrl: string;
+  onRequestingPermission?: () => void;
 }): Promise<SavePresetToFolderResult> {
   if (!isFileSystemAccessSupported()) {
     return { saved: false, reason: "unsupported" };
@@ -319,6 +349,7 @@ export async function savePresetToSynthFolder({
       permission = await handle.queryPermission({ mode: "readwrite" });
     }
     if (permission !== "granted" && typeof handle.requestPermission === "function") {
+      onRequestingPermission?.();
       permission = await handle.requestPermission({ mode: "readwrite" });
     }
     if (permission !== "granted") {

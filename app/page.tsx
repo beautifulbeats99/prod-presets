@@ -22,6 +22,7 @@ import {
 } from "@/lib/plans";
 import {
   detectDesktopOS,
+  ensureSynthFolderPermission,
   getDefaultSynthPresetPath,
   isFileSystemAccessSupported,
   listSynthFolders,
@@ -2045,7 +2046,7 @@ export default function ProdPresetsMarketplace() {
   const copiedPathTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [synthFolderError, setSynthFolderError] = useState<string | null>(null);
   const [downloadToast, setDownloadToast] = useState<{
-    kind: "saved" | "reminder";
+    kind: "saved" | "reminder" | "permission";
     message: string;
     synth?: string;
   } | null>(null);
@@ -3765,7 +3766,7 @@ export default function ProdPresetsMarketplace() {
   };
 
   const showDownloadToast = useCallback(
-    (toast: { kind: "saved" | "reminder"; message: string; synth?: string }) => {
+    (toast: { kind: "saved" | "reminder" | "permission"; message: string; synth?: string }) => {
       if (downloadToastTimerRef.current) {
         clearTimeout(downloadToastTimerRef.current);
       }
@@ -3922,6 +3923,19 @@ export default function ProdPresetsMarketplace() {
       return false;
     }
 
+    let promptedForPermission = false;
+    const notifyBrowserPermissionPrompt = () => {
+      promptedForPermission = true;
+      showDownloadToast({
+        kind: "permission",
+        message: "Click 'Allow' in your browser to drop this preset into your folder.",
+      });
+    };
+
+    if (fsSupported && linkedSynthFolders[asset.engine]) {
+      await ensureSynthFolderPermission(asset.engine, notifyBrowserPermissionPrompt);
+    }
+
     const res = await fetch("/api/download", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -3934,6 +3948,7 @@ export default function ProdPresetsMarketplace() {
     });
     const data = await res.json();
     if (!data.url) {
+      if (promptedForPermission) setDownloadToast(null);
       alert(data.error || "Unable to download file");
       return false;
     }
@@ -3943,6 +3958,7 @@ export default function ProdPresetsMarketplace() {
       packName: asset.packTitle,
       fileName: asset.filename,
       fileUrl: data.url,
+      onRequestingPermission: notifyBrowserPermissionPrompt,
     });
 
     if (folderResult.saved) {
@@ -3951,6 +3967,10 @@ export default function ProdPresetsMarketplace() {
         message: `Saved to ${folderResult.path}`,
       });
       return true;
+    }
+
+    if (promptedForPermission) {
+      setDownloadToast(null);
     }
 
     window.location.href = data.url;
@@ -7802,6 +7822,13 @@ export default function ProdPresetsMarketplace() {
                   );
                 })}
               </div>
+
+              {fsSupported && (
+                <p className="text-[11px] text-zinc-400 leading-relaxed px-0.5">
+                  Your browser will ask to &apos;edit files&apos; in this folder—this only lets
+                  Virtual Presets save downloaded presets straight into your synth.
+                </p>
+              )}
 
               {synthFolderError && (
                 <div className="px-3 py-2 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
