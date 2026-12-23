@@ -5038,6 +5038,21 @@ export default function ProdPresetsMarketplace() {
                   </button>
                 );
               })}
+              {!user && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentModalNotice(null);
+                    setPaymentModalOpen(true);
+                  }}
+                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <UiIcon name="check" className="w-3.5 h-3.5 opacity-75" />
+                    <span>Pricing</span>
+                  </span>
+                </button>
+              )}
             </nav>
 
             <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
@@ -5154,6 +5169,27 @@ export default function ProdPresetsMarketplace() {
                 </button>
               );
             })}
+            {!user && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  const pricingEl = document.getElementById("pricing");
+                  if (activeTab === "Home" && pricingEl) {
+                    pricingEl.scrollIntoView({ behavior: "smooth", block: "start" });
+                  } else {
+                    setPaymentModalNotice(null);
+                    setPaymentModalOpen(true);
+                  }
+                }}
+                className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]"
+              >
+                <span className="flex items-center gap-2.5">
+                  <UiIcon name="check" className="w-3.5 h-3.5 opacity-75" />
+                  <span>Pricing</span>
+                </span>
+              </button>
+            )}
           </nav>
 
           <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
@@ -5285,6 +5321,24 @@ export default function ProdPresetsMarketplace() {
                       </button>
                     );
                   })}
+                  {!user && (
+                    <a
+                      href="#pricing"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        const pricingEl = document.getElementById("pricing");
+                        if (pricingEl) {
+                          pricingEl.scrollIntoView({ behavior: "smooth", block: "start" });
+                        } else {
+                          setPaymentModalNotice(null);
+                          setPaymentModalOpen(true);
+                        }
+                      }}
+                      className="px-4 py-2 rounded-xl text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap text-zinc-400 hover:text-white hover:bg-white/[0.04]"
+                    >
+                      <span>Pricing</span>
+                    </a>
+                  )}
                 </nav>
               </div>
             )}
@@ -6158,7 +6212,7 @@ export default function ProdPresetsMarketplace() {
               </section>
 
               {/* Section 4: Open Pricing / Buy Boxes Section */}
-              <section id="pricing" className="relative z-10 w-full space-y-8">
+              <section id="pricing" className="relative z-10 w-full space-y-8 scroll-mt-24">
                 <div className="max-w-2xl mx-auto text-center space-y-4">
                   <div className="space-y-2">
                     <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
