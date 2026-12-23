@@ -126,6 +126,7 @@ export function isFileSystemAccessSupported(): boolean {
   if (typeof window === "undefined") return false;
   const win = window as DirectoryPickerWindow;
   return (
+    "showDirectoryPicker" in window &&
     typeof win.showDirectoryPicker === "function" &&
     typeof window.indexedDB !== "undefined"
   );

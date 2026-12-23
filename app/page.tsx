@@ -5411,21 +5411,39 @@ export default function ProdPresetsMarketplace() {
                 <button
                   type="button"
                   onClick={() => {
+                    setFsSupported(isFileSystemAccessSupported());
                     setSynthFolderError(null);
                     setSynthFoldersModalOpen(true);
                   }}
-                  title="Link local synth folders for automatic preset saving"
+                  title={
+                    fsSupported
+                      ? "Link local synth folders for automatic preset saving"
+                      : "Direct synth folder syncing browser compatibility info"
+                  }
                   className={`px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-medium inline-flex items-center gap-1.5 border whitespace-nowrap transition-all ${
-                    linkedSynthCount > 0
+                    !fsSupported
+                      ? "bg-white/[0.03] border-white/[0.08] text-zinc-400 hover:text-zinc-200 hover:border-white/20"
+                      : linkedSynthCount > 0
                       ? "bg-blue-600/10 border-blue-500/35 text-cyan-300 hover:border-cyan-400/60 hover:bg-blue-600/15"
                       : "bg-white/[0.04] border-white/[0.08] text-zinc-300 hover:text-white hover:border-blue-500/60"
                   }`}
                 >
-                  <UiIcon name="folder" className="w-3.5 h-3.5 text-cyan-400" />
-                  <span className="hidden sm:inline">Synth Folders</span>
-                  {linkedSynthCount > 0 && (
+                  <UiIcon
+                    name="folder"
+                    className={`w-3.5 h-3.5 ${fsSupported ? "text-cyan-400" : "text-zinc-400"}`}
+                  />
+                  <span className="hidden sm:inline">Link Folders</span>
+                  {fsSupported && linkedSynthCount > 0 && (
                     <span className="px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px] font-mono font-bold leading-none">
                       {linkedSynthCount}
+                    </span>
+                  )}
+                  {!fsSupported && (
+                    <span
+                      aria-hidden="true"
+                      className="w-3.5 h-3.5 rounded-full border border-zinc-500/70 text-[9px] font-mono font-bold inline-flex items-center justify-center leading-none text-zinc-400"
+                    >
+                      i
                     </span>
                   )}
                 </button>
@@ -7701,152 +7719,165 @@ export default function ProdPresetsMarketplace() {
                 </button>
               </div>
 
-              <div className="px-3 py-2 rounded-xl border border-blue-500/20 bg-blue-950/20 text-[11px] text-zinc-300 leading-relaxed">
-                {desktopOs === "windows" ? (
-                  <>
-                    <span className="font-semibold text-cyan-300">Tip:</span> Click{" "}
-                    <span className="text-white font-medium">Copy Path</span>, click{" "}
-                    <span className="text-white font-medium">Link Folder</span>, then paste into
-                    the top folder address bar and press{" "}
-                    <span className="font-mono text-white">Enter</span>.
-                  </>
-                ) : (
-                  <>
-                    <span className="font-semibold text-cyan-300">Tip:</span> Click{" "}
-                    <span className="text-white font-medium">Copy Path</span>, click{" "}
-                    <span className="text-white font-medium">Link Folder</span>, then press{" "}
-                    <span className="font-mono text-white">⌘ + Shift + G</span> and paste to jump
-                    straight there.
-                  </>
-                )}
-              </div>
+              {!fsSupported ? (
+                <>
+                  <p className="text-sm text-zinc-300 leading-relaxed">
+                    Direct synth folder syncing requires Chrome or Edge on desktop. In this browser,
+                    presets will download to your normal Downloads folder—or switch to Chrome/Edge
+                    to drop them straight into your synths.
+                  </p>
 
-              {!fsSupported && (
-                <div className="p-3.5 rounded-xl border border-blue-500/25 bg-blue-950/20 text-xs text-zinc-300 leading-relaxed">
-                  Auto-saving to synth folders requires{" "}
-                  <strong className="text-white">Chrome, Edge, Brave, or Arc</strong>. Normal
-                  browser downloads still work automatically.
-                </div>
-              )}
-
-              <div className="space-y-2.5 max-h-[50vh] overflow-y-auto pr-0.5">
-                {catalogSynths.map((synth) => {
-                  const linked = linkedSynthFolders[synth];
-                  const isBusy = linkingSynth === synth;
-                  const defaultPath = getDefaultSynthPresetPath(synth, desktopOs);
-                  const isCopied = copiedPathSynth === synth;
-                  return (
-                    <div
-                      key={synth}
-                      className="p-3 rounded-xl border border-white/[0.08] bg-white/[0.025] space-y-2"
+                  <div className="flex justify-end pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSynthFoldersModalOpen(false);
+                        setSynthFolderError(null);
+                      }}
+                      className="px-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] hover:bg-white/[0.1] text-zinc-100 text-xs font-semibold transition-colors"
                     >
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-white truncate">{synth}</div>
-                          <div className="flex items-center gap-1.5 mt-0.5 text-[11px] truncate">
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                linked ? "bg-emerald-400" : "bg-zinc-600"
-                              }`}
-                            />
-                            <span
-                              className={
-                                linked
-                                  ? "font-mono text-emerald-300 truncate"
-                                  : "text-zinc-500 truncate"
-                              }
-                              title={linked ? linked.folderName : "Not linked"}
-                            >
-                              {linked ? linked.folderName : "Not linked"}
-                            </span>
-                          </div>
-                        </div>
+                      Got it
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="px-3 py-2 rounded-xl border border-blue-500/20 bg-blue-950/20 text-[11px] text-zinc-300 leading-relaxed">
+                    {desktopOs === "windows" ? (
+                      <>
+                        <span className="font-semibold text-cyan-300">Tip:</span> Click{" "}
+                        <span className="text-white font-medium">Copy Path</span>, click{" "}
+                        <span className="text-white font-medium">Link Folder</span>, then paste into
+                        the top folder address bar and press{" "}
+                        <span className="font-mono text-white">Enter</span>.
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-semibold text-cyan-300">Tip:</span> Click{" "}
+                        <span className="text-white font-medium">Copy Path</span>, click{" "}
+                        <span className="text-white font-medium">Link Folder</span>, then press{" "}
+                        <span className="font-mono text-white">⌘ + Shift + G</span> and paste to
+                        jump straight there.
+                      </>
+                    )}
+                  </div>
 
-                        {fsSupported && (
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {!linked && defaultPath && (
+                  <div className="space-y-2.5 max-h-[50vh] overflow-y-auto pr-0.5">
+                    {catalogSynths.map((synth) => {
+                      const linked = linkedSynthFolders[synth];
+                      const isBusy = linkingSynth === synth;
+                      const defaultPath = getDefaultSynthPresetPath(synth, desktopOs);
+                      const isCopied = copiedPathSynth === synth;
+                      return (
+                        <div
+                          key={synth}
+                          className="p-3 rounded-xl border border-white/[0.08] bg-white/[0.025] space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-white truncate">{synth}</div>
+                              <div className="flex items-center gap-1.5 mt-0.5 text-[11px] truncate">
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                    linked ? "bg-emerald-400" : "bg-zinc-600"
+                                  }`}
+                                />
+                                <span
+                                  className={
+                                    linked
+                                      ? "font-mono text-emerald-300 truncate"
+                                      : "text-zinc-500 truncate"
+                                  }
+                                  title={linked ? linked.folderName : "Not linked"}
+                                >
+                                  {linked ? linked.folderName : "Not linked"}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {!linked && defaultPath && (
+                                <button
+                                  type="button"
+                                  disabled={!!linkingSynth}
+                                  onClick={() => void handleCopySynthPath(synth, defaultPath)}
+                                  className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors disabled:opacity-50 ${
+                                    isCopied
+                                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                                      : "border-white/12 bg-white/[0.04] hover:bg-white/[0.09] hover:border-cyan-400/45 text-zinc-200"
+                                  }`}
+                                >
+                                  <UiIcon
+                                    name={isCopied ? "check" : "copy"}
+                                    className="w-3 h-3"
+                                  />
+                                  <span>{isCopied ? "Copied!" : "Copy Path"}</span>
+                                </button>
+                              )}
+
                               <button
                                 type="button"
                                 disabled={!!linkingSynth}
-                                onClick={() => void handleCopySynthPath(synth, defaultPath)}
-                                className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors disabled:opacity-50 ${
-                                  isCopied
-                                    ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                                    : "border-white/12 bg-white/[0.04] hover:bg-white/[0.09] hover:border-cyan-400/45 text-zinc-200"
+                                onClick={() => void handleLinkSynthFolder(synth)}
+                                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors disabled:opacity-50 ${
+                                  linked
+                                    ? "border border-white/12 bg-white/[0.04] hover:bg-white/[0.09] text-zinc-200"
+                                    : "bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
                                 }`}
                               >
-                                <UiIcon
-                                  name={isCopied ? "check" : "copy"}
-                                  className="w-3 h-3"
-                                />
-                                <span>{isCopied ? "Copied!" : "Copy Path"}</span>
+                                {isBusy ? "Selecting..." : linked ? "Change" : "Link Folder"}
                               </button>
-                            )}
 
-                            <button
-                              type="button"
-                              disabled={!!linkingSynth}
-                              onClick={() => void handleLinkSynthFolder(synth)}
-                              className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors disabled:opacity-50 ${
-                                linked
-                                  ? "border border-white/12 bg-white/[0.04] hover:bg-white/[0.09] text-zinc-200"
-                                  : "bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
-                              }`}
-                            >
-                              {isBusy ? "Selecting..." : linked ? "Change" : "Link Folder"}
-                            </button>
-
-                            {linked && (
-                              <button
-                                type="button"
-                                disabled={!!linkingSynth}
-                                onClick={() => void handleUnlinkSynthFolder(synth)}
-                                className="px-2.5 py-1.5 rounded-lg border border-white/10 text-[11px] font-medium text-zinc-400 hover:text-rose-300 hover:border-rose-500/40 disabled:opacity-50 transition-colors"
-                              >
-                                Unlink
-                              </button>
-                            )}
+                              {linked && (
+                                <button
+                                  type="button"
+                                  disabled={!!linkingSynth}
+                                  onClick={() => void handleUnlinkSynthFolder(synth)}
+                                  className="px-2.5 py-1.5 rounded-lg border border-white/10 text-[11px] font-medium text-zinc-400 hover:text-rose-300 hover:border-rose-500/40 disabled:opacity-50 transition-colors"
+                                >
+                                  Unlink
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        )}
-                      </div>
 
-                      {!linked && defaultPath && (
-                        <div
-                          title={defaultPath}
-                          className="px-2.5 py-1.5 rounded-lg bg-black/50 border border-white/[0.06] font-mono text-[10px] text-zinc-400 truncate select-all"
-                        >
-                          {defaultPath}
+                          {!linked && defaultPath && (
+                            <div
+                              title={defaultPath}
+                              className="px-2.5 py-1.5 rounded-lg bg-black/50 border border-white/[0.06] font-mono text-[10px] text-zinc-400 truncate select-all"
+                            >
+                              {defaultPath}
+                            </div>
+                          )}
                         </div>
-                      )}
+                      );
+                    })}
+                  </div>
+
+                  <p className="text-[11px] text-zinc-400 leading-relaxed px-0.5">
+                    Your browser will ask to &apos;edit files&apos; in this folder—this only lets
+                    Virtual Presets save downloaded presets straight into your synth.
+                  </p>
+
+                  {synthFolderError && (
+                    <div className="px-3 py-2 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+                      {synthFolderError}
                     </div>
-                  );
-                })}
-              </div>
+                  )}
 
-              {fsSupported && (
-                <p className="text-[11px] text-zinc-400 leading-relaxed px-0.5">
-                  Your browser will ask to &apos;edit files&apos; in this folder—this only lets
-                  Virtual Presets save downloaded presets straight into your synth.
-                </p>
+                  <button
+                    type="button"
+                    disabled={!!linkingSynth}
+                    onClick={() => {
+                      setSynthFoldersModalOpen(false);
+                      setSynthFolderError(null);
+                    }}
+                    className="w-full py-2.5 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-40 text-zinc-200 text-xs font-semibold transition-colors"
+                  >
+                    Done
+                  </button>
+                </>
               )}
-
-              {synthFolderError && (
-                <div className="px-3 py-2 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
-                  {synthFolderError}
-                </div>
-              )}
-
-              <button
-                type="button"
-                disabled={!!linkingSynth}
-                onClick={() => {
-                  setSynthFoldersModalOpen(false);
-                  setSynthFolderError(null);
-                }}
-                className="w-full py-2.5 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-40 text-zinc-200 text-xs font-semibold transition-colors"
-              >
-                Done
-              </button>
             </div>
           </div>
         </div>
