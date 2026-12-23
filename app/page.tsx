@@ -4824,15 +4824,40 @@ export default function ProdPresetsMarketplace() {
       `}</style>
 
       <div className={borderless ? "space-y-1.5" : "px-6 sm:px-8 space-y-1.5"}>
-        <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+        <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-white">
           NOT JUST RANDOM SOUNDS…
         </h2>
-        <p className="text-xs sm:text-sm text-zinc-400">
+        <p className="text-sm text-zinc-400">
           Each preset is hand crafted by experienced sound designers in the industry...
         </p>
       </div>
 
-      <div className="relative w-full overflow-hidden">
+      {/* Mobile: smooth horizontal snap-scroll carousel */}
+      <div className="flex md:hidden overflow-x-auto snap-x snap-mandatory gap-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {PRODUCER_STREAM_IMAGES.map((item) => (
+          <div
+            key={`mobile-${item.id}`}
+            className={`relative w-[78vw] max-w-[280px] aspect-square shrink-0 snap-start rounded-2xl overflow-hidden bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-lg ${
+              borderless ? "" : "border border-white/[0.08]"
+            }`}
+          >
+            {item.imageUrl ? (
+              <img
+                src={item.imageUrl}
+                alt={item.alt}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <span className="text-2xl font-extrabold tracking-tight text-white/90">
+                VP
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop: continuous horizontal marquee */}
+      <div className="hidden md:block relative w-full overflow-hidden">
         {!borderless && (
           <>
             <div className="pointer-events-none absolute inset-y-0 left-0 w-8 sm:w-14 bg-gradient-to-r from-[#0c0e13] to-transparent z-10" />
@@ -4879,13 +4904,13 @@ export default function ProdPresetsMarketplace() {
         onClick={() => {
           void handleTogglePlay(item);
         }}
-        className={`group flex items-center justify-between gap-3 sm:gap-4 px-3 py-2.5 rounded-xl transition-all cursor-pointer ${
+        className={`group flex items-center justify-between gap-2.5 md:gap-4 px-2.5 md:px-3 py-2.5 rounded-xl transition-all cursor-pointer ${
           isCurrent && showSynthDeck
             ? "bg-white/[0.06] ring-1 ring-blue-500/40"
             : "hover:bg-white/[0.035]"
         }`}
       >
-        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+        <div className="flex items-center gap-3 md:gap-3.5 min-w-0 flex-1">
           <div
             className={`relative w-10 h-10 rounded-lg bg-gradient-to-br ${item.coverGradient} flex items-center justify-center text-white shrink-0 shadow-sm overflow-hidden`}
           >
@@ -4988,7 +5013,7 @@ export default function ProdPresetsMarketplace() {
               e.stopPropagation();
               void handleUnlockAsset(item);
             }}
-            className={`px-3 py-2 text-xs shrink-0 md:flex-1 md:min-w-0 md:py-1.5 md:px-2.5 md:text-[11px] rounded-lg font-bold tracking-wide uppercase inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`px-2.5 py-1.5 text-[11px] shrink-0 md:flex-1 md:min-w-0 md:py-1.5 md:px-2.5 md:text-[11px] rounded-lg font-bold tracking-wide uppercase inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               isOwned
                 ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25"
                 : "bg-blue-600 hover:bg-blue-500 text-white shadow-xs"
@@ -6084,15 +6109,15 @@ export default function ProdPresetsMarketplace() {
           )}
 
           {activeTab === "Home" && !user && (
-            <div className="relative space-y-16 sm:space-y-20">
+            <div className="relative space-y-12 md:space-y-20">
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[1200px] max-w-[100vw] h-[540px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(37,99,235,0.22)_0%,rgba(6,182,212,0.1)_42%,rgba(9,9,11,0)_75%)] blur-2xl -z-0"
               />
 
               {/* Section 1: Open Centered Hero */}
-              <section className="relative z-10 w-full mx-auto text-center pt-10 sm:pt-16 space-y-6">
-                <h1 className="text-4xl leading-[1.1] text-balance md:text-[clamp(0.95rem,4.4vw,4.25rem)] md:leading-[1.08] md:text-wrap font-extrabold tracking-tight text-white">
+              <section className="relative z-10 w-full mx-auto text-center pt-8 pb-6 md:pt-16 md:pb-0 space-y-4 md:space-y-6">
+                <h1 className="text-3xl sm:text-4xl leading-tight text-balance md:text-[clamp(0.95rem,4.4vw,4.25rem)] md:leading-[1.08] md:text-wrap font-extrabold tracking-tight text-white">
                   <span className="md:whitespace-nowrap">The Best Presets In The Industry</span>{" "}
                   <br className="hidden md:inline" />
                   <span className="md:whitespace-nowrap">
@@ -6103,7 +6128,7 @@ export default function ProdPresetsMarketplace() {
                   </span>
                 </h1>
 
-                <p className="text-base leading-relaxed text-zinc-400 max-w-md mx-auto md:max-w-none md:text-[clamp(0.75rem,1.35vw,1.125rem)]">
+                <p className="text-sm sm:text-base leading-relaxed text-zinc-400 max-w-md mx-auto md:max-w-none md:text-[clamp(0.75rem,1.35vw,1.125rem)]">
                   <span className="md:whitespace-nowrap">
                     Stop wasting money on filler sounds in VST’s and Packs. Audition Analog Lab,
                   </span>{" "}
@@ -6114,16 +6139,16 @@ export default function ProdPresetsMarketplace() {
                   </span>
                 </p>
 
-                <div className="flex flex-col items-center justify-center gap-2.5 pt-2">
+                <div className="flex flex-col items-center justify-center gap-2.5 pt-1 md:pt-2">
                   <button
                     type="button"
                     onClick={() => navigateToPricingSection(true)}
-                    className="px-8 py-4 md:px-12 md:py-4 lg:px-14 lg:min-w-[280px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-base md:text-lg font-extrabold inline-flex items-center justify-center gap-2.5 shadow-xl shadow-blue-600/35 transition-all"
+                    className="w-full max-w-[280px] py-3.5 px-6 md:w-auto md:max-w-none md:px-12 md:py-4 lg:px-14 lg:min-w-[280px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-base md:text-lg font-extrabold inline-flex items-center justify-center gap-2.5 shadow-xl shadow-blue-600/35 transition-all"
                   >
                     <span>Try It For $1</span>
                     <UiIcon name="arrow-right" className="w-4 h-4 md:w-5 md:h-5" />
                   </button>
-                  <p className="text-xs sm:text-[13px] text-zinc-400">
+                  <p className="text-xs px-4 md:px-0 md:text-[13px] text-zinc-400">
                     7-day trial + {CHECKOUT_PLAN_META.trial.initialCredits} starter credits, then
                     $9.99/mo. Cancel in 1 click.
                   </p>
@@ -6132,13 +6157,13 @@ export default function ProdPresetsMarketplace() {
 
               {/* Section 2: Interactive Most Popular Presets Directly Under Hero */}
               <section className="relative z-10 w-full space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 px-1 pb-2">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 md:gap-3 px-1 pb-2">
                   <h2 className="text-lg sm:text-xl lg:text-2xl font-extrabold tracking-tight text-white leading-snug">
-                    <span className="bg-gradient-to-r from-cyan-300 to-blue-400 bg-clip-text text-transparent">
+                    <span className="block md:inline bg-gradient-to-r from-cyan-300 to-blue-400 bg-clip-text text-transparent">
                       Try It Right Now
                     </span>
-                    <span className="text-zinc-500 font-semibold mx-2">-</span>
-                    <span className="text-sm sm:text-base font-medium text-zinc-200">
+                    <span className="hidden md:inline text-zinc-500 font-semibold mx-2">-</span>
+                    <span className="block mt-1 md:inline md:mt-0 text-xs sm:text-sm md:text-base font-medium text-zinc-200 leading-relaxed">
                       Select a preset, connect your MIDI controller, type on your keyboard or build
                       a melody in the piano roll to hear how it sounds!
                     </span>
@@ -6176,12 +6201,12 @@ export default function ProdPresetsMarketplace() {
                       className="w-full h-full aspect-video object-cover bg-black"
                     />
                   ) : (
-                    <div className="relative aspect-video lg:aspect-auto lg:min-h-[460px] flex-1 w-full bg-gradient-to-br from-[#13192b] via-[#0d111c] to-[#08090d] p-5 sm:p-8 flex flex-col justify-between">
-                      <div className="flex items-center justify-between">
-                        <span className="px-3 py-1 rounded-md bg-blue-600/20 border border-blue-500/35 text-blue-300 text-[10px] sm:text-[11px] font-mono uppercase tracking-wider font-bold">
+                    <div className="relative aspect-video lg:aspect-auto lg:min-h-[460px] flex-1 w-full bg-gradient-to-br from-[#13192b] via-[#0d111c] to-[#08090d] p-4 md:p-8 flex flex-col justify-between gap-3 md:gap-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="px-2.5 md:px-3 py-1 rounded-md bg-blue-600/20 border border-blue-500/35 text-blue-300 text-[10px] sm:text-[11px] font-mono uppercase tracking-wider font-bold whitespace-nowrap">
                           35s Studio Demo
                         </span>
-                        <span className="text-[10px] sm:text-xs font-mono text-zinc-400">
+                        <span className="text-[10px] sm:text-xs font-mono text-zinc-400 whitespace-nowrap">
                           Analog Lab • Serum • Vital
                         </span>
                       </div>
@@ -6195,16 +6220,16 @@ export default function ProdPresetsMarketplace() {
                               void handleTogglePlay(popularHomeAssets[0]);
                             }
                           }}
-                          className="group my-auto mx-auto flex flex-col items-center gap-3.5 text-center"
+                          className="group my-auto mx-auto flex flex-col items-center gap-2.5 md:gap-3.5 text-center px-2"
                         >
-                          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-blue-600 group-hover:bg-blue-500 group-hover:scale-105 text-white flex items-center justify-center shadow-xl shadow-blue-600/40 transition-all">
-                            <UiIcon name="play" className="w-6 h-6 sm:w-7 sm:h-7 ml-0.5" />
+                          <div className="w-14 h-14 md:w-20 md:h-20 rounded-full bg-blue-600 group-hover:bg-blue-500 group-hover:scale-105 text-white flex items-center justify-center shadow-xl shadow-blue-600/40 transition-all">
+                            <UiIcon name="play" className="w-5 h-5 md:w-7 md:h-7 ml-0.5" />
                           </div>
                           <div>
-                            <div className="text-sm sm:text-base font-bold text-white">
+                            <div className="text-base font-bold text-white leading-snug">
                               See &amp; Hear Virtual Presets in Action
                             </div>
-                            <div className="text-xs text-zinc-400 mt-1">
+                            <div className="text-xs text-zinc-400 mt-0.5 md:mt-1">
                               Tap to preview live sound + MIDI workflow
                             </div>
                           </div>
@@ -6244,19 +6269,22 @@ export default function ProdPresetsMarketplace() {
                         </div>
                       )}
 
-                      <div className="flex items-center justify-between text-[10px] sm:text-xs font-mono text-zinc-400 border-t border-white/[0.07] pt-3">
-                        <span className="inline-flex items-center gap-1.5">
-                          <UiIcon name="monitor" className="w-3.5 h-3.5" />
-                          <span>Full MIDI + Piano Roll on Desktop</span>
+                      <div className="flex items-center justify-between gap-2 text-[11px] md:text-xs font-mono text-zinc-400 border-t border-white/[0.07] pt-2.5 md:pt-3">
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap min-w-0">
+                          <UiIcon name="monitor" className="w-3.5 h-3.5 shrink-0" />
+                          <span className="md:hidden">MIDI + Piano Roll (Desktop)</span>
+                          <span className="hidden md:inline">Full MIDI + Piano Roll on Desktop</span>
                         </span>
-                        <span className="text-blue-400">2 Credits / Preset</span>
+                        <span className="text-blue-400 whitespace-nowrap shrink-0">
+                          2 Credits / Preset
+                        </span>
                       </div>
                     </div>
                   )}
                 </div>
 
                 {/* 3-Step How It Works Column (Right of Video on Desktop, Stacked on Mobile) */}
-                <div className="lg:col-span-3 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-1 gap-3.5 sm:gap-4 h-full">
+                <div className="lg:col-span-3 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-1 gap-3 md:gap-4 h-full">
                   {[
                     {
                       step: "01",
@@ -6276,7 +6304,7 @@ export default function ProdPresetsMarketplace() {
                   ].map((card) => (
                     <div
                       key={card.step}
-                      className="h-full flex flex-col justify-center rounded-2xl p-5 space-y-1.5 bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] transition-colors"
+                      className="h-full flex flex-col justify-center rounded-2xl p-4 md:p-5 space-y-1.5 bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] transition-colors"
                     >
                       <span className="self-start inline-block px-2 py-0.5 rounded bg-blue-500/15 text-blue-400 font-mono text-[11px] font-bold">
                         STEP {card.step}
@@ -6336,8 +6364,8 @@ export default function ProdPresetsMarketplace() {
                     const beginnerPlan: CheckoutPlan =
                       billingInterval === "yearly" ? "beginner_yearly" : "beginner_monthly";
                     return (
-                      <div className="h-full rounded-2xl border border-white/10 bg-[#0d0f14] p-6 sm:p-7 flex flex-col justify-between space-y-6">
-                        <div className="space-y-3">
+                      <div className="h-full rounded-2xl border border-white/10 bg-[#0d0f14] p-5 md:p-7 flex flex-col justify-between space-y-4 md:space-y-6">
+                        <div className="space-y-2.5 md:space-y-3">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-bold uppercase tracking-wider text-zinc-300">
                               Beginner
@@ -6359,11 +6387,11 @@ export default function ProdPresetsMarketplace() {
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-zinc-400">
+                          <p className="text-xs text-zinc-400 leading-relaxed">
                             <strong className="text-white">60 credits every month</strong> (30
                             presets) to build your go-to sound palette across every synth.
                           </p>
-                          <ul className="space-y-2 text-xs text-zinc-300 pt-3 border-t border-white/10">
+                          <ul className="space-y-1.5 md:space-y-2 text-xs sm:text-sm md:text-xs text-zinc-300 pt-2.5 md:pt-3 border-t border-white/10">
                             <li className="flex items-center gap-2">
                               <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
                               <span>60 credits/month (30 presets)</span>
@@ -6404,12 +6432,12 @@ export default function ProdPresetsMarketplace() {
                     const proPlan: CheckoutPlan =
                       billingInterval === "yearly" ? "pro_yearly" : "pro_monthly";
                     return (
-                      <div className="relative h-full rounded-2xl border-2 border-blue-500 bg-gradient-to-b from-blue-600/15 to-[#0d0f14] p-6 sm:p-7 flex flex-col justify-between space-y-6 shadow-xl shadow-blue-600/10">
-                        <span className="absolute -top-3 right-5 px-3 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold uppercase tracking-wider">
+                      <div className="relative h-full rounded-2xl border-2 border-blue-500 bg-gradient-to-b from-blue-600/15 to-[#0d0f14] p-5 pt-6 md:p-7 flex flex-col justify-between space-y-4 md:space-y-6 shadow-xl shadow-blue-600/10">
+                        <span className="absolute -top-3 left-1/2 -translate-x-1/2 md:left-auto md:translate-x-0 md:right-5 px-3 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold uppercase tracking-wider whitespace-nowrap">
                           Most Popular • 2× Credits
                         </span>
 
-                        <div className="space-y-3">
+                        <div className="space-y-2.5 md:space-y-3">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-bold uppercase tracking-wider text-blue-300">
                               Pro
@@ -6431,11 +6459,11 @@ export default function ProdPresetsMarketplace() {
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-zinc-300">
+                          <p className="text-xs text-zinc-300 leading-relaxed">
                             <strong className="text-white">120 credits every month</strong> (60
                             presets) for daily producers who want double the monthly downloads.
                           </p>
-                          <ul className="space-y-2 text-xs text-zinc-200 pt-3 border-t border-white/10">
+                          <ul className="space-y-1.5 md:space-y-2 text-xs sm:text-sm md:text-xs text-zinc-200 pt-2.5 md:pt-3 border-t border-white/10">
                             <li className="flex items-center gap-2">
                               <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
                               <span>120 credits/month (60 presets) — double Beginner credits</span>
@@ -6475,7 +6503,7 @@ export default function ProdPresetsMarketplace() {
                 {/* $1 7-Day Trial CTA (hidden if logged-in user already used trial) */}
                 {!(user && hasUsedTrial) && (
                   <div
-                    className={`rounded-2xl border bg-gradient-to-r from-cyan-500/10 via-[#0d111a] to-blue-600/10 p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all duration-300 ${
+                    className={`rounded-2xl border bg-gradient-to-r from-cyan-500/10 via-[#0d111a] to-blue-600/10 p-5 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all duration-300 ${
                       trialCardHighlighted
                         ? "border-cyan-400 ring-2 ring-cyan-400/50 shadow-[0_0_40px_-8px_rgba(34,211,238,0.45)]"
                         : "border-cyan-500/30"
@@ -6485,7 +6513,7 @@ export default function ProdPresetsMarketplace() {
                       <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-mono uppercase tracking-wider font-bold">
                         $1 7-Day Trial • Instant Access
                       </div>
-                      <h3 className="text-base sm:text-lg font-extrabold text-white">
+                      <h3 className="text-lg font-extrabold text-white">
                         Try Virtual Presets for 7 Days for just $1
                       </h3>
                       <p className="text-xs text-zinc-300 leading-relaxed max-w-2xl">
@@ -6528,9 +6556,9 @@ export default function ProdPresetsMarketplace() {
               </section>
 
               {/* Section 5: Compact 4-Question FAQ Accordion */}
-              <section aria-label="Frequently Asked Questions" className="relative z-10 w-full max-w-4xl mx-auto space-y-6">
+              <section aria-label="Frequently Asked Questions" className="relative z-10 w-full max-w-4xl mx-auto space-y-5 md:space-y-6">
                 <div className="text-center space-y-1.5">
-                  <h2 className="text-xl sm:text-3xl font-extrabold tracking-tight text-white">
+                  <h2 className="text-2xl md:text-3xl font-extrabold tracking-tight text-white">
                     Frequently Asked Questions
                   </h2>
                   <p className="text-xs sm:text-sm text-zinc-400">
@@ -6571,9 +6599,9 @@ export default function ProdPresetsMarketplace() {
                           type="button"
                           aria-expanded={isOpen}
                           onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                          className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left"
+                          className="w-full px-4 py-3.5 md:px-5 md:py-4 flex items-center justify-between gap-4 text-left"
                         >
-                          <span className="text-sm sm:text-[15px] font-bold text-white">
+                          <span className="text-sm md:text-[15px] font-bold text-white">
                             {item.q}
                           </span>
                           <UiIcon
@@ -6584,7 +6612,7 @@ export default function ProdPresetsMarketplace() {
                           />
                         </button>
                         {isOpen && (
-                          <div className="px-5 pb-4 text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                          <div className="px-4 pb-3.5 md:px-5 md:pb-4 text-xs sm:text-sm text-zinc-400 leading-relaxed">
                             {item.a}
                           </div>
                         )}
@@ -6755,7 +6783,7 @@ export default function ProdPresetsMarketplace() {
           )}
 
           {/* Clean Legal & Support Footer */}
-          <div className="relative z-10 pt-8 border-t border-white/[0.07] flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-zinc-500">
+          <div className="relative z-10 pt-8 pb-12 md:pb-0 border-t border-white/[0.07] flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-zinc-500">
             <div>© {new Date().getFullYear()} Virtual Presets. All rights reserved.</div>
             <div className="flex flex-wrap items-center justify-center gap-4">
               <Link href="/license" className="hover:text-zinc-200 transition-colors">
