@@ -77,7 +77,9 @@ export async function POST(req: Request) {
       kind: "membership_subscription",
       tokenHash: data.properties.hashed_token,
       email,
-      plan: session.metadata?.plan || "monthly",
+      plan: session.metadata?.plan || "beginner_monthly",
+      amountTotal:
+        typeof session.amount_total === "number" ? session.amount_total / 100 : undefined,
     });
   } catch (err) {
     console.error("Checkout claim error:", err);

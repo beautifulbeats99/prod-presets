@@ -11,6 +11,16 @@ import {
   slugifyPackTitle,
 } from "@/lib/packSlug";
 import {
+  CHECKOUT_PLAN_META,
+  formatSubscriptionPlanBadge,
+  formatSubscriptionPlanLabel,
+  isProfileSubscriptionPlan,
+  normalizeCheckoutPlan,
+  type BillingInterval,
+  type CheckoutPlan,
+  type ProfileSubscriptionPlan,
+} from "@/lib/plans";
+import {
   detectDesktopOS,
   getDefaultSynthPresetPath,
   isFileSystemAccessSupported,
@@ -46,13 +56,12 @@ function trackPixelEvent(
 type TabType = "Home" | "Presets" | "Packs" | "My Library";
 type SynthEngine = "All" | "Analog Lab" | "Serum" | "Vital";
 type PresetSortMode = "newest" | "for_you" | "popular";
-type SubscriptionPlan = "monthly" | "annual";
 type PianoRollToolMode = "pointer" | "pencil";
 type LegalDocType = "terms" | "privacy" | "license" | "refund" | null;
 type PendingPostAuthAction =
-  | { kind: "subscription"; plan: SubscriptionPlan }
+  | { kind: "subscription"; plan: CheckoutPlan }
   | { kind: "topup" }
-  | { kind: "payment_modal"; plan: SubscriptionPlan };
+  | { kind: "payment_modal"; plan: CheckoutPlan };
 
 const PENDING_POST_AUTH_KEY = "vp_pending_post_auth_action";
 
@@ -2011,7 +2020,8 @@ export default function ProdPresetsMarketplace() {
 
   const [credits, setCredits] = useState<number>(0);
   const [subscriptionStatus, setSubscriptionStatus] = useState<string>("inactive");
-  const [subscriptionPlan, setSubscriptionPlan] = useState<SubscriptionPlan | null>(null);
+  const [subscriptionPlan, setSubscriptionPlan] = useState<ProfileSubscriptionPlan | null>(null);
+  const [hasUsedTrial, setHasUsedTrial] = useState<boolean>(false);
   const [currentPeriodEnd, setCurrentPeriodEnd] = useState<string | null>(null);
   const [ownedIds, setOwnedIds] = useState<string[]>([]);
   const [extrasOwnedIds, setExtrasOwnedIds] = useState<string[]>([]);
@@ -2045,7 +2055,8 @@ export default function ProdPresetsMarketplace() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [paymentModalNotice, setPaymentModalNotice] = useState<string | null>(null);
-  const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan>("annual");
+  const [billingInterval, setBillingInterval] = useState<BillingInterval>("monthly");
+  const [selectedPlan, setSelectedPlan] = useState<CheckoutPlan>("pro_monthly");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [topupLoading, setTopupLoading] = useState(false);
   const [portalLoading, setPortalLoading] = useState(false);
@@ -2757,11 +2768,7 @@ export default function ProdPresetsMarketplace() {
   const loadUserWallet = useCallback(
     async (userId: string) => {
       const [{ data: profile }, { data: unlockRows }] = await Promise.all([
-        supabase
-          .from("profiles")
-          .select("credits, subscription_status, subscription_plan, current_period_end")
-          .eq("id", userId)
-          .single(),
+        supabase.from("profiles").select("*").eq("id", userId).single(),
         supabase
           .from("unlocks")
           .select("*")
@@ -2770,22 +2777,31 @@ export default function ProdPresetsMarketplace() {
       ]);
 
       if (profile) {
-        const nextCredits = profile.credits ?? 0;
+        const typedProfile = profile as {
+          credits?: number | null;
+          subscription_status?: string | null;
+          subscription_plan?: string | null;
+          current_period_end?: string | null;
+          has_used_trial?: boolean | null;
+        };
+        const nextCredits = typedProfile.credits ?? 0;
         setCredits(nextCredits);
         if (nextCredits > 6) {
           setLowBalanceDismissed(false);
         }
-        setSubscriptionStatus(profile.subscription_status || "inactive");
+        setSubscriptionStatus(typedProfile.subscription_status || "inactive");
         setSubscriptionPlan(
-          profile.subscription_plan === "monthly" || profile.subscription_plan === "annual"
-            ? profile.subscription_plan
+          isProfileSubscriptionPlan(typedProfile.subscription_plan)
+            ? typedProfile.subscription_plan
             : null
         );
-        setCurrentPeriodEnd(profile.current_period_end ?? null);
+        setHasUsedTrial(Boolean(typedProfile.has_used_trial));
+        setCurrentPeriodEnd(typedProfile.current_period_end ?? null);
       } else {
         setCredits(0);
         setSubscriptionStatus("inactive");
         setSubscriptionPlan(null);
+        setHasUsedTrial(false);
         setCurrentPeriodEnd(null);
       }
       if (unlockRows) {
@@ -2847,13 +2863,15 @@ export default function ProdPresetsMarketplace() {
       const raw = window.sessionStorage.getItem(PENDING_POST_AUTH_KEY);
       if (!raw) return null;
       window.sessionStorage.removeItem(PENDING_POST_AUTH_KEY);
-      const parsed = JSON.parse(raw) as Partial<PendingPostAuthAction>;
+      const parsed = JSON.parse(raw) as { kind?: unknown; plan?: unknown };
       if (parsed.kind === "topup") return { kind: "topup" };
-      if (
-        (parsed.kind === "subscription" || parsed.kind === "payment_modal") &&
-        (parsed.plan === "monthly" || parsed.plan === "annual")
-      ) {
-        return { kind: parsed.kind, plan: parsed.plan };
+      if (parsed.kind === "subscription" || parsed.kind === "payment_modal") {
+        const normalizedPlan = normalizeCheckoutPlan(
+          typeof parsed.plan === "string" ? parsed.plan : null
+        );
+        if (normalizedPlan) {
+          return { kind: parsed.kind, plan: normalizedPlan };
+        }
       }
       return null;
     } catch {
@@ -2886,6 +2904,7 @@ export default function ProdPresetsMarketplace() {
         setCredits(0);
         setSubscriptionStatus("inactive");
         setSubscriptionPlan(null);
+        setHasUsedTrial(false);
         setCurrentPeriodEnd(null);
         setOwnedIds([]);
         setExtrasOwnedIds([]);
@@ -2958,15 +2977,20 @@ export default function ProdPresetsMarketplace() {
 
             if (!data.tokenHash) return;
 
+            const claimedPlan =
+              normalizeCheckoutPlan(data.plan) ?? "beginner_monthly";
+            const claimedMeta = CHECKOUT_PLAN_META[claimedPlan];
+            const claimedValue =
+              typeof data.amountTotal === "number"
+                ? data.amountTotal
+                : claimedMeta.priceUsd;
+
             trackPixelEvent(
               "Purchase",
               {
                 currency: "USD",
-                value: data.plan === "annual" ? 89.99 : 9.99,
-                content_name:
-                  data.plan === "annual"
-                    ? "Virtual Presets Annual Membership"
-                    : "Virtual Presets Monthly Membership",
+                value: claimedValue,
+                content_name: claimedMeta.contentName,
               },
               sessionId
             );
@@ -3970,17 +3994,24 @@ export default function ProdPresetsMarketplace() {
     }
   };
 
-  const handleStartSubscription = async (planOverride?: SubscriptionPlan) => {
+  const handleStartSubscription = async (planOverride?: CheckoutPlan) => {
     const planToStart = planOverride ?? selectedPlan;
     if (planOverride) setSelectedPlan(planOverride);
 
+    if (planToStart === "trial" && user && hasUsedTrial) {
+      const msg =
+        "You have already used the $1 7-day trial. Please select a Beginner or Pro plan to continue.";
+      setPaymentModalNotice(msg);
+      alert(msg);
+      return;
+    }
+
+    const planMeta = CHECKOUT_PLAN_META[planToStart];
+
     trackPixelEvent("InitiateCheckout", {
       currency: "USD",
-      value: planToStart === "annual" ? 89.99 : 9.99,
-      content_name:
-        planToStart === "annual"
-          ? "Virtual Presets Annual Membership"
-          : "Virtual Presets Monthly Membership",
+      value: planMeta.priceUsd,
+      content_name: planMeta.contentName,
     });
 
     setCheckoutLoading(true);
@@ -3992,7 +4023,9 @@ export default function ProdPresetsMarketplace() {
       });
       const data = await res.json();
       if (!res.ok) {
-        alert(data.error || "Unable to start subscription checkout");
+        const errMsg = data.error || "Unable to start subscription checkout";
+        setPaymentModalNotice(errMsg);
+        alert(errMsg);
         setCheckoutLoading(false);
         return;
       }
@@ -4107,15 +4140,27 @@ export default function ProdPresetsMarketplace() {
       }
 
       if (pending.kind === "subscription") {
-        setSelectedPlan(pending.plan);
+        const normalizedPlan = normalizeCheckoutPlan(pending.plan) ?? "pro_monthly";
+        if (normalizedPlan === "beginner_yearly" || normalizedPlan === "pro_yearly") {
+          setBillingInterval("yearly");
+        } else if (normalizedPlan === "beginner_monthly" || normalizedPlan === "pro_monthly") {
+          setBillingInterval("monthly");
+        }
+        setSelectedPlan(normalizedPlan);
         if (!isSubscribed) {
-          void handleStartSubscriptionRef.current(pending.plan);
+          void handleStartSubscriptionRef.current(normalizedPlan);
         }
         return;
       }
 
       if (pending.kind === "payment_modal") {
-        setSelectedPlan(pending.plan);
+        const normalizedPlan = normalizeCheckoutPlan(pending.plan) ?? "pro_monthly";
+        if (normalizedPlan === "beginner_yearly" || normalizedPlan === "pro_yearly") {
+          setBillingInterval("yearly");
+        } else if (normalizedPlan === "beginner_monthly" || normalizedPlan === "pro_monthly") {
+          setBillingInterval("monthly");
+        }
+        setSelectedPlan(normalizedPlan);
         if (!isSubscribed) {
           if (credits <= 0) {
             setPaymentModalNotice(
@@ -5447,7 +5492,7 @@ export default function ProdPresetsMarketplace() {
                   {checkoutBanner.type === "success"
                     ? checkoutBanner.isTopup
                       ? "50 top-up credits added to your wallet!"
-                      : "Membership active! Your credits and 10 bonus credits have been added to your wallet."
+                      : "Membership active! Your credits have been added to your wallet."
                     : "Checkout canceled — no charges were made."}
                 </span>
               </span>
@@ -5933,7 +5978,7 @@ export default function ProdPresetsMarketplace() {
                     }}
                     className="px-7 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold inline-flex items-center gap-2 shadow-lg shadow-blue-600/30 transition-all"
                   >
-                    <span>Claim 10 Bonus Credits</span>
+                    <span>Start 7-Day Trial for $1</span>
                     <UiIcon name="arrow-right" className="w-4 h-4" />
                   </button>
                 </div>
@@ -6114,118 +6159,221 @@ export default function ProdPresetsMarketplace() {
 
               {/* Section 4: Open Pricing / Buy Boxes Section */}
               <section id="pricing" className="relative z-10 w-full space-y-8">
-                <div className="max-w-2xl mx-auto text-center space-y-2">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-mono uppercase tracking-wider font-bold">
-                    Get 10 bonus credits your first month
+                <div className="max-w-2xl mx-auto text-center space-y-4">
+                  <div className="space-y-2">
+                    <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
+                      Simple Producer Membership
+                    </h2>
+                    <p className="text-xs sm:text-sm text-zinc-400">
+                      Unlock any preset for 2 credits. MIDI, Piano Roll, and Synth Folder auto-save
+                      are included on every plan—cancel or switch anytime.
+                    </p>
                   </div>
-                  <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
-                    Simple Producer Membership
-                  </h2>
-                  <p className="text-xs sm:text-sm text-zinc-400">
-                    Unlock any preset for 2 credits. Unused credits roll over while active, and you
-                    can switch plans or cancel anytime in 1 click.
-                  </p>
-                </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  {/* Monthly Plan Card */}
-                  <div className="rounded-2xl border border-white/10 bg-[#0d0f14] p-6 sm:p-7 flex flex-col justify-between space-y-5">
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                          Monthly Plan
-                        </span>
-                        <span className="px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-300 text-[10px] font-mono font-bold">
-                          +10 BONUS CREDITS
-                        </span>
-                      </div>
-                      <div className="text-3xl font-extrabold">
-                        $9.99<span className="text-sm font-medium opacity-60">/month</span>
-                      </div>
-                      <p className="text-xs text-zinc-400">
-                        <strong className="text-white">50 credits every month</strong> (25 presets).
-                        Get 10 bonus credits your first month.
-                      </p>
-                      <ul className="space-y-1.5 text-xs text-zinc-300 pt-2 border-t border-white/10">
-                        <li className="flex items-center gap-1.5">
-                          <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>50 credits/month (25 presets) + 10 bonus credits Month 1</span>
-                        </li>
-                        <li className="flex items-center gap-1.5">
-                          <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>Unused credits roll over automatically</span>
-                        </li>
-                        <li className="flex items-center gap-1.5">
-                          <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>100% royalty-free</span>
-                        </li>
-                      </ul>
-                    </div>
-
+                  {/* Monthly / Yearly Toggle */}
+                  <div className="inline-flex items-center p-1 rounded-xl border border-white/10 bg-[#0d0f14]">
                     <button
-                      onClick={() => void handleStartSubscription("monthly")}
-                      disabled={checkoutLoading}
-                      className="w-full py-3 rounded-xl border border-blue-500/50 bg-blue-600/15 hover:bg-blue-600 hover:text-white text-blue-300 text-xs sm:text-sm font-bold uppercase transition-colors"
+                      type="button"
+                      onClick={() => setBillingInterval("monthly")}
+                      className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+                        billingInterval === "monthly"
+                          ? "bg-white/[0.1] text-white shadow-xs"
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
                     >
-                      {checkoutLoading && selectedPlan === "monthly"
-                        ? "Redirecting..."
-                        : "Start Monthly • $9.99/mo"}
+                      Monthly
                     </button>
-                  </div>
-
-                  {/* Annual Plan Card */}
-                  <div className="relative rounded-2xl border-2 border-blue-500 bg-gradient-to-b from-blue-600/15 to-[#0d0f14] p-6 sm:p-7 flex flex-col justify-between space-y-5 shadow-xl shadow-blue-600/10">
-                    <span className="absolute -top-3 right-5 px-3 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold uppercase tracking-wider">
-                      Best Value • Save 25%
-                    </span>
-
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold uppercase tracking-wider text-blue-300">
-                          Annual Plan
-                        </span>
-                        <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-bold">
-                          +10 BONUS CREDITS
-                        </span>
-                      </div>
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-3xl font-extrabold">$89.99</span>
-                        <span className="text-sm font-medium opacity-60">/year</span>
-                        <span className="text-xs font-semibold text-emerald-400">
-                          (~$7.50/mo)
-                        </span>
-                      </div>
-                      <p className="text-xs text-zinc-300">
-                        <strong className="text-white">600 credits every year</strong> (300
-                        presets). Get 10 bonus credits your first month.
-                      </p>
-                      <ul className="space-y-1.5 text-xs text-zinc-200 pt-2 border-t border-white/10">
-                        <li className="flex items-center gap-1.5">
-                          <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>600 credits/year (300 presets) + 10 bonus credits Month 1</span>
-                        </li>
-                        <li className="flex items-center gap-1.5">
-                          <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>Unused credits roll over automatically</span>
-                        </li>
-                        <li className="flex items-center gap-1.5">
-                          <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>100% royalty-free</span>
-                        </li>
-                      </ul>
-                    </div>
-
                     <button
-                      onClick={() => void handleStartSubscription("annual")}
-                      disabled={checkoutLoading}
-                      className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold uppercase shadow-lg shadow-blue-600/30 transition-colors"
+                      type="button"
+                      onClick={() => setBillingInterval("yearly")}
+                      className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-all ${
+                        billingInterval === "yearly"
+                          ? "bg-white/[0.1] text-white shadow-xs"
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
                     >
-                      {checkoutLoading && selectedPlan === "annual"
-                        ? "Redirecting..."
-                        : "Start Annual • $89.99/yr"}
+                      <span>Yearly</span>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/35 text-emerald-300 text-[10px] font-mono font-bold uppercase tracking-wider">
+                        2 months free
+                      </span>
                     </button>
                   </div>
                 </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
+                  {/* Beginner Plan Card */}
+                  {(() => {
+                    const beginnerPlan: CheckoutPlan =
+                      billingInterval === "yearly" ? "beginner_yearly" : "beginner_monthly";
+                    return (
+                      <div className="h-full rounded-2xl border border-white/10 bg-[#0d0f14] p-6 sm:p-7 flex flex-col justify-between space-y-6">
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+                              Beginner
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-md bg-white/[0.06] text-zinc-300 text-[10px] font-mono font-bold uppercase">
+                              60 Credits / Mo
+                            </span>
+                          </div>
+                          <div className="flex items-baseline gap-2 flex-wrap">
+                            <span className="text-3xl font-extrabold text-white">
+                              {billingInterval === "yearly" ? "$99.90" : "$9.99"}
+                            </span>
+                            <span className="text-sm font-medium opacity-60">
+                              {billingInterval === "yearly" ? "/year" : "/month"}
+                            </span>
+                            {billingInterval === "yearly" && (
+                              <span className="text-xs font-semibold text-emerald-400">
+                                (~$8.33/mo • 2 months free)
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-zinc-400">
+                            <strong className="text-white">60 credits every month</strong> (30
+                            presets) to build your go-to sound palette across every synth.
+                          </p>
+                          <ul className="space-y-2 text-xs text-zinc-300 pt-3 border-t border-white/10">
+                            <li className="flex items-center gap-2">
+                              <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>60 credits/month (30 presets)</span>
+                            </li>
+                            <li className="flex items-center gap-2">
+                              <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>Live MIDI keyboard, Piano Roll &amp; Link Folders included</span>
+                            </li>
+                            <li className="flex items-center gap-2">
+                              <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>Unused credits roll over while active</span>
+                            </li>
+                            <li className="flex items-center gap-2">
+                              <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>100% royalty-free commercial release license</span>
+                            </li>
+                          </ul>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleStartSubscription(beginnerPlan)}
+                          disabled={checkoutLoading}
+                          className="w-full py-3 rounded-xl border border-blue-500/50 bg-blue-600/15 hover:bg-blue-600 hover:text-white disabled:opacity-50 text-blue-300 text-xs sm:text-sm font-bold uppercase transition-colors"
+                        >
+                          {checkoutLoading && selectedPlan === beginnerPlan
+                            ? "Redirecting..."
+                            : billingInterval === "yearly"
+                            ? "Start Beginner • $99.90/yr"
+                            : "Start Beginner • $9.99/mo"}
+                        </button>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Pro Plan Card */}
+                  {(() => {
+                    const proPlan: CheckoutPlan =
+                      billingInterval === "yearly" ? "pro_yearly" : "pro_monthly";
+                    return (
+                      <div className="relative h-full rounded-2xl border-2 border-blue-500 bg-gradient-to-b from-blue-600/15 to-[#0d0f14] p-6 sm:p-7 flex flex-col justify-between space-y-6 shadow-xl shadow-blue-600/10">
+                        <span className="absolute -top-3 right-5 px-3 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold uppercase tracking-wider">
+                          Most Popular • 2× Credits
+                        </span>
+
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold uppercase tracking-wider text-blue-300">
+                              Pro
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-md bg-blue-500/20 text-cyan-300 text-[10px] font-mono font-bold uppercase">
+                              120 Credits / Mo
+                            </span>
+                          </div>
+                          <div className="flex items-baseline gap-2 flex-wrap">
+                            <span className="text-3xl font-extrabold text-white">
+                              {billingInterval === "yearly" ? "$149.90" : "$14.99"}
+                            </span>
+                            <span className="text-sm font-medium opacity-60">
+                              {billingInterval === "yearly" ? "/year" : "/month"}
+                            </span>
+                            {billingInterval === "yearly" && (
+                              <span className="text-xs font-semibold text-emerald-400">
+                                (~$12.49/mo • 2 months free)
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-zinc-300">
+                            <strong className="text-white">120 credits every month</strong> (60
+                            presets) for daily producers who want double the monthly downloads.
+                          </p>
+                          <ul className="space-y-2 text-xs text-zinc-200 pt-3 border-t border-white/10">
+                            <li className="flex items-center gap-2">
+                              <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>120 credits/month (60 presets) — double Beginner credits</span>
+                            </li>
+                            <li className="flex items-center gap-2">
+                              <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>Live MIDI keyboard, Piano Roll &amp; Link Folders included</span>
+                            </li>
+                            <li className="flex items-center gap-2">
+                              <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>Unused credits roll over while active</span>
+                            </li>
+                            <li className="flex items-center gap-2">
+                              <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>100% royalty-free commercial release license</span>
+                            </li>
+                          </ul>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleStartSubscription(proPlan)}
+                          disabled={checkoutLoading}
+                          className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs sm:text-sm font-bold uppercase shadow-lg shadow-blue-600/30 transition-colors"
+                        >
+                          {checkoutLoading && selectedPlan === proPlan
+                            ? "Redirecting..."
+                            : billingInterval === "yearly"
+                            ? "Start Pro • $149.90/yr"
+                            : "Start Pro • $14.99/mo"}
+                        </button>
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {/* $1 7-Day Trial CTA (hidden if logged-in user already used trial) */}
+                {!(user && hasUsedTrial) && (
+                  <div className="rounded-2xl border border-cyan-500/30 bg-gradient-to-r from-cyan-500/10 via-[#0d111a] to-blue-600/10 p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-mono uppercase tracking-wider font-bold">
+                        $1 7-Day Trial • Instant Access
+                      </div>
+                      <h3 className="text-base sm:text-lg font-extrabold text-white">
+                        Try Virtual Presets for 7 Days for just $1
+                      </h3>
+                      <p className="text-xs text-zinc-300 leading-relaxed max-w-2xl">
+                        Get <strong className="text-white">10 credits immediately</strong> (5
+                        presets) with full MIDI, Piano Roll, and Synth Folder access. Auto-converts
+                        to Beginner Monthly ($9.99/mo, 60 credits/mo) after 7 days—cancel anytime in
+                        1 click.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleStartSubscription("trial")}
+                      disabled={checkoutLoading}
+                      className="px-6 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-50 text-slate-950 text-xs sm:text-sm font-extrabold uppercase tracking-wide whitespace-nowrap shrink-0 shadow-lg shadow-cyan-500/20 transition-colors inline-flex items-center justify-center gap-2"
+                    >
+                      <span>
+                        {checkoutLoading && selectedPlan === "trial"
+                          ? "Redirecting..."
+                          : "Start $1 7-Day Trial"}
+                      </span>
+                      <UiIcon name="arrow-right" className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
               </section>
 
               {/* Section 5: Borderless Producer Social Proof Carousel */}
@@ -6884,7 +7032,7 @@ export default function ProdPresetsMarketplace() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border p-6 space-y-5 shadow-2xl bg-[#09090b] border-white/10 text-zinc-100"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border p-6 space-y-5 shadow-2xl bg-[#09090b] border-white/10 text-zinc-100"
           >
             <div className="flex items-center justify-between">
               <div>
@@ -6894,7 +7042,7 @@ export default function ProdPresetsMarketplace() {
                 <p className="text-xs opacity-60">
                   {isSubscribed
                     ? `Current balance: ${credits} credits • Member rate: $7.99 / 50 credits`
-                    : "Get 10 bonus credits your first month • Cancel anytime"}
+                    : "MIDI, Piano Roll & Synth Folders included on every plan • Cancel anytime"}
                 </p>
               </div>
               <button
@@ -6945,111 +7093,210 @@ export default function ProdPresetsMarketplace() {
                 </button>
               </div>
             ) : (
-              <>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    onClick={() => setSelectedPlan("monthly")}
-                    className={`p-4 rounded-xl border text-left transition-all flex flex-col justify-between ${
-                      selectedPlan === "monthly"
-                        ? "border-blue-500 bg-blue-600/15 ring-1 ring-blue-500"
-                        : "border-white/[0.08] bg-zinc-950/60 hover:border-white/20"
-                    }`}
-                  >
-                    <div>
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                        Monthly
-                      </div>
-                      <div className="text-2xl font-extrabold mt-1">
-                        $9.99<span className="text-xs font-medium opacity-60">/mo</span>
+              (() => {
+                const modalBeginnerPlan: CheckoutPlan =
+                  billingInterval === "yearly" ? "beginner_yearly" : "beginner_monthly";
+                const modalProPlan: CheckoutPlan =
+                  billingInterval === "yearly" ? "pro_yearly" : "pro_monthly";
+                const activeModalPlan: CheckoutPlan =
+                  selectedPlan === "beginner_monthly" || selectedPlan === "beginner_yearly"
+                    ? modalBeginnerPlan
+                    : modalProPlan;
+
+                return (
+                  <>
+                    {/* Monthly / Yearly Toggle */}
+                    <div className="flex justify-center">
+                      <div className="inline-flex items-center p-1 rounded-xl border border-white/10 bg-zinc-950">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBillingInterval("monthly");
+                            setSelectedPlan(
+                              selectedPlan.startsWith("beginner")
+                                ? "beginner_monthly"
+                                : "pro_monthly"
+                            );
+                          }}
+                          className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                            billingInterval === "monthly"
+                              ? "bg-white/[0.1] text-white"
+                              : "text-zinc-400 hover:text-zinc-200"
+                          }`}
+                        >
+                          Monthly
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBillingInterval("yearly");
+                            setSelectedPlan(
+                              selectedPlan.startsWith("beginner")
+                                ? "beginner_yearly"
+                                : "pro_yearly"
+                            );
+                          }}
+                          className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
+                            billingInterval === "yearly"
+                              ? "bg-white/[0.1] text-white"
+                              : "text-zinc-400 hover:text-zinc-200"
+                          }`}
+                        >
+                          <span>Yearly</span>
+                          <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-mono font-bold uppercase">
+                            2 months free
+                          </span>
+                        </button>
                       </div>
                     </div>
-                    <div className="mt-3 pt-3 border-t border-white/10 space-y-0.5">
-                      <div className="text-xs font-bold text-blue-400 uppercase">
-                        50 CREDITS / MO
-                      </div>
-                      <div className="text-[11px] opacity-60">25 presets • +10 bonus Mo 1</div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPlan(modalBeginnerPlan)}
+                        className={`p-4 rounded-xl border text-left transition-all flex flex-col justify-between ${
+                          activeModalPlan === modalBeginnerPlan
+                            ? "border-blue-500 bg-blue-600/15 ring-1 ring-blue-500"
+                            : "border-white/[0.08] bg-zinc-950/60 hover:border-white/20"
+                        }`}
+                      >
+                        <div>
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            Beginner
+                          </div>
+                          <div className="text-2xl font-extrabold mt-1">
+                            {billingInterval === "yearly" ? "$99.90" : "$9.99"}
+                            <span className="text-xs font-medium opacity-60">
+                              {billingInterval === "yearly" ? "/yr" : "/mo"}
+                            </span>
+                          </div>
+                          {billingInterval === "yearly" && (
+                            <div className="text-[11px] text-emerald-400 font-medium">
+                              ~$8.33/mo • 2 months free
+                            </div>
+                          )}
+                        </div>
+                        <div className="mt-3 pt-3 border-t border-white/10 space-y-0.5">
+                          <div className="text-xs font-bold text-blue-400 uppercase">
+                            60 CREDITS / MO
+                          </div>
+                          <div className="text-[11px] opacity-60">30 presets every month</div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPlan(modalProPlan)}
+                        className={`relative p-4 rounded-xl border text-left transition-all flex flex-col justify-between ${
+                          activeModalPlan === modalProPlan
+                            ? "border-blue-500 bg-blue-600/15 ring-1 ring-blue-500"
+                            : "border-white/[0.08] bg-zinc-950/60 hover:border-white/20"
+                        }`}
+                      >
+                        <span className="absolute -top-2.5 right-3 px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold uppercase tracking-wider">
+                          2× Credits
+                        </span>
+                        <div>
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-blue-400">
+                            Pro
+                          </div>
+                          <div className="text-2xl font-extrabold mt-1">
+                            {billingInterval === "yearly" ? "$149.90" : "$14.99"}
+                            <span className="text-xs font-medium opacity-60">
+                              {billingInterval === "yearly" ? "/yr" : "/mo"}
+                            </span>
+                          </div>
+                          {billingInterval === "yearly" && (
+                            <div className="text-[11px] text-emerald-400 font-medium">
+                              ~$12.49/mo • 2 months free
+                            </div>
+                          )}
+                        </div>
+                        <div className="mt-3 pt-3 border-t border-white/10 space-y-0.5">
+                          <div className="text-xs font-bold text-cyan-300 uppercase">
+                            120 CREDITS / MO
+                          </div>
+                          <div className="text-[11px] opacity-60">60 presets every month</div>
+                        </div>
+                      </button>
                     </div>
-                  </button>
 
-                  <button
-                    onClick={() => setSelectedPlan("annual")}
-                    className={`relative p-4 rounded-xl border text-left transition-all flex flex-col justify-between ${
-                      selectedPlan === "annual"
-                        ? "border-blue-500 bg-blue-600/15 ring-1 ring-blue-500"
-                        : "border-white/[0.08] bg-zinc-950/60 hover:border-white/20"
-                    }`}
-                  >
-                    <span className="absolute -top-2.5 right-3 px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold uppercase tracking-wider">
-                      Save 25%
-                    </span>
-                    <div>
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-blue-400">
-                        Annual
-                      </div>
-                      <div className="text-2xl font-extrabold mt-1">
-                        $89.99<span className="text-xs font-medium opacity-60">/yr</span>
-                      </div>
-                      <div className="text-[11px] text-emerald-400 font-medium">~$7.50 / month</div>
-                    </div>
-                    <div className="mt-3 pt-3 border-t border-white/10 space-y-0.5">
-                      <div className="text-xs font-bold text-blue-400 uppercase">
-                        600 CREDITS / YR
-                      </div>
-                      <div className="text-[11px] opacity-60">300 presets • +10 bonus Mo 1</div>
-                    </div>
-                  </button>
-                </div>
+                    <ul className="space-y-1.5 text-xs opacity-75">
+                      <li className="flex items-center gap-1.5">
+                        <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>MIDI controller, Piano Roll &amp; Link Folders on all plans</span>
+                      </li>
+                      <li className="flex items-center gap-1.5">
+                        <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Unused credits roll over while your membership is active</span>
+                      </li>
+                      <li className="flex items-center gap-1.5">
+                        <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>100% royalty-free commercial release license</span>
+                      </li>
+                    </ul>
 
-                <ul className="space-y-1.5 text-xs opacity-75">
-                  <li className="flex items-center gap-1.5">
-                    <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Instant access to Analog Lab, Serum &amp; Vital presets</span>
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Unused credits roll over while your membership is active</span>
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <UiIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>100% royalty-free</span>
-                  </li>
-                </ul>
-
-                <button
-                  onClick={() => void handleStartSubscription()}
-                  disabled={checkoutLoading}
-                  className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-sm font-bold shadow-lg shadow-blue-600/25 transition-colors uppercase"
-                >
-                  {checkoutLoading
-                    ? "Redirecting to Stripe..."
-                    : selectedPlan === "annual"
-                    ? "Subscribe Annual • $89.99/yr"
-                    : "Subscribe Monthly • $9.99/mo"}
-                </button>
-
-                {!user && (
-                  <div className="text-center text-xs text-zinc-400">
-                    Already have an account?{" "}
                     <button
                       type="button"
-                      onClick={() => {
-                        setPendingPostAuthAction({
-                          kind: "payment_modal",
-                          plan: selectedPlan,
-                        });
-                        setPaymentModalOpen(false);
-                        setAuthMode("signin");
-                        setAuthError(null);
-                        setAuthNotice(null);
-                        setAuthModalOpen(true);
-                      }}
-                      className="text-blue-400 font-semibold hover:underline"
+                      onClick={() => void handleStartSubscription(activeModalPlan)}
+                      disabled={checkoutLoading}
+                      className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-sm font-bold shadow-lg shadow-blue-600/25 transition-colors uppercase"
                     >
-                      Sign in with Google or email
+                      {checkoutLoading && selectedPlan === activeModalPlan
+                        ? "Redirecting to Stripe..."
+                        : activeModalPlan === "pro_yearly"
+                        ? "Start Pro • $149.90/yr"
+                        : activeModalPlan === "pro_monthly"
+                        ? "Start Pro • $14.99/mo"
+                        : activeModalPlan === "beginner_yearly"
+                        ? "Start Beginner • $99.90/yr"
+                        : "Start Beginner • $9.99/mo"}
                     </button>
-                  </div>
-                )}
-              </>
+
+                    {!(user && hasUsedTrial) && (
+                      <div className="pt-3 border-t border-white/10 space-y-2.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleStartSubscription("trial")}
+                          disabled={checkoutLoading}
+                          className="w-full py-2.5 px-4 rounded-xl border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 disabled:opacity-50 text-cyan-200 text-xs font-bold uppercase tracking-wide transition-colors"
+                        >
+                          {checkoutLoading && selectedPlan === "trial"
+                            ? "Redirecting to Stripe..."
+                            : "Or Start 7-Day Trial for $1 (10 Credits Now)"}
+                        </button>
+                        <p className="text-[11px] text-center text-zinc-400 leading-relaxed">
+                          $1 today for 10 credits (5 presets), then auto-converts to Beginner
+                          Monthly ($9.99/mo, 60 credits/mo) after 7 days.
+                        </p>
+                      </div>
+                    )}
+
+                    {!user && (
+                      <div className="text-center text-xs text-zinc-400">
+                        Already have an account?{" "}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPendingPostAuthAction({
+                              kind: "payment_modal",
+                              plan: activeModalPlan,
+                            });
+                            setPaymentModalOpen(false);
+                            setAuthMode("signin");
+                            setAuthError(null);
+                            setAuthNotice(null);
+                            setAuthModalOpen(true);
+                          }}
+                          className="text-blue-400 font-semibold hover:underline"
+                        >
+                          Sign in with Google or email
+                        </button>
+                      </div>
+                    )}
+                  </>
+                );
+              })()
             )}
           </div>
         </div>
@@ -7590,7 +7837,7 @@ export default function ProdPresetsMarketplace() {
                     <h3 className="font-bold text-base truncate max-w-[230px]">{user.email}</h3>
                     <p className="text-xs opacity-60">
                       {isSubscribed
-                        ? `${subscriptionPlan === "annual" ? "Annual" : "Monthly"} Member`
+                        ? formatSubscriptionPlanLabel(subscriptionPlan, subscriptionStatus)
                         : "Inactive Membership"}
                     </p>
                   </div>
@@ -7610,7 +7857,7 @@ export default function ProdPresetsMarketplace() {
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-black/25 text-[10px] font-mono uppercase font-bold">
                     {isSubscribed
-                      ? `ACTIVE • ${subscriptionPlan?.toUpperCase() || "PRO"}`
+                      ? formatSubscriptionPlanBadge(subscriptionPlan, subscriptionStatus)
                       : "NO PLAN"}
                   </span>
                 </div>

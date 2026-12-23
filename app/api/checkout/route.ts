@@ -2,26 +2,34 @@ import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
+import { normalizeCheckoutPlan, type CheckoutPlan } from "@/lib/plans";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: "2025-03-31.basil" as Stripe.LatestApiVersion,
 });
 
-const PLAN_PRICES: Record<"monthly" | "annual", string | undefined> = {
-  monthly: process.env.STRIPE_PRICE_MONTHLY,
-  annual: process.env.STRIPE_PRICE_ANNUAL,
-};
+function getRecurringPriceId(plan: Exclude<CheckoutPlan, "trial">): string | undefined {
+  switch (plan) {
+    case "beginner_monthly":
+      return process.env.STRIPE_PRICE_BEGINNER_MONTHLY;
+    case "beginner_yearly":
+      return process.env.STRIPE_PRICE_BEGINNER_YEARLY;
+    case "pro_monthly":
+      return process.env.STRIPE_PRICE_PRO_MONTHLY;
+    case "pro_yearly":
+      return process.env.STRIPE_PRICE_PRO_YEARLY;
+  }
+}
 
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as {
       mode?: "subscription" | "topup";
-      plan?: "monthly" | "annual";
+      plan?: string;
     };
 
     const checkoutMode = body.mode === "topup" ? "topup" : "subscription";
-    const plan: "monthly" | "annual" =
-      body.plan === "monthly" ? "monthly" : "annual";
+    const plan: CheckoutPlan = normalizeCheckoutPlan(body.plan) ?? "beginner_monthly";
 
     const cookieStore = await cookies();
     const supabase = createServerClient(
@@ -112,8 +120,82 @@ export async function POST(req: Request) {
       return NextResponse.json({ url: session.url });
     }
 
-    // 2. Recurring Membership Subscription (Monthly / Annual)
-    const priceId = PLAN_PRICES[plan];
+    // Fetch existing customer & trial eligibility if signed in
+    let stripeCustomerId: string | undefined;
+    let hasUsedTrial = false;
+
+    if (user) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      const typedProfile = profile as {
+        stripe_customer_id?: string | null;
+        has_used_trial?: boolean | null;
+      } | null;
+
+      stripeCustomerId = typedProfile?.stripe_customer_id || undefined;
+      hasUsedTrial = Boolean(typedProfile?.has_used_trial);
+    }
+
+    // 2. $1 7-Day Trial (One-time $1.00 fee + 7-day trial on Beginner Monthly)
+    if (plan === "trial") {
+      if (hasUsedTrial) {
+        return NextResponse.json(
+          {
+            error:
+              "You have already used the $1 7-day trial. Please select a Beginner or Pro plan to continue.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const beginnerMonthlyPriceId = process.env.STRIPE_PRICE_BEGINNER_MONTHLY;
+      const trialFeePriceId = process.env.STRIPE_PRICE_TRIAL_FEE;
+
+      if (!beginnerMonthlyPriceId || !trialFeePriceId) {
+        return NextResponse.json(
+          { error: "Missing Stripe Price IDs for the $1 7-day trial." },
+          { status: 500 }
+        );
+      }
+
+      const trialMetadata: Record<string, string> = {
+        kind: "membership_subscription",
+        plan: "trial",
+        tier: "beginner",
+        is_trial: "true",
+        ...(user ? { user_id: user.id } : {}),
+      };
+
+      const session = await stripe.checkout.sessions.create({
+        mode: "subscription",
+        line_items: [
+          { price: beginnerMonthlyPriceId, quantity: 1 },
+          { price: trialFeePriceId, quantity: 1 },
+        ],
+        ...(stripeCustomerId
+          ? { customer: stripeCustomerId }
+          : user?.email
+            ? { customer_email: user.email }
+            : {}),
+        ...(user ? { client_reference_id: user.id } : {}),
+        subscription_data: {
+          trial_period_days: 7,
+          metadata: trialMetadata,
+        },
+        metadata: trialMetadata,
+        success_url: `${siteUrl}/?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${siteUrl}/?checkout=canceled`,
+      });
+
+      return NextResponse.json({ url: session.url });
+    }
+
+    // 3. Standard Recurring Subscription (Beginner or Pro, Monthly or Yearly)
+    const priceId = getRecurringPriceId(plan);
 
     if (!priceId) {
       return NextResponse.json(
@@ -122,20 +204,10 @@ export async function POST(req: Request) {
       );
     }
 
-    let stripeCustomerId: string | undefined;
-    if (user) {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("stripe_customer_id")
-        .eq("id", user.id)
-        .single();
-
-      stripeCustomerId = profile?.stripe_customer_id || undefined;
-    }
-
     const metadata: Record<string, string> = {
       kind: "membership_subscription",
       plan,
+      tier: plan.startsWith("pro") ? "pro" : "beginner",
       ...(user ? { user_id: user.id } : {}),
     };
 

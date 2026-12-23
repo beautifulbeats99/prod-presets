@@ -68,7 +68,7 @@ export async function sendWelcomeEmail(to: string, eventId?: string) {
     html: emailShell(
       "Virtual Presets",
       "You're in. Time to audition presets.",
-      `<p style="margin:0 0 12px;">Thanks for joining Virtual Presets. Your membership is active along with your 10 bonus credits.</p>
+      `<p style="margin:0 0 12px;">Thanks for joining Virtual Presets. Your membership is active and your credits are ready in your account.</p>
        <p style="margin:0;">Audition presets in the browser using the Piano Roll or a connected MIDI controller, lock or unlock BPM as you audition, and unlock presets whenever you're ready.</p>`,
       "Start Auditioning",
       SITE_URL
