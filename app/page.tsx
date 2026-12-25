@@ -5640,7 +5640,7 @@ export default function ProdPresetsMarketplace() {
                     onClick={() => navigateToPricingSection(true)}
                     className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold tracking-wide whitespace-nowrap shrink-0 transition-colors shadow-sm shadow-blue-600/25"
                   >
-                    Get Started
+                    Get started
                   </button>
                 </>
               )}
@@ -6227,10 +6227,15 @@ export default function ProdPresetsMarketplace() {
                 <div className="flex flex-col items-center justify-center gap-2.5 pt-1 md:pt-2">
                   <button
                     type="button"
-                    onClick={() => navigateToPricingSection(true)}
-                    className="w-full max-w-[280px] py-3.5 px-6 md:w-auto md:max-w-none md:px-12 md:py-4 lg:px-14 lg:min-w-[280px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-base md:text-lg font-extrabold inline-flex items-center justify-center gap-2.5 shadow-xl shadow-blue-600/35 transition-all"
+                    disabled={checkoutLoading}
+                    onClick={() => void handleStartSubscription("trial")}
+                    className="w-full max-w-[280px] py-3.5 px-6 md:w-auto md:max-w-none md:px-12 md:py-4 lg:px-14 lg:min-w-[280px] rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-base md:text-lg font-extrabold inline-flex items-center justify-center gap-2.5 shadow-xl shadow-blue-600/35 transition-all"
                   >
-                    <span>Try It For $1</span>
+                    <span>
+                      {checkoutLoading && selectedPlan === "trial"
+                        ? "Redirecting..."
+                        : "Try it for $1"}
+                    </span>
                     <UiIcon name="arrow-right" className="w-4 h-4 md:w-5 md:h-5" />
                   </button>
                   <p className="text-sm md:text-[15px] font-medium text-zinc-300 px-4 md:px-0">
@@ -6503,13 +6508,13 @@ export default function ProdPresetsMarketplace() {
                           type="button"
                           onClick={() => void handleStartSubscription(beginnerPlan)}
                           disabled={checkoutLoading}
-                          className="w-full py-3 rounded-xl border border-blue-500/50 bg-blue-600/15 hover:bg-blue-600 hover:text-white disabled:opacity-50 text-blue-300 text-xs sm:text-sm font-bold uppercase transition-colors"
+                          className="w-full py-3 rounded-xl border border-blue-500/50 bg-blue-600/15 hover:bg-blue-600 hover:text-white disabled:opacity-50 text-blue-300 text-sm font-bold transition-colors"
                         >
                           {checkoutLoading && selectedPlan === beginnerPlan
                             ? "Redirecting..."
                             : billingInterval === "yearly"
-                            ? "Start Beginner • $99.90/yr"
-                            : "Start Beginner • $9.99/mo"}
+                            ? "Get Beginner • $99.90/yr"
+                            : "Get Beginner • $9.99/mo"}
                         </button>
                       </div>
                     );
@@ -6575,13 +6580,13 @@ export default function ProdPresetsMarketplace() {
                           type="button"
                           onClick={() => void handleStartSubscription(proPlan)}
                           disabled={checkoutLoading}
-                          className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs sm:text-sm font-bold uppercase shadow-lg shadow-blue-600/30 transition-colors"
+                          className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-sm font-bold shadow-lg shadow-blue-600/30 transition-colors"
                         >
                           {checkoutLoading && selectedPlan === proPlan
                             ? "Redirecting..."
                             : billingInterval === "yearly"
-                            ? "Start Pro • $149.90/yr"
-                            : "Start Pro • $14.99/mo"}
+                            ? "Get Pro • $149.90/yr"
+                            : "Get Pro • $14.99/mo"}
                         </button>
                       </div>
                     );
@@ -6615,12 +6620,12 @@ export default function ProdPresetsMarketplace() {
                       type="button"
                       onClick={() => void handleStartSubscription("trial")}
                       disabled={checkoutLoading}
-                      className="px-6 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-50 text-slate-950 text-xs sm:text-sm font-extrabold uppercase tracking-wide whitespace-nowrap shrink-0 shadow-lg shadow-cyan-500/20 transition-colors inline-flex items-center justify-center gap-2"
+                      className="px-6 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-50 text-slate-950 text-sm font-extrabold whitespace-nowrap shrink-0 shadow-lg shadow-cyan-500/20 transition-colors inline-flex items-center justify-center gap-2"
                     >
                       <span>
                         {checkoutLoading && selectedPlan === "trial"
                           ? "Redirecting..."
-                          : "Start $1 7-Day Trial"}
+                          : "Start $1 7-day trial"}
                       </span>
                       <UiIcon name="arrow-right" className="w-4 h-4" />
                     </button>
@@ -7362,7 +7367,7 @@ export default function ProdPresetsMarketplace() {
                       }}
                       className="text-blue-400 font-semibold hover:underline"
                     >
-                      Join Membership (10 Bonus Credits)
+                      Start $1 7-day trial
                     </button>
                   </>
                 ) : (
@@ -7452,7 +7457,7 @@ export default function ProdPresetsMarketplace() {
                   <span>
                     {checkoutLoading && selectedPlan === "trial"
                       ? "Redirecting to Stripe..."
-                      : "Start $1 Trial"}
+                      : "Start $1 trial"}
                   </span>
                   <UiIcon name="arrow-right" className="w-4 h-4" />
                 </button>
@@ -7536,11 +7541,11 @@ export default function ProdPresetsMarketplace() {
                 <button
                   onClick={() => void handleTopupCredits()}
                   disabled={topupLoading}
-                  className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-sm font-bold shadow-lg shadow-blue-600/25 transition-colors uppercase"
+                  className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-sm font-bold shadow-lg shadow-blue-600/25 transition-colors"
                 >
                   {topupLoading
                     ? "Redirecting to Stripe..."
-                    : "Buy 50 Credits Now • $7.99"}
+                    : "Buy 50 credits • $7.99"}
                 </button>
               </div>
             ) : (
@@ -7691,17 +7696,17 @@ export default function ProdPresetsMarketplace() {
                       type="button"
                       onClick={() => void handleStartSubscription(activeModalPlan)}
                       disabled={checkoutLoading}
-                      className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-sm font-bold shadow-lg shadow-blue-600/25 transition-colors uppercase"
+                      className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-sm font-bold shadow-lg shadow-blue-600/25 transition-colors"
                     >
                       {checkoutLoading && selectedPlan === activeModalPlan
                         ? "Redirecting to Stripe..."
                         : activeModalPlan === "pro_yearly"
-                        ? "Start Pro • $149.90/yr"
+                        ? "Get Pro • $149.90/yr"
                         : activeModalPlan === "pro_monthly"
-                        ? "Start Pro • $14.99/mo"
+                        ? "Get Pro • $14.99/mo"
                         : activeModalPlan === "beginner_yearly"
-                        ? "Start Beginner • $99.90/yr"
-                        : "Start Beginner • $9.99/mo"}
+                        ? "Get Beginner • $99.90/yr"
+                        : "Get Beginner • $9.99/mo"}
                     </button>
 
                     {!(user && hasUsedTrial) && (
@@ -7710,11 +7715,11 @@ export default function ProdPresetsMarketplace() {
                           type="button"
                           onClick={() => void handleStartSubscription("trial")}
                           disabled={checkoutLoading}
-                          className="w-full py-2.5 px-4 rounded-xl border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 disabled:opacity-50 text-cyan-200 text-xs font-bold uppercase tracking-wide transition-colors"
+                          className="w-full py-2.5 px-4 rounded-xl border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 disabled:opacity-50 text-cyan-200 text-xs sm:text-sm font-bold transition-colors"
                         >
                           {checkoutLoading && selectedPlan === "trial"
                             ? "Redirecting to Stripe..."
-                            : "Or Start 7-Day Trial for $1 (10 Credits Now)"}
+                            : "Start $1 7-day trial (10 credits now)"}
                         </button>
                         <p className="text-[11px] text-center text-zinc-400 leading-relaxed">
                           $1 today for 10 credits (5 presets), then auto-converts to Beginner
