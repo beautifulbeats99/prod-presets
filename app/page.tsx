@@ -2071,7 +2071,7 @@ export default function ProdPresetsMarketplace() {
     isTopup?: boolean;
   } | null>(null);
   const [lowBalanceDismissed, setLowBalanceDismissed] = useState(false);
-  const [creditHistory, setCreditHistory] = useState<{ label: string; delta: number; date: string }[]>([]);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
   const [activeAsset, setActiveAsset] = useState<AudioAsset | null>(null);
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
@@ -2848,28 +2848,6 @@ export default function ProdPresetsMarketplace() {
             )
             .map((row) => row.asset_id)
         );
-        setCreditHistory(
-          typedUnlocks.flatMap((row) => {
-            const dateStr = row.created_at
-              ? new Date(row.created_at).toLocaleDateString()
-              : "Saved";
-            const items: { label: string; delta: number; date: string }[] = [
-              {
-                label: `Unlocked ${row.asset_id}`,
-                delta: -2,
-                date: dateStr,
-              },
-            ];
-            if (Boolean(row.extras_unlocked ?? row.has_extras ?? row.unlocked_extras)) {
-              items.unshift({
-                label: `Unlocked MIDI + Audio (${row.asset_id})`,
-                delta: -1,
-                date: dateStr,
-              });
-            }
-            return items;
-          })
-        );
       }
       setWalletReadyUserId(userId);
     },
@@ -2938,7 +2916,7 @@ export default function ProdPresetsMarketplace() {
         setExtrasOwnedIds([]);
         setExtrasUpsellAsset(null);
         setExtrasError(null);
-        setCreditHistory([]);
+        setFailedAvatarUrl(null);
         setWalletReadyUserId(null);
         setPaymentModalNotice(null);
       }
@@ -3807,14 +3785,6 @@ export default function ProdPresetsMarketplace() {
       }
 
       setExtrasOwnedIds((prev) => (prev.includes(asset.id) ? prev : [...prev, asset.id]));
-      setCreditHistory((prev) => [
-        {
-          label: `Unlocked MIDI + Audio (${asset.filename})`,
-          delta: -1,
-          date: "Just now",
-        },
-        ...prev,
-      ]);
     } catch {
       setExtrasError("Network error unlocking extras. Please try again.");
     } finally {
@@ -4076,10 +4046,6 @@ export default function ProdPresetsMarketplace() {
         row.id === asset.id ? { ...row, unlockCount: (row.unlockCount ?? 0) + 1 } : row
       )
     );
-    setCreditHistory((prev) => [
-      { label: `Unlocked ${asset.filename}`, delta: -asset.credits, date: "Just now" },
-      ...prev,
-    ]);
 
     await triggerFileDownload(asset, user.id);
 
@@ -4662,6 +4628,88 @@ export default function ProdPresetsMarketplace() {
   const navItems = user
     ? allNavItems
     : allNavItems.filter((item) => item.label === "Home" || item.label === "Presets");
+
+  const userAvatarUrl = useMemo(() => {
+    const meta = user?.user_metadata as
+      | { avatar_url?: unknown; picture?: unknown }
+      | undefined;
+    const candidate =
+      typeof meta?.avatar_url === "string" && meta.avatar_url.trim()
+        ? meta.avatar_url.trim()
+        : typeof meta?.picture === "string" && meta.picture.trim()
+        ? meta.picture.trim()
+        : null;
+    if (!candidate) return null;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        return parsed.href;
+      }
+    } catch {}
+    return null;
+  }, [user]);
+
+  const userInitials = useMemo(() => {
+    const meta = user?.user_metadata as
+      | { full_name?: unknown; name?: unknown }
+      | undefined;
+    const fullName =
+      typeof meta?.full_name === "string" && meta.full_name.trim()
+        ? meta.full_name.trim()
+        : typeof meta?.name === "string" && meta.name.trim()
+        ? meta.name.trim()
+        : "";
+    if (fullName) {
+      const parts = fullName.split(/\s+/).filter(Boolean);
+      if (parts.length >= 2) {
+        return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+      }
+      if (parts[0]?.[0]) {
+        return parts[0][0].toUpperCase();
+      }
+    }
+    return (user?.email?.[0] ?? "P").toUpperCase();
+  }, [user]);
+
+  const renderUserAvatar = (size: "sm" | "md") => {
+    const showImage = Boolean(userAvatarUrl && failedAvatarUrl !== userAvatarUrl);
+    const isOptimizedHost = (() => {
+      if (!userAvatarUrl) return false;
+      try {
+        const host = new URL(userAvatarUrl).hostname.toLowerCase();
+        return host.endsWith("googleusercontent.com") || host.endsWith(".supabase.co");
+      } catch {
+        return false;
+      }
+    })();
+
+    const sizeClass =
+      size === "sm"
+        ? "w-6 h-6 text-[10px]"
+        : "w-10 h-10 text-sm";
+
+    return (
+      <div
+        className={`relative ${sizeClass} rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-cyan-500 text-white flex items-center justify-center font-bold uppercase shrink-0 ring-1 ring-white/15`}
+      >
+        {showImage && userAvatarUrl ? (
+          <Image
+            src={userAvatarUrl}
+            alt={user?.email || "Account avatar"}
+            fill
+            sizes={size === "sm" ? "24px" : "40px"}
+            quality={80}
+            unoptimized={!isOptimizedHost}
+            referrerPolicy="no-referrer"
+            onError={() => setFailedAvatarUrl(userAvatarUrl)}
+            className="object-cover"
+          />
+        ) : (
+          <span>{userInitials}</span>
+        )}
+      </div>
+    );
+  };
 
   const renderOctaveControls = () => (
     <div className="flex flex-col items-center justify-center gap-1 shrink-0 select-none">
@@ -5567,9 +5615,7 @@ export default function ProdPresetsMarketplace() {
                     onClick={() => setAccountOpen(true)}
                     className="flex items-center gap-2 p-1 pr-2.5 rounded-full border text-xs font-medium bg-white/[0.04] border-white/[0.08] hover:border-blue-500/60 whitespace-nowrap transition-colors"
                   >
-                    <div className="w-6 h-6 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 text-white flex items-center justify-center font-bold text-[11px] uppercase shrink-0">
-                      {user.email?.[0] ?? "P"}
-                    </div>
+                    {renderUserAvatar("sm")}
                     <span className="hidden sm:inline max-w-[110px] truncate opacity-85">
                       {user.email}
                     </span>
@@ -8320,9 +8366,7 @@ export default function ProdPresetsMarketplace() {
             <div className="space-y-6">
               <div className="flex items-center justify-between border-b pb-4 border-white/10">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold uppercase">
-                    {user.email?.[0] ?? "P"}
-                  </div>
+                  {renderUserAvatar("md")}
                   <div>
                     <h3 className="font-bold text-base truncate max-w-[230px]">{user.email}</h3>
                     <p className="text-xs opacity-60">
@@ -8395,36 +8439,6 @@ export default function ProdPresetsMarketplace() {
                   >
                     Open My Library ({ownedIds.length})
                   </button>
-                </div>
-              </div>
-
-              <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider opacity-60 mb-3">
-                  Recent Credit Activity
-                </h4>
-                <div className="space-y-2.5">
-                  {creditHistory.length === 0 ? (
-                    <p className="text-xs opacity-50">No credit transactions yet.</p>
-                  ) : (
-                    creditHistory.map((entry, i) => (
-                      <div
-                        key={i}
-                        className="p-3 rounded-lg border text-xs flex items-center justify-between border-white/[0.07] bg-white/[0.02]"
-                      >
-                        <div>
-                          <div className="font-medium">{entry.label}</div>
-                          <div className="opacity-50 text-[11px]">{entry.date}</div>
-                        </div>
-                        <span
-                          className={`font-mono font-bold uppercase ${
-                            entry.delta > 0 ? "text-emerald-400" : "text-blue-400"
-                          }`}
-                        >
-                          {entry.delta > 0 ? `+${entry.delta}` : entry.delta} CREDITS
-                        </span>
-                      </div>
-                    ))
-                  )}
                 </div>
               </div>
             </div>
