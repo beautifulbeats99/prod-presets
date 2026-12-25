@@ -6648,8 +6648,14 @@ export default function ProdPresetsMarketplace() {
                 </div>
               </section>
 
-              {/* Section 5: Compact 4-Question FAQ Accordion */}
-              <section aria-label="Frequently Asked Questions" className="relative z-10 w-full max-w-4xl mx-auto space-y-5 md:space-y-6">
+              {/* Section 5: Borderless Producer Social Proof Carousel */}
+              <div className="relative z-10">{renderProducerCarousel(true)}</div>
+
+              {/* Section 6: Compact 4-Question FAQ Accordion */}
+              <section
+                aria-label="Frequently Asked Questions"
+                className="relative z-10 w-full max-w-4xl mx-auto pb-4 md:pb-6 space-y-5 md:space-y-6"
+              >
                 <div className="text-center space-y-1.5">
                   <h2 className="text-2xl md:text-3xl font-extrabold tracking-tight text-white">
                     Frequently Asked Questions
@@ -6714,9 +6720,6 @@ export default function ProdPresetsMarketplace() {
                   })}
                 </div>
               </section>
-
-              {/* Section 6: Borderless Producer Social Proof Carousel */}
-              <div className="relative z-10">{renderProducerCarousel(true)}</div>
             </div>
           )}
 
