@@ -73,39 +73,45 @@ const DEMO_VIDEO_URL: string | null = null;
 interface ProducerImageItem {
   id: string;
   alt: string;
-  imageUrl?: string | null;
+  image?: string | null;
   gradient: string;
+  name?: string;
+  verified?: boolean;
+  credits?: string[];
 }
 
 const PRODUCER_STREAM_IMAGES: ProducerImageItem[] = [
   {
     id: "prod-img-1",
-    alt: "Sound designer studio showcase 1",
-    imageUrl: "/producer-1.jpg",
+    alt: "Jake Smith — Sound designer studio showcase",
+    image: "/producer-1.jpg",
     gradient: "from-blue-600 via-indigo-600 to-cyan-500",
+    name: "Jake Smith",
+    verified: true,
+    credits: ["3x Platinum Producer", "200,000,000 Streams"],
   },
   {
     id: "prod-img-2",
     alt: "Sound designer studio showcase 2",
-    imageUrl: "/producer-2.jpg",
+    image: "/producer-2.jpg",
     gradient: "from-cyan-500 via-blue-600 to-indigo-700",
   },
   {
     id: "prod-img-3",
     alt: "Sound designer studio showcase 3",
-    imageUrl: "/producer-3.jpg",
+    image: "/producer-3.jpg",
     gradient: "from-sky-500 via-blue-600 to-violet-600",
   },
   {
     id: "prod-img-4",
     alt: "Sound designer studio showcase 4",
-    imageUrl: "/producer-4.jpg",
+    image: "/producer-4.jpg",
     gradient: "from-indigo-600 via-blue-500 to-cyan-400",
   },
   {
     id: "prod-img-5",
     alt: "Sound designer studio showcase 5",
-    imageUrl: "/producer-5.jpg",
+    image: "/producer-5.jpg",
     gradient: "from-blue-500 via-cyan-500 to-indigo-600",
   },
 ];
@@ -4910,13 +4916,11 @@ export default function ProdPresetsMarketplace() {
         {PRODUCER_STREAM_IMAGES.map((item) => (
           <div
             key={`mobile-${item.id}`}
-            className={`relative w-[78vw] max-w-[280px] aspect-square shrink-0 snap-start rounded-2xl overflow-hidden bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-lg ${
-              borderless ? "" : "border border-white/[0.08]"
-            }`}
+            className={`relative w-[78vw] max-w-[280px] aspect-square shrink-0 snap-start rounded-2xl overflow-hidden border border-white/[0.08] bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-lg`}
           >
-            {item.imageUrl ? (
+            {item.image ? (
               <img
-                src={item.imageUrl}
+                src={item.image}
                 alt={item.alt}
                 className="w-full h-full object-cover"
               />
@@ -4924,6 +4928,41 @@ export default function ProdPresetsMarketplace() {
               <span className="text-2xl font-extrabold tracking-tight text-white/90">
                 VP
               </span>
+            )}
+            {item.name && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/90 via-black/45 to-transparent flex flex-col justify-end p-4 md:p-5 text-left">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-lg md:text-xl font-bold text-white tracking-tight leading-tight drop-shadow-sm">
+                    {item.name}
+                  </span>
+                  {item.verified && (
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      className="w-4 h-4 md:w-5 md:h-5 text-sky-400 shrink-0 drop-shadow-sm"
+                      aria-label="Verified producer"
+                    >
+                      <path
+                        fillRule="evenodd"
+                        clipRule="evenodd"
+                        d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z"
+                      />
+                    </svg>
+                  )}
+                </div>
+                {item.credits && item.credits.length > 0 && (
+                  <ul className="mt-1.5 space-y-0.5 text-xs md:text-sm text-zinc-200 leading-snug">
+                    {item.credits.map((credit) => (
+                      <li key={credit} className="flex items-center gap-1.5">
+                        <span className="text-sky-400/80" aria-hidden="true">
+                          •
+                        </span>
+                        <span>{credit}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             )}
           </div>
         ))}
@@ -4942,13 +4981,11 @@ export default function ProdPresetsMarketplace() {
           {[...PRODUCER_STREAM_IMAGES, ...PRODUCER_STREAM_IMAGES].map((item, index) => (
             <div
               key={`${item.id}-${index}`}
-              className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[355px] lg:h-[355px] shrink-0 rounded-2xl overflow-hidden bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-lg ${
-                borderless ? "" : "border border-white/[0.08]"
-              }`}
+              className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[355px] lg:h-[355px] shrink-0 rounded-2xl overflow-hidden border border-white/[0.08] bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-lg`}
             >
-              {item.imageUrl ? (
+              {item.image ? (
                 <img
-                  src={item.imageUrl}
+                  src={item.image}
                   alt={item.alt}
                   className="w-full h-full object-cover"
                 />
@@ -4956,6 +4993,41 @@ export default function ProdPresetsMarketplace() {
                 <span className="text-2xl font-extrabold tracking-tight text-white/90">
                   VP
                 </span>
+              )}
+              {item.name && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/90 via-black/45 to-transparent flex flex-col justify-end p-4 md:p-5 text-left">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-lg md:text-xl font-bold text-white tracking-tight leading-tight drop-shadow-sm">
+                      {item.name}
+                    </span>
+                    {item.verified && (
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        className="w-4 h-4 md:w-5 md:h-5 text-sky-400 shrink-0 drop-shadow-sm"
+                        aria-label="Verified producer"
+                      >
+                        <path
+                          fillRule="evenodd"
+                          clipRule="evenodd"
+                          d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z"
+                        />
+                      </svg>
+                    )}
+                  </div>
+                  {item.credits && item.credits.length > 0 && (
+                    <ul className="mt-1.5 space-y-0.5 text-xs md:text-sm text-zinc-200 leading-snug">
+                      {item.credits.map((credit) => (
+                        <li key={credit} className="flex items-center gap-1.5">
+                          <span className="text-sky-400/80" aria-hidden="true">
+                            •
+                          </span>
+                          <span>{credit}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               )}
             </div>
           ))}
