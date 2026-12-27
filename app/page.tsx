@@ -6311,8 +6311,8 @@ export default function ProdPresetsMarketplace() {
 
               <div className="relative z-10">
                 {/* Section 1: Open Centered Hero */}
-                <section className="w-full mx-auto text-center pt-8 pb-6 md:pt-16 md:pb-8 space-y-4 md:space-y-6">
-                <h1 className="text-3xl sm:text-4xl leading-tight text-balance md:text-[clamp(0.95rem,4.4vw,4.25rem)] md:leading-[1.08] md:text-wrap font-extrabold tracking-tight text-white">
+                <section className="w-full mx-auto text-center pt-2 sm:pt-6 pb-6 md:pt-16 md:pb-8 space-y-4 md:space-y-6">
+                <h1 className="text-[34px] sm:text-5xl leading-[1.08] text-balance md:text-[clamp(0.95rem,4.4vw,4.25rem)] md:leading-[1.08] md:text-wrap font-extrabold tracking-tight text-white">
                   <span className="md:whitespace-nowrap">The Best Presets In The Industry</span>{" "}
                   <br className="hidden md:inline" />
                   <span className="md:whitespace-nowrap">
@@ -6323,14 +6323,15 @@ export default function ProdPresetsMarketplace() {
                   </span>
                 </h1>
 
-                <p className="text-sm sm:text-base leading-relaxed text-zinc-400 max-w-md mx-auto md:max-w-none md:text-[clamp(0.75rem,1.35vw,1.125rem)]">
+                <p className="text-[15px] leading-relaxed text-zinc-400 max-w-[340px] sm:max-w-xl mx-auto mt-4 md:mt-0 md:max-w-none md:text-[clamp(0.75rem,1.35vw,1.125rem)]">
                   <span className="md:whitespace-nowrap">
-                    Stop wasting money on filler sounds in VST’s and Packs. Audition Analog Lab,
+                    Stop wasting money on filler sounds in VSTs and packs. Audition{" "}
+                    <span className="text-zinc-100 font-medium">Analog Lab,</span>
                   </span>{" "}
                   <br className="hidden md:inline" />
                   <span className="md:whitespace-nowrap">
-                    Serum 2, and Vital presets live in your browser before you spend a single
-                    credit.
+                    <span className="text-zinc-100 font-medium">Serum 2, and Vital</span> presets
+                    live in your browser before you spend a single credit.
                   </span>
                 </p>
 
