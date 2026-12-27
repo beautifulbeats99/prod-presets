@@ -6349,8 +6349,8 @@ export default function ProdPresetsMarketplace() {
                     <UiIcon name="arrow-right" className="w-4 h-4 md:w-5 md:h-5" />
                   </button>
                   <p className="text-sm md:text-[15px] font-medium text-zinc-300 px-4 md:px-0">
-                    7-day trial + {CHECKOUT_PLAN_META.trial.initialCredits} starter credits, then
-                    $9.99/mo. Cancel in 1 click.
+                    7-day trial + {CHECKOUT_PLAN_META.trial.initialCredits} starter credits (5
+                    presets), then $9.99/mo. Cancel in 1 click.
                   </p>
                 </div>
               </section>
@@ -6787,7 +6787,7 @@ export default function ProdPresetsMarketplace() {
                     },
                     {
                       q: "How does the $1 7-day trial work?",
-                      a: "Try Virtual Presets for 7 days for $1 with starter credits included. If you love it, your membership continues automatically—or cancel anytime in 1 click from your account settings.",
+                      a: "Try Virtual Presets for 7 days for $1 with 10 starter credits (5 presets) included. If you love it, your membership continues automatically—or cancel anytime in 1 click from your account settings.",
                     },
                     {
                       q: "Are these 100% royalty-free for commercial releases?",
