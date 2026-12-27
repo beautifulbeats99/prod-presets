@@ -405,7 +405,10 @@ export async function POST(req: Request) {
           userId,
         });
         if (welcomeEmail) {
-          await sendWelcomeEmail(welcomeEmail, event.id);
+          await sendWelcomeEmail(welcomeEmail, event.id, {
+            isTrial: isTrialStart,
+            credits: isTrialStart ? TRIAL_CREDITS : grantInfo?.credits,
+          });
         }
       }
     }

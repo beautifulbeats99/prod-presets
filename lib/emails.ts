@@ -60,18 +60,38 @@ async function sendResendEmail(payload: {
   }
 }
 
-export async function sendWelcomeEmail(to: string, eventId?: string) {
+export async function sendWelcomeEmail(
+  to: string,
+  eventId?: string,
+  options?: { isTrial?: boolean; credits?: number }
+) {
+  const isTrial = options?.isTrial ?? true;
+  const credits = options?.credits ?? (isTrial ? 10 : 60);
+  const presetCount = Math.floor(credits / 2);
+
+  const subject = isTrial
+    ? "Welcome to Virtual Presets — your 10 starter credits are ready"
+    : `Welcome to Virtual Presets — your ${credits} credits are ready`;
+
+  const heading = isTrial
+    ? "Your 10 starter credits are ready."
+    : `Your ${credits} credits are ready.`;
+
+  const introLine = isTrial
+    ? `Welcome to Virtual Presets! Your $1 7-day trial is active and your <strong style="color:#ffffff;">10 starter credits (5 presets)</strong> are loaded in your account.`
+    : `Welcome to Virtual Presets! Your membership is active and your <strong style="color:#ffffff;">${credits} credits (${presetCount} presets)</strong> are loaded in your account.`;
+
   await sendResendEmail({
     to,
-    subject: "Welcome to Virtual Presets — your credits are ready",
+    subject,
     idempotencyKey: eventId ? `welcome-${eventId}` : undefined,
     html: emailShell(
       "Virtual Presets",
-      "You're in. Time to audition presets.",
-      `<p style="margin:0 0 12px;">Thanks for joining Virtual Presets. Your membership is active and your credits are ready in your account.</p>
-       <p style="margin:0;">Audition presets in the browser using the Piano Roll or a connected MIDI controller, lock or unlock BPM as you audition, and unlock presets whenever you're ready.</p>`,
-      "Start Auditioning",
-      SITE_URL
+      heading,
+      `<p style="margin:0 0 12px;">${introLine}</p>
+       <p style="margin:0;">Open Virtual Presets on your studio computer to audition sounds live with your MIDI keyboard or interactive Piano Roll—and drop patches straight into <strong style="color:#ffffff;">Serum, Vital, or Analog Lab</strong>.</p>`,
+      "Open Library on Desktop",
+      `${SITE_URL}/presets`
     ),
   });
 }
