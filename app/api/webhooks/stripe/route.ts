@@ -391,6 +391,14 @@ export async function POST(req: Request) {
           });
         }
 
+        // Award the exclusive Founder badge if fewer than 100 spots have been claimed
+        const { error: founderError } = await supabaseAdmin.rpc("assign_founder_badge", {
+          p_user_id: userId,
+        });
+        if (founderError) {
+          console.warn("Failed to evaluate Founder badge:", founderError.message);
+        }
+
         const welcomeEmail = await resolveCustomerEmail({
           sessionEmail: customerEmail,
           customerId,

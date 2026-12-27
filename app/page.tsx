@@ -144,7 +144,8 @@ function UiIcon({
     | "copy"
     | "monitor"
     | "arrow-right"
-    | "chevron-down";
+    | "chevron-down"
+    | "crown";
   className?: string;
 }) {
   switch (name) {
@@ -305,6 +306,13 @@ function UiIcon({
       return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className={className} aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" d="M6 9l6 6 6-6" />
+        </svg>
+      );
+    case "crown":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} className={className} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 18h18l-1.5-10-4.5 4-3-6-3 6-4.5-4L3 18z" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 21h15" />
         </svg>
       );
   }
@@ -2030,6 +2038,9 @@ export default function ProdPresetsMarketplace() {
   const [subscriptionStatus, setSubscriptionStatus] = useState<string>("inactive");
   const [subscriptionPlan, setSubscriptionPlan] = useState<ProfileSubscriptionPlan | null>(null);
   const [hasUsedTrial, setHasUsedTrial] = useState<boolean>(false);
+  const [isFounder, setIsFounder] = useState<boolean>(false);
+  const [founderPopoverOpen, setFounderPopoverOpen] = useState<boolean>(false);
+  const founderPopoverRef = useRef<HTMLDivElement | null>(null);
   const [currentPeriodEnd, setCurrentPeriodEnd] = useState<string | null>(null);
   const [ownedIds, setOwnedIds] = useState<string[]>([]);
   const [extrasOwnedIds, setExtrasOwnedIds] = useState<string[]>([]);
@@ -2817,6 +2828,7 @@ export default function ProdPresetsMarketplace() {
           subscription_plan?: string | null;
           current_period_end?: string | null;
           has_used_trial?: boolean | null;
+          is_founder?: boolean | null;
         };
         const nextCredits = typedProfile.credits ?? 0;
         setCredits(nextCredits);
@@ -2830,12 +2842,14 @@ export default function ProdPresetsMarketplace() {
             : null
         );
         setHasUsedTrial(Boolean(typedProfile.has_used_trial));
+        setIsFounder(Boolean(typedProfile.is_founder));
         setCurrentPeriodEnd(typedProfile.current_period_end ?? null);
       } else {
         setCredits(0);
         setSubscriptionStatus("inactive");
         setSubscriptionPlan(null);
         setHasUsedTrial(false);
+        setIsFounder(false);
         setCurrentPeriodEnd(null);
       }
       if (unlockRows) {
@@ -2917,6 +2931,8 @@ export default function ProdPresetsMarketplace() {
         setSubscriptionStatus("inactive");
         setSubscriptionPlan(null);
         setHasUsedTrial(false);
+        setIsFounder(false);
+        setFounderPopoverOpen(false);
         setCurrentPeriodEnd(null);
         setOwnedIds([]);
         setExtrasOwnedIds([]);
@@ -3111,8 +3127,30 @@ export default function ProdPresetsMarketplace() {
   const handleSignOut = async () => {
     setPendingPostAuthAction(null);
     await supabase.auth.signOut();
+    setFounderPopoverOpen(false);
     setAccountOpen(false);
   };
+
+  useEffect(() => {
+    if (!founderPopoverOpen) return;
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      if (
+        founderPopoverRef.current &&
+        !founderPopoverRef.current.contains(e.target as Node)
+      ) {
+        setFounderPopoverOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFounderPopoverOpen(false);
+    };
+    document.addEventListener("pointerdown", handleOutsidePointerDown);
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsidePointerDown);
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [founderPopoverOpen]);
 
   const playMobilePreview = useCallback(
     async (asset: AudioAsset) => {
@@ -8444,12 +8482,31 @@ export default function ProdPresetsMarketplace() {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex justify-end">
           <div className="w-full max-w-md h-full p-6 flex flex-col justify-between overflow-y-auto bg-[#111216] text-zinc-100">
             <div className="space-y-6">
-              <div className="flex items-center justify-between border-b pb-4 border-white/10">
-                <div className="flex items-center gap-3">
+              <div
+                ref={founderPopoverRef}
+                className="relative flex items-start justify-between gap-2 border-b pb-4 border-white/10"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   {renderUserAvatar("md")}
-                  <div>
-                    <h3 className="font-bold text-base truncate max-w-[230px]">{user.email}</h3>
-                    <p className="text-xs opacity-60">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-bold text-base truncate max-w-[200px] sm:max-w-[230px]">
+                        {user.email}
+                      </h3>
+                      {isFounder && (
+                        <button
+                          type="button"
+                          onClick={() => setFounderPopoverOpen((prev) => !prev)}
+                          aria-expanded={founderPopoverOpen}
+                          aria-haspopup="dialog"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase border border-cyan-400/45 bg-gradient-to-r from-blue-500/20 via-cyan-400/15 to-blue-500/20 text-cyan-200 shadow-[0_0_12px_rgba(34,211,238,0.22)] hover:border-cyan-300/75 hover:bg-cyan-400/20 hover:text-white transition-all cursor-pointer select-none shrink-0"
+                        >
+                          <UiIcon name="crown" className="w-3 h-3 text-cyan-300" />
+                          <span>FOUNDER</span>
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-xs opacity-60 mt-0.5">
                       {isSubscribed
                         ? formatSubscriptionPlanLabel(subscriptionPlan, subscriptionStatus)
                         : "Inactive Membership"}
@@ -8457,11 +8514,30 @@ export default function ProdPresetsMarketplace() {
                   </div>
                 </div>
                 <button
-                  onClick={() => setAccountOpen(false)}
-                  className="px-2.5 py-1 rounded-lg hover:bg-white/10"
+                  onClick={() => {
+                    setFounderPopoverOpen(false);
+                    setAccountOpen(false);
+                  }}
+                  className="px-2.5 py-1 rounded-lg hover:bg-white/10 shrink-0"
                 >
                   <UiIcon name="close" className="w-3.5 h-3.5" />
                 </button>
+
+                {isFounder && founderPopoverOpen && (
+                  <div
+                    role="dialog"
+                    aria-label="Founding Member badge details"
+                    className="absolute left-0 right-0 sm:left-12 sm:right-auto sm:w-72 top-full mt-2 z-50 rounded-xl border border-cyan-400/30 bg-[#09090b]/95 backdrop-blur-md p-3.5 shadow-[0_12px_36px_rgba(0,0,0,0.75),0_0_24px_rgba(34,211,238,0.14)] text-left"
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                      <UiIcon name="crown" className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                      <span>Founding Member</span>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">
+                      Exclusive badge awarded only to the first 100 producers to join Virtual Presets.
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="p-4 rounded-xl bg-gradient-to-br from-blue-600 to-cyan-600 text-white space-y-2">
