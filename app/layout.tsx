@@ -20,6 +20,11 @@ export const metadata: Metadata = {
   title: "Virtual Presets",
   description:
     "Audition and download chart-ready Analog Lab, Serum, and Vital presets directly in your browser.",
+  appleWebApp: {
+    capable: true,
+    title: "Virtual Presets",
+    statusBarStyle: "black-translucent",
+  },
   openGraph: {
     title: "Virtual Presets",
     description:
@@ -47,6 +52,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#09090b",
+  colorScheme: "dark",
 };
 
 export default function RootLayout({
@@ -55,9 +61,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark bg-[#09090b]">
+    <html
+      lang="en"
+      className="dark bg-[#09090b]"
+      style={{ backgroundColor: "#09090b", colorScheme: "dark" }}
+    >
       <body
         className={`${geistSans.variable} ${geistMono.variable} bg-[#09090b] text-zinc-100 antialiased`}
+        style={{ backgroundColor: "#09090b", colorScheme: "dark" }}
       >
         {PIXEL_ID && (
           <>
