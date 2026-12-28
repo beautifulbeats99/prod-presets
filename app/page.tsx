@@ -6313,9 +6313,9 @@ export default function ProdPresetsMarketplace() {
                 {/* Section 1: Open Centered Hero */}
                 <section className="w-full mx-auto text-center pt-2 sm:pt-6 pb-6 md:pt-16 md:pb-8 space-y-4 md:space-y-6">
                 <h1 className="text-[34px] sm:text-5xl md:text-7xl lg:text-[80px] leading-[1.08] md:leading-[1.05] text-balance max-w-4xl mx-auto font-extrabold tracking-tight text-white">
-                  Stop Paying For Sounds{" "}
+                  Never Pay For Sounds You Don’t Use{" "}
                   <span className="whitespace-nowrap bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
-                    You Don’t Use
+                    Ever Again…
                   </span>
                 </h1>
 
