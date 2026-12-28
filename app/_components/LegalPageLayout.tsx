@@ -70,10 +70,10 @@ export function LegalPageLayout({
               </Link>
             ))}
             <a
-              href="mailto:support@virtualpresets.com"
+              href="mailto:hello@virtualpresets.com"
               className="hover:text-zinc-200 transition-colors"
             >
-              support@virtualpresets.com
+              hello@virtualpresets.com
             </a>
           </nav>
         </footer>

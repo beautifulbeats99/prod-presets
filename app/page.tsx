@@ -7091,10 +7091,10 @@ export default function ProdPresetsMarketplace() {
                 Refund Policy
               </Link>
               <a
-                href="mailto:support@virtualpresets.com"
+                href="mailto:hello@virtualpresets.com"
                 className="hover:text-zinc-200 transition-colors"
               >
-                support@virtualpresets.com
+                hello@virtualpresets.com
               </a>
             </div>
           </div>
@@ -8559,8 +8559,8 @@ export default function ProdPresetsMarketplace() {
                 </p>
                 <p>
                   Questions or billing support: reach us anytime at{" "}
-                  <a href="mailto:support@virtualpresets.com" className="text-blue-400 underline">
-                    support@virtualpresets.com
+                  <a href="mailto:hello@virtualpresets.com" className="text-blue-400 underline">
+                    hello@virtualpresets.com
                   </a>
                   .
                 </p>
@@ -8580,8 +8580,8 @@ export default function ProdPresetsMarketplace() {
                 </p>
                 <p>
                   To request account or data deletion, contact{" "}
-                  <a href="mailto:support@virtualpresets.com" className="text-blue-400 underline">
-                    support@virtualpresets.com
+                  <a href="mailto:hello@virtualpresets.com" className="text-blue-400 underline">
+                    hello@virtualpresets.com
                   </a>
                   .
                 </p>
@@ -8598,8 +8598,8 @@ export default function ProdPresetsMarketplace() {
                 </p>
                 <p>
                   Questions or billing support: reach us anytime at{" "}
-                  <a href="mailto:support@virtualpresets.com" className="text-blue-400 underline">
-                    support@virtualpresets.com
+                  <a href="mailto:hello@virtualpresets.com" className="text-blue-400 underline">
+                    hello@virtualpresets.com
                   </a>
                   .
                 </p>

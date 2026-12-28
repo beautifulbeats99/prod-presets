@@ -21,10 +21,10 @@ export default function PrivacyPolicyPage() {
       <p>
         To request account or data deletion, contact{" "}
         <a
-          href="mailto:support@virtualpresets.com"
+          href="mailto:hello@virtualpresets.com"
           className="text-blue-400 hover:text-blue-300 underline"
         >
-          support@virtualpresets.com
+          hello@virtualpresets.com
         </a>
         .
       </p>

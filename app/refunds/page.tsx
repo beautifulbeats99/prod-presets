@@ -17,10 +17,10 @@ export default function RefundPolicyPage() {
       <p>
         Questions or billing support: reach us anytime at{" "}
         <a
-          href="mailto:support@virtualpresets.com"
+          href="mailto:hello@virtualpresets.com"
           className="text-blue-400 hover:text-blue-300 underline"
         >
-          support@virtualpresets.com
+          hello@virtualpresets.com
         </a>
         .
       </p>
