@@ -82,37 +82,54 @@ interface ProducerImageItem {
 
 const PRODUCER_STREAM_IMAGES: ProducerImageItem[] = [
   {
-    id: "prod-img-1",
-    alt: "Jake Smith — Sound designer studio showcase",
-    image: "/producer-1.jpg",
+    id: "prod-kxvi",
+    alt: "KXVI — Sound designer",
+    image: "/producers/kxvi.jpg",
     gradient: "from-blue-600 via-indigo-600 to-cyan-500",
-    name: "Jake Smith",
+    name: "KXVI",
     verified: true,
-    credits: ["3x Platinum Producer", "200,000,000 Streams"],
+    credits: [
+      "3x Grammy Nominee",
+      "1.2 Billion Streams",
+      "Future, 21 Savage, SZA & more",
+    ],
   },
   {
-    id: "prod-img-2",
-    alt: "Sound designer studio showcase 2",
-    image: "/producer-2.jpg",
+    id: "prod-sikky-beats",
+    alt: "Sikky Beats — Sound designer",
+    image: "/producers/sikky-beats.jpg",
     gradient: "from-cyan-500 via-blue-600 to-indigo-700",
+    name: "Sikky Beats",
+    verified: true,
+    credits: [
+      "Billboard Top 40 Producer",
+      "Tate McRae, Connor Price & more",
+    ],
   },
   {
-    id: "prod-img-3",
-    alt: "Sound designer studio showcase 3",
-    image: "/producer-3.jpg",
+    id: "prod-daniel-saint",
+    alt: "Daniel Saint — Sound designer",
+    image: "/producers/daniel-saint.jpg",
     gradient: "from-sky-500 via-blue-600 to-violet-600",
+    name: "Daniel Saint",
+    verified: true,
+    credits: [
+      "25 Million Streams",
+      "Powfu, Phora & more",
+    ],
   },
   {
-    id: "prod-img-4",
-    alt: "Sound designer studio showcase 4",
-    image: "/producer-4.jpg",
+    id: "prod-iiinfinite",
+    alt: "Prod. by IIInfinite — Sound designer",
+    image: "/producers/iiinfinite.jpg",
     gradient: "from-indigo-600 via-blue-500 to-cyan-400",
-  },
-  {
-    id: "prod-img-5",
-    alt: "Sound designer studio showcase 5",
-    image: "/producer-5.jpg",
-    gradient: "from-blue-500 via-cyan-500 to-indigo-600",
+    name: "Prod. by IIInfinite",
+    verified: true,
+    credits: [
+      "Platinum / Billboard Charting Producer",
+      "250 Million Streams",
+      "BigXthaPlug, E-40 & more",
+    ],
   },
 ];
 
@@ -5000,7 +5017,7 @@ export default function ProdPresetsMarketplace() {
           flex-direction: row;
           flex-wrap: nowrap;
           width: max-content;
-          animation: vpMarqueeStream 36s linear infinite;
+          animation: vpMarqueeStream 56s linear infinite;
           will-change: transform;
         }
       `}</style>
@@ -5025,7 +5042,7 @@ export default function ProdPresetsMarketplace() {
               <img
                 src={item.image}
                 alt={item.alt}
-                className="w-full h-full object-cover"
+                className="w-full h-full object-cover object-top"
               />
             ) : (
               <span className="text-2xl font-extrabold tracking-tight text-white/90">
@@ -5033,7 +5050,7 @@ export default function ProdPresetsMarketplace() {
               </span>
             )}
             {item.name && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/90 via-black/45 to-transparent flex flex-col justify-end p-4 md:p-5 text-left">
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[58%] bg-gradient-to-t from-black/95 via-black/65 to-transparent flex flex-col justify-end p-4 md:p-5 text-left">
                 <div className="flex items-center gap-1.5">
                   <span className="text-lg md:text-xl font-bold text-white tracking-tight leading-tight drop-shadow-sm">
                     {item.name}
@@ -5054,10 +5071,10 @@ export default function ProdPresetsMarketplace() {
                   )}
                 </div>
                 {item.credits && item.credits.length > 0 && (
-                  <ul className="mt-1.5 space-y-0.5 text-xs md:text-sm text-zinc-200 leading-snug">
+                  <ul className="mt-1.5 min-h-[3.75rem] space-y-0.5 text-xs text-zinc-200 leading-snug">
                     {item.credits.map((credit) => (
-                      <li key={credit} className="flex items-center gap-1.5">
-                        <span className="text-sky-400/80" aria-hidden="true">
+                      <li key={credit} className="flex items-start gap-1.5">
+                        <span className="text-sky-400/80 leading-snug" aria-hidden="true">
                           •
                         </span>
                         <span>{credit}</span>
@@ -5071,7 +5088,7 @@ export default function ProdPresetsMarketplace() {
         ))}
       </div>
 
-      {/* Desktop: continuous horizontal marquee */}
+      {/* Desktop: continuous horizontal marquee (4x duplicated for seamless infinite loop on wide screens) */}
       <div className="hidden md:block relative w-full overflow-hidden">
         {!borderless && (
           <>
@@ -5080,8 +5097,13 @@ export default function ProdPresetsMarketplace() {
           </>
         )}
 
-        <div className="vp-stream-row flex flex-row flex-nowrap items-stretch gap-5">
-          {[...PRODUCER_STREAM_IMAGES, ...PRODUCER_STREAM_IMAGES].map((item, index) => (
+        <div className="vp-stream-row flex flex-row flex-nowrap items-stretch gap-5 pr-5">
+          {[
+            ...PRODUCER_STREAM_IMAGES,
+            ...PRODUCER_STREAM_IMAGES,
+            ...PRODUCER_STREAM_IMAGES,
+            ...PRODUCER_STREAM_IMAGES,
+          ].map((item, index) => (
             <div
               key={`${item.id}-${index}`}
               className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[355px] lg:h-[355px] shrink-0 rounded-2xl overflow-hidden border border-white/[0.08] bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-lg`}
@@ -5090,7 +5112,7 @@ export default function ProdPresetsMarketplace() {
                 <img
                   src={item.image}
                   alt={item.alt}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover object-top"
                 />
               ) : (
                 <span className="text-2xl font-extrabold tracking-tight text-white/90">
@@ -5098,7 +5120,7 @@ export default function ProdPresetsMarketplace() {
                 </span>
               )}
               {item.name && (
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/90 via-black/45 to-transparent flex flex-col justify-end p-4 md:p-5 text-left">
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[58%] bg-gradient-to-t from-black/95 via-black/65 to-transparent flex flex-col justify-end p-4 md:p-5 text-left">
                   <div className="flex items-center gap-1.5">
                     <span className="text-lg md:text-xl font-bold text-white tracking-tight leading-tight drop-shadow-sm">
                       {item.name}
@@ -5119,10 +5141,10 @@ export default function ProdPresetsMarketplace() {
                     )}
                   </div>
                   {item.credits && item.credits.length > 0 && (
-                    <ul className="mt-1.5 space-y-0.5 text-xs md:text-sm text-zinc-200 leading-snug">
+                    <ul className="mt-1.5 min-h-[4.25rem] space-y-0.5 text-xs md:text-sm text-zinc-200 leading-snug">
                       {item.credits.map((credit) => (
-                        <li key={credit} className="flex items-center gap-1.5">
-                          <span className="text-sky-400/80" aria-hidden="true">
+                        <li key={credit} className="flex items-start gap-1.5">
+                          <span className="text-sky-400/80 leading-snug" aria-hidden="true">
                             •
                           </span>
                           <span>{credit}</span>
