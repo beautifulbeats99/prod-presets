@@ -6312,27 +6312,19 @@ export default function ProdPresetsMarketplace() {
               <div className="relative z-10">
                 {/* Section 1: Open Centered Hero */}
                 <section className="w-full mx-auto text-center pt-2 sm:pt-6 pb-6 md:pt-16 md:pb-8 space-y-4 md:space-y-6">
-                <h1 className="text-[34px] sm:text-5xl leading-[1.08] text-balance md:text-[clamp(0.95rem,4.4vw,4.25rem)] md:leading-[1.08] md:text-wrap font-extrabold tracking-tight text-white">
-                  <span className="md:whitespace-nowrap">The Best Presets In The Industry</span>{" "}
-                  <br className="hidden md:inline" />
-                  <span className="md:whitespace-nowrap">
-                    For The Synths You{" "}
-                    <span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
-                      Already Own
-                    </span>
+                <h1 className="text-[34px] sm:text-5xl leading-[1.08] text-balance max-w-4xl mx-auto md:text-[clamp(2.5rem,4.4vw,4.25rem)] md:leading-[1.08] font-extrabold tracking-tight text-white">
+                  Stop Paying For Sounds{" "}
+                  <span className="whitespace-nowrap bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
+                    You Don’t Use
                   </span>
                 </h1>
 
-                <p className="text-[15px] leading-relaxed text-zinc-400 max-w-[340px] sm:max-w-xl mx-auto mt-4 md:mt-0 md:max-w-none md:text-[clamp(0.75rem,1.35vw,1.125rem)]">
-                  <span className="md:whitespace-nowrap">
-                    Stop wasting money on filler sounds in VSTs and packs. Audition{" "}
-                    <span className="text-zinc-100 font-medium">Analog Lab,</span>
+                <p className="text-[15px] leading-relaxed text-zinc-400 max-w-[340px] sm:max-w-xl md:max-w-2xl mx-auto mt-4 md:mt-0 md:text-lg text-balance">
+                  Audition{" "}
+                  <span className="text-zinc-100 font-medium">
+                    Analog Lab, Serum 2, and Vital presets
                   </span>{" "}
-                  <br className="hidden md:inline" />
-                  <span className="md:whitespace-nowrap">
-                    <span className="text-zinc-100 font-medium">Serum 2, and Vital</span> presets
-                    live in your browser before you spend a single credit.
-                  </span>
+                  live in your browser before you spend a single credit.
                 </p>
 
                 <div className="flex flex-col items-center justify-center gap-2.5 pt-1 md:pt-2">
