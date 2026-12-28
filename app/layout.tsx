@@ -15,6 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 const PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID;
+const GTM_ID = "GTM-TV27VQPF";
 
 export const metadata: Metadata = {
   title: "Virtual Presets",
@@ -78,6 +79,31 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} bg-[#09090b] text-zinc-100 antialiased`}
         style={{ backgroundColor: "#09090b", colorScheme: "dark" }}
       >
+        <Script
+          id="gtm-init"
+          strategy="afterInteractive"
+          dangerouslySetInnerHTML={{
+            __html: `
+              window.dataLayer = window.dataLayer || [];
+              window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
+              function gtag(){window.dataLayer.push(arguments);}
+              gtag('js', new Date());
+            `,
+          }}
+        />
+        <Script
+          id="gtm-script"
+          strategy="afterInteractive"
+          src={`https://www.googletagmanager.com/gtm.js?id=${GTM_ID}`}
+        />
+        <noscript>
+          <iframe
+            src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
+            height="0"
+            width="0"
+            style={{ display: "none", visibility: "hidden" }}
+          />
+        </noscript>
         {PIXEL_ID && (
           <>
             <Script
