@@ -6312,15 +6312,15 @@ export default function ProdPresetsMarketplace() {
               <div className="relative z-10">
                 {/* Section 1: Open Centered Hero */}
                 <section className="w-full mx-auto text-center pt-2 sm:pt-6 pb-6 md:pt-16 md:pb-8 space-y-4 md:space-y-6">
-                <h1 className="text-[clamp(1.65rem,7.2vw,2.25rem)] sm:text-5xl md:text-6xl lg:text-[80px] leading-[1.08] md:leading-[1.05] max-w-5xl mx-auto font-extrabold tracking-tight text-white">
-                  <span className="whitespace-nowrap">Stop Paying For Sounds</span>
-                  <br />
-                  <span className="whitespace-nowrap bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
+                <h1 className="text-[44px] sm:text-5xl md:text-7xl lg:text-[80px] leading-[1.05] text-balance sm:text-wrap max-w-5xl mx-auto font-extrabold tracking-tight text-white">
+                  <span className="sm:whitespace-nowrap">Stop Paying For Sounds</span>{" "}
+                  <br className="hidden sm:block" />
+                  <span className="sm:whitespace-nowrap bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
                     You Don’t Use...
                   </span>
                 </h1>
 
-                <p className="text-[15px] sm:text-lg md:text-xl leading-relaxed text-zinc-400 max-w-[340px] sm:max-w-xl md:max-w-4xl mx-auto mt-4 md:mt-0">
+                <p className="text-[13.5px] sm:text-lg md:text-xl leading-relaxed text-zinc-400 max-w-[330px] sm:max-w-xl md:max-w-4xl mx-auto mt-4 md:mt-0">
                   Don’t waste money on filler sounds in VSTs and packs.{" "}
                   <br className="hidden md:block" />
                   Audition{" "}
