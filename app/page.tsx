@@ -6316,12 +6316,12 @@ export default function ProdPresetsMarketplace() {
                   <span className="whitespace-nowrap">Stop Paying For Sounds</span>
                   <br />
                   <span className="whitespace-nowrap bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
-                    You’ll Never Use…
+                    You Don’t Use...
                   </span>
                 </h1>
 
                 <p className="text-[15px] sm:text-lg md:text-xl leading-relaxed text-zinc-400 max-w-[340px] sm:max-w-xl md:max-w-4xl mx-auto mt-4 md:mt-0">
-                  Stop wasting money on filler sounds in VSTs and packs.{" "}
+                  Don’t waste money on filler sounds in VSTs and packs.{" "}
                   <br className="hidden md:block" />
                   Audition{" "}
                   <span className="text-zinc-100 font-medium">
