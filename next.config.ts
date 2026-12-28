@@ -45,13 +45,6 @@ const nextConfig: NextConfig = {
     qualities: [75, 80],
     remotePatterns,
   },
-  async rewrites() {
-    return [
-      { source: "/presets", destination: "/" },
-      { source: "/packs", destination: "/" },
-      { source: "/library", destination: "/" },
-    ];
-  },
 };
 
 export default nextConfig;

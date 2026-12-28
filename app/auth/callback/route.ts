@@ -5,9 +5,10 @@ import { cookies } from "next/headers";
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const rawNext = searchParams.get("next") ?? "/";
-  const safeNext =
-    rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
+  const rawNext = searchParams.get("next") ?? "/home";
+  const parsedNext =
+    rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/home";
+  const safeNext = parsedNext === "/" ? "/home" : parsedNext;
 
   const forwardedHost = request.headers.get("x-forwarded-host");
   const isLocalEnv = process.env.NODE_ENV === "development";

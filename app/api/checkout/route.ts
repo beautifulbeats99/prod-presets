@@ -113,8 +113,8 @@ export async function POST(req: Request) {
             : {}),
         client_reference_id: user.id,
         metadata: topupMetadata,
-        success_url: `${siteUrl}/?checkout=success&topup=1&session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${siteUrl}/?checkout=canceled`,
+        success_url: `${siteUrl}/home?checkout=success&topup=1&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${siteUrl}/home?checkout=canceled&topup=1`,
       });
 
       return NextResponse.json({ url: session.url });
@@ -187,8 +187,8 @@ export async function POST(req: Request) {
           metadata: trialMetadata,
         },
         metadata: trialMetadata,
-        success_url: `${siteUrl}/?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${siteUrl}/?checkout=canceled`,
+        success_url: `${siteUrl}/home?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${siteUrl}${user ? "/home" : "/"}?checkout=canceled`,
       });
 
       return NextResponse.json({ url: session.url });
@@ -224,8 +224,8 @@ export async function POST(req: Request) {
         metadata,
       },
       metadata,
-      success_url: `${siteUrl}/?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${siteUrl}/?checkout=canceled`,
+      success_url: `${siteUrl}/home?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${siteUrl}${user ? "/home" : "/"}?checkout=canceled`,
     });
 
     return NextResponse.json({ url: session.url });

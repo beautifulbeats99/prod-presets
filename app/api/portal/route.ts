@@ -40,7 +40,7 @@ export async function POST() {
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.virtualpresets.com";
     const portalSession = await stripe.billingPortal.sessions.create({
       customer: profile.stripe_customer_id,
-      return_url: siteUrl,
+      return_url: `${siteUrl}/home`,
     });
 
     return NextResponse.json({ url: portalSession.url });
