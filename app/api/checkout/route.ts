@@ -186,12 +186,6 @@ export async function POST(req: Request) {
           trial_period_days: 7,
           metadata: trialMetadata,
         },
-        custom_text: {
-          submit: {
-            message:
-              "You'll pay $1.00 today for 7-day access + 10 starter credits. Your $9.99/mo Beginner plan starts in 7 days—cancel anytime in 1 click.",
-          },
-        },
         metadata: trialMetadata,
         success_url: `${siteUrl}/?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${siteUrl}/?checkout=canceled`,
