@@ -91,7 +91,7 @@ const PRODUCER_STREAM_IMAGES: ProducerImageItem[] = [
     credits: [
       "3x Grammy Nominee",
       "1.2 Billion Streams",
-      "Future, 21 Savage, SZA & more",
+      "Credits: Future, 21 Savage, SZA & more",
     ],
   },
   {
@@ -103,7 +103,7 @@ const PRODUCER_STREAM_IMAGES: ProducerImageItem[] = [
     verified: true,
     credits: [
       "Billboard Top 40 Producer",
-      "Tate McRae, Connor Price & more",
+      "Credits: Tate McRae, Connor Price & more",
     ],
   },
   {
@@ -115,7 +115,7 @@ const PRODUCER_STREAM_IMAGES: ProducerImageItem[] = [
     verified: true,
     credits: [
       "25 Million Streams",
-      "Powfu, Phora & more",
+      "Credits: Powfu, Phora & more",
     ],
   },
   {
@@ -128,7 +128,7 @@ const PRODUCER_STREAM_IMAGES: ProducerImageItem[] = [
     credits: [
       "Platinum / Billboard Charting Producer",
       "250 Million Streams",
-      "BigXthaPlug, E-40 & more",
+      "Credits: BigXthaPlug, E-40 & more",
     ],
   },
 ];
