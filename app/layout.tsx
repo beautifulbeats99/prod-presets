@@ -20,6 +20,14 @@ export const metadata: Metadata = {
   title: "Virtual Presets",
   description:
     "Audition and download chart-ready Analog Lab, Serum, and Vital presets directly in your browser.",
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    shortcut: [{ url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+  },
   appleWebApp: {
     capable: true,
     title: "Virtual Presets",
