@@ -2043,11 +2043,9 @@ export default function ProdPresetsMarketplace() {
   const founderPopoverRef = useRef<HTMLDivElement | null>(null);
   const [currentPeriodEnd, setCurrentPeriodEnd] = useState<string | null>(null);
   const [ownedIds, setOwnedIds] = useState<string[]>([]);
+  const ownedIdsRef = useRef<string[]>([]);
   const [extrasOwnedIds, setExtrasOwnedIds] = useState<string[]>([]);
   const [extrasUpsellAsset, setExtrasUpsellAsset] = useState<AudioAsset | null>(null);
-  const [extrasUpsellContext, setExtrasUpsellContext] = useState<"post_download" | "row">(
-    "post_download"
-  );
   const [unlockingExtrasId, setUnlockingExtrasId] = useState<string | null>(null);
   const [extrasError, setExtrasError] = useState<string | null>(null);
 
@@ -2073,8 +2071,12 @@ export default function ProdPresetsMarketplace() {
   const downloadToastStartedAtRef = useRef<number>(0);
   const downloadToastRemainingRef = useRef<number>(5500);
   const downloadToastHoveredRef = useRef<boolean>(false);
+  const downloadToastAutoDismissRef = useRef<boolean>(true);
 
   const [auditionedIds, setAuditionedIds] = useState<string[]>([]);
+  const auditionedIdsRef = useRef<string[]>([]);
+  const [recommendedSeedOwnedIds, setRecommendedSeedOwnedIds] = useState<string[]>([]);
+  const [recommendedSeedAuditionedIds, setRecommendedSeedAuditionedIds] = useState<string[]>([]);
   const [accountOpen, setAccountOpen] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [paymentModalNotice, setPaymentModalNotice] = useState<string | null>(null);
@@ -3725,26 +3727,27 @@ export default function ProdPresetsMarketplace() {
     setMediaSessionPlaybackState,
   ]);
 
+  const closeExtrasUpsellModal = useCallback(() => {
+    setExtrasUpsellAsset(null);
+    setExtrasError(null);
+    setDownloadToast((prev) => (prev?.kind === "reminder" ? null : prev));
+  }, []);
+
   useEffect(() => {
     if (!extrasUpsellAsset) return;
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !unlockingExtrasId && !synthFoldersModalOpen) {
-        setExtrasUpsellAsset(null);
-        setExtrasError(null);
+        closeExtrasUpsellModal();
       }
     };
     window.addEventListener("keydown", handleEsc);
     return () => window.removeEventListener("keydown", handleEsc);
-  }, [extrasUpsellAsset, unlockingExtrasId, synthFoldersModalOpen]);
+  }, [extrasUpsellAsset, unlockingExtrasId, synthFoldersModalOpen, closeExtrasUpsellModal]);
 
-  const openExtrasUpsell = useCallback(
-    (asset: AudioAsset, context: "post_download" | "row" = "post_download") => {
-      setExtrasError(null);
-      setExtrasUpsellContext(context);
-      setExtrasUpsellAsset(asset);
-    },
-    []
-  );
+  const openExtrasUpsell = useCallback((asset: AudioAsset) => {
+    setExtrasError(null);
+    setExtrasUpsellAsset(asset);
+  }, []);
 
   const triggerExtraDownload = useCallback(
     async (asset: AudioAsset, kind: "midi" | "audio") => {
@@ -3863,6 +3866,7 @@ export default function ProdPresetsMarketplace() {
   }, []);
 
   const pauseDownloadToastTimer = useCallback(() => {
+    if (!downloadToastAutoDismissRef.current) return;
     downloadToastHoveredRef.current = true;
     if (downloadToastTimerRef.current) {
       clearTimeout(downloadToastTimerRef.current);
@@ -3876,16 +3880,26 @@ export default function ProdPresetsMarketplace() {
   }, []);
 
   const resumeDownloadToastTimer = useCallback(() => {
-    if (!downloadToastHoveredRef.current) return;
+    if (!downloadToastAutoDismissRef.current || !downloadToastHoveredRef.current) return;
     downloadToastHoveredRef.current = false;
     startDownloadToastTimer(Math.max(1800, downloadToastRemainingRef.current));
   }, [startDownloadToastTimer]);
 
   const showDownloadToast = useCallback(
     (toast: { kind: "saved" | "reminder" | "permission"; message: string; synth?: string }) => {
+      if (downloadToastTimerRef.current) {
+        clearTimeout(downloadToastTimerRef.current);
+        downloadToastTimerRef.current = null;
+      }
       downloadToastHoveredRef.current = false;
       setDownloadToast({ ...toast, id: Date.now() });
-      startDownloadToastTimer(5500);
+      if (toast.kind === "reminder") {
+        // Keep unlinked-folder prompt visible until the user dismisses it, closes the modal, or links a folder
+        downloadToastAutoDismissRef.current = false;
+      } else {
+        downloadToastAutoDismissRef.current = true;
+        startDownloadToastTimer(5500);
+      }
     },
     [startDownloadToastTimer]
   );
@@ -4004,6 +4018,9 @@ export default function ProdPresetsMarketplace() {
           ...prev,
           [saved.synth]: saved,
         }));
+        setDownloadToast((prev) =>
+          prev?.kind === "reminder" && prev.synth === saved.synth ? null : prev
+        );
       }
     } catch (err) {
       setSynthFolderError(
@@ -4125,16 +4142,11 @@ export default function ProdPresetsMarketplace() {
     }
 
     setOwnedIds((prev) => (prev.includes(asset.id) ? prev : [...prev, asset.id]));
-    setAssets((prev) =>
-      prev.map((row) =>
-        row.id === asset.id ? { ...row, unlockCount: (row.unlockCount ?? 0) + 1 } : row
-      )
-    );
 
     await triggerFileDownload(asset, user.id);
 
     if (!extrasOwnedIds.includes(asset.id)) {
-      openExtrasUpsell(asset, "post_download");
+      openExtrasUpsell(asset);
     }
   };
 
@@ -4532,6 +4544,19 @@ export default function ProdPresetsMarketplace() {
     [assets, sortAssetsByPopularity]
   );
 
+  useEffect(() => {
+    ownedIdsRef.current = ownedIds;
+  }, [ownedIds]);
+
+  useEffect(() => {
+    auditionedIdsRef.current = auditionedIds;
+  }, [auditionedIds]);
+
+  useEffect(() => {
+    setRecommendedSeedOwnedIds(ownedIdsRef.current);
+    setRecommendedSeedAuditionedIds(auditionedIdsRef.current);
+  }, [activeTab, presetSort, walletReadyUserId]);
+
   const filteredAssets = useMemo(() => {
     const { directAssets, similarAssets, hasActiveSearch } = searchResultPartition;
 
@@ -4567,8 +4592,8 @@ export default function ProdPresetsMarketplace() {
       return sortAssetsByPopularity(base);
     }
 
-    const ownedSet = new Set(ownedIds);
-    const auditionedSet = new Set(auditionedIds);
+    const ownedSet = new Set(recommendedSeedOwnedIds);
+    const auditionedSet = new Set(recommendedSeedAuditionedIds);
     const seedAssets = assets.filter((a) => ownedSet.has(a.id) || auditionedSet.has(a.id));
 
     const tagWeights = new Map<string, number>();
@@ -4610,8 +4635,8 @@ export default function ProdPresetsMarketplace() {
     searchResultPartition,
     activeTab,
     presetSort,
-    ownedIds,
-    auditionedIds,
+    recommendedSeedOwnedIds,
+    recommendedSeedAuditionedIds,
     assets,
     sortAssetsByPopularity,
   ]);
@@ -7911,8 +7936,7 @@ export default function ProdPresetsMarketplace() {
         <div
           onClick={() => {
             if (!unlockingExtrasId) {
-              setExtrasUpsellAsset(null);
-              setExtrasError(null);
+              closeExtrasUpsellModal();
             }
           }}
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
@@ -8007,10 +8031,7 @@ export default function ProdPresetsMarketplace() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        setExtrasUpsellAsset(null);
-                        setExtrasError(null);
-                      }}
+                      onClick={closeExtrasUpsellModal}
                       aria-label="Close modal"
                       className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
                     >
@@ -8040,10 +8061,7 @@ export default function ProdPresetsMarketplace() {
 
                   <button
                     type="button"
-                    onClick={() => {
-                      setExtrasUpsellAsset(null);
-                      setExtrasError(null);
-                    }}
+                    onClick={closeExtrasUpsellModal}
                     className="w-full py-2.5 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 text-xs font-semibold transition-colors"
                   >
                     Done
@@ -8051,29 +8069,16 @@ export default function ProdPresetsMarketplace() {
                 </>
               ) : (
                 <>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-2">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-mono uppercase tracking-wider font-bold">
-                        <UiIcon name="check" className="w-3 h-3" />
-                        <span>
-                          {extrasUpsellContext === "post_download"
-                            ? "Preset Download Started"
-                            : "Preset Extras Bundle"}
-                        </span>
-                      </span>
-                      <h3 className="text-lg font-extrabold tracking-tight text-white">
-                        Add MIDI + Audio Preview?
-                      </h3>
-                    </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="text-lg font-extrabold tracking-tight text-white">
+                      Add MIDI + Audio Preview?
+                    </h3>
                     <button
                       type="button"
                       disabled={unlockingExtrasId === extrasUpsellAsset.id}
-                      onClick={() => {
-                        setExtrasUpsellAsset(null);
-                        setExtrasError(null);
-                      }}
+                      onClick={closeExtrasUpsellModal}
                       aria-label="Close modal"
-                      className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 disabled:opacity-40 transition-colors"
+                      className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 disabled:opacity-40 transition-colors shrink-0"
                     >
                       <UiIcon name="close" className="w-3.5 h-3.5" />
                     </button>
@@ -8130,10 +8135,7 @@ export default function ProdPresetsMarketplace() {
                     <button
                       type="button"
                       disabled={unlockingExtrasId === extrasUpsellAsset.id}
-                      onClick={() => {
-                        setExtrasUpsellAsset(null);
-                        setExtrasError(null);
-                      }}
+                      onClick={closeExtrasUpsellModal}
                       className="w-full py-2.5 rounded-xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.07] disabled:opacity-40 text-zinc-400 hover:text-zinc-100 text-xs font-semibold transition-colors"
                     >
                       No thanks
