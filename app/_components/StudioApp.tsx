@@ -3255,9 +3255,9 @@ export default function ProdPresetsMarketplace({
     () => [
       {
         id: "audition",
-        title: "Audition Instantly",
+        title: "Preview Instantly",
         description:
-          "Click any preset to audition it instantly—or play it directly with your computer keyboard or MIDI controller.",
+          "Click any preset to play its audio preview—or play it directly with your computer keyboard or MIDI controller.",
         targetSelector: '[data-tour="first-preset-row"]',
         padding: 6,
         prepare: () => {
@@ -6664,7 +6664,7 @@ export default function ProdPresetsMarketplace({
                 <p className="text-[13.5px] sm:text-lg md:text-xl leading-relaxed text-zinc-400 max-w-[330px] sm:max-w-xl md:max-w-4xl mx-auto mt-4 md:mt-0">
                   Only download the sounds you love.{" "}
                   <br className="hidden md:block" />
-                  Audition{" "}
+                  Play{" "}
                   <span className="text-zinc-100 font-medium">
                     Analog Lab, Serum 2, and Vital presets
                   </span>{" "}
