@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import * as Tone from "tone";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase";
+import OnboardingTour, { type OnboardingTourStep } from "./OnboardingTour";
 import {
   ensureUniquePackSlugs,
   getPackPath,
@@ -2050,6 +2051,7 @@ export default function ProdPresetsMarketplace({
 
   const [packs, setPacks] = useState<Pack[]>([]);
   const [assets, setAssets] = useState<AudioAsset[]>([]);
+  const assetsRef = useRef<AudioAsset[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
 
   const isApplyingPopStateRef = useRef(false);
@@ -2080,6 +2082,10 @@ export default function ProdPresetsMarketplace({
   const [subscriptionPlan, setSubscriptionPlan] = useState<ProfileSubscriptionPlan | null>(null);
   const [hasUsedTrial, setHasUsedTrial] = useState<boolean>(false);
   const [isFounder, setIsFounder] = useState<boolean>(false);
+  const [onboardingCompleted, setOnboardingCompleted] = useState<boolean>(false);
+  const [tourOpen, setTourOpen] = useState<boolean>(false);
+  const hasEvaluatedAutoTourRef = useRef<boolean>(false);
+  const urlTourRequestedRef = useRef<boolean>(false);
   const [founderPopoverOpen, setFounderPopoverOpen] = useState<boolean>(false);
   const founderPopoverRef = useRef<HTMLDivElement | null>(null);
   const [currentPeriodEnd, setCurrentPeriodEnd] = useState<string | null>(null);
@@ -2892,6 +2898,7 @@ export default function ProdPresetsMarketplace({
           current_period_end?: string | null;
           has_used_trial?: boolean | null;
           is_founder?: boolean | null;
+          onboarding_completed?: boolean | null;
         };
         const nextCredits = typedProfile.credits ?? 0;
         setCredits(nextCredits);
@@ -2906,6 +2913,9 @@ export default function ProdPresetsMarketplace({
         );
         setHasUsedTrial(Boolean(typedProfile.has_used_trial));
         setIsFounder(Boolean(typedProfile.is_founder));
+        if (typedProfile.onboarding_completed) {
+          setOnboardingCompleted(true);
+        }
         setCurrentPeriodEnd(typedProfile.current_period_end ?? null);
       } else {
         setCredits(0);
@@ -2990,6 +3000,13 @@ export default function ProdPresetsMarketplace({
       }
 
       if (nextUser) {
+        const metaDone = Boolean(
+          (nextUser.user_metadata as { onboarding_completed?: unknown } | undefined)
+            ?.onboarding_completed
+        );
+        if (metaDone) {
+          setOnboardingCompleted(true);
+        }
         loadUserWallet(nextUser.id);
       } else {
         setCredits(0);
@@ -2997,6 +3014,9 @@ export default function ProdPresetsMarketplace({
         setSubscriptionPlan(null);
         setHasUsedTrial(false);
         setIsFounder(false);
+        setOnboardingCompleted(false);
+        setTourOpen(false);
+        hasEvaluatedAutoTourRef.current = false;
         setFounderPopoverOpen(false);
         setCurrentPeriodEnd(null);
         setOwnedIds([]);
@@ -3010,6 +3030,17 @@ export default function ProdPresetsMarketplace({
     });
 
     const params = new URLSearchParams(window.location.search);
+    if (params.get("tour") === "true") {
+      urlTourRequestedRef.current = true;
+      params.delete("tour");
+      const cleanTourSearch = params.toString();
+      window.history.replaceState(
+        {},
+        "",
+        `${window.location.pathname}${cleanTourSearch ? `?${cleanTourSearch}` : ""}`
+      );
+    }
+
     const authErrorParam = params.get("auth_error");
     if (authErrorParam === "oauth_failed") {
       setAuthMode("signin");
@@ -3196,6 +3227,154 @@ export default function ProdPresetsMarketplace({
       setGoogleAuthLoading(false);
     }
   };
+
+  const handleFinishTour = useCallback(() => {
+    setTourOpen(false);
+    setOnboardingCompleted(true);
+    try {
+      window.localStorage.setItem("vp_onboarding_completed", "true");
+    } catch {}
+    if (user) {
+      void supabase.auth
+        .updateUser({ data: { onboarding_completed: true } })
+        .catch(() => {});
+    }
+  }, [supabase, user]);
+
+  const handleReplayTour = useCallback(() => {
+    setAccountOpen(false);
+    setFounderPopoverOpen(false);
+    setTourOpen(true);
+  }, []);
+
+  useEffect(() => {
+    assetsRef.current = assets;
+  }, [assets]);
+
+  const onboardingSteps = useMemo<OnboardingTourStep[]>(
+    () => [
+      {
+        id: "audition",
+        title: "Audition Instantly",
+        description:
+          "Click any preset to audition it instantly—or play it directly with your computer keyboard or MIDI controller.",
+        targetSelector: '[data-tour="first-preset-row"]',
+        padding: 6,
+        prepare: () => {
+          setSelectedPack(null);
+          setSearchQuery("");
+          setSelectedEngine("All");
+          setSelectedType("All");
+          setSelectedTag(null);
+          setPresetSort("popular");
+          setActiveTab("Presets");
+        },
+      },
+      {
+        id: "piano-roll",
+        title: "Play With the Piano Roll",
+        description:
+          "Open the interactive Piano Roll to test chords, melodies, or drop in your own MIDI before downloading.",
+        targetSelector: '[data-tour="piano-roll-controls"]',
+        desktopOnly: true,
+        padding: 8,
+        prepare: () => {
+          setActiveTab("Presets");
+          if (!activeAssetRef.current && assetsRef.current.length > 0) {
+            setActiveAsset(assetsRef.current[0]);
+          }
+        },
+      },
+      {
+        id: "link-folders",
+        title: "Auto-Save to Your Synth",
+        description:
+          "Link your Serum 2, Vital, or Analog Lab user folder once, and every preset you download saves straight into your synth.",
+        targetSelector: '[data-tour="link-folders"]',
+        desktopOnly: true,
+        padding: 8,
+      },
+      {
+        id: "credits",
+        title: "Grab Your First Sounds",
+        description:
+          "You're all set. Use your credits to download only the sounds you'll actually use.",
+        targetSelector: '[data-tour="credits-balance"]',
+        fallbackSelector: '[data-tour="first-preset-download"]',
+        ctaLabel: "Start Exploring",
+        padding: 8,
+      },
+    ],
+    []
+  );
+
+  // Trigger tour via ?tour=true immediately once catalog loads, or auto-launch once on first /home desktop visit
+  useEffect(() => {
+    if (loadingCatalog || assets.length === 0 || tourOpen) return;
+
+    if (urlTourRequestedRef.current) {
+      urlTourRequestedRef.current = false;
+      const timer = setTimeout(() => {
+        setTourOpen(true);
+      }, 250);
+      return () => clearTimeout(timer);
+    }
+
+    if (hasEvaluatedAutoTourRef.current) return;
+    if (!user || walletReadyUserId !== user.id) return;
+    if (!(isSubscribed || credits > 0)) return;
+    if (activeTab !== "Home") return;
+    if (
+      authModalOpen ||
+      paymentModalOpen ||
+      synthFoldersModalOpen ||
+      extrasUpsellAsset ||
+      accountOpen
+    ) {
+      return;
+    }
+
+    hasEvaluatedAutoTourRef.current = true;
+
+    if (typeof window === "undefined" || window.innerWidth < 768) {
+      return;
+    }
+
+    let localDone = false;
+    try {
+      localDone = window.localStorage.getItem("vp_onboarding_completed") === "true";
+    } catch {}
+
+    const metaDone = Boolean(
+      (user.user_metadata as { onboarding_completed?: unknown } | undefined)
+        ?.onboarding_completed
+    );
+
+    if (onboardingCompleted || metaDone || localDone) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setTourOpen(true);
+    }, 450);
+
+    return () => clearTimeout(timer);
+  }, [
+    loadingCatalog,
+    assets.length,
+    tourOpen,
+    user,
+    walletReadyUserId,
+    isSubscribed,
+    credits,
+    activeTab,
+    authModalOpen,
+    paymentModalOpen,
+    synthFoldersModalOpen,
+    extrasUpsellAsset,
+    accountOpen,
+    onboardingCompleted,
+  ]);
 
   const handleSignOut = async () => {
     setPendingPostAuthAction(null);
@@ -5221,7 +5400,10 @@ export default function ProdPresetsMarketplace({
     </section>
   );
 
-  const renderAssetRow = (item: AudioAsset, options?: { priority?: boolean }) => {
+  const renderAssetRow = (
+    item: AudioAsset,
+    options?: { priority?: boolean; tourFirstRow?: boolean }
+  ) => {
     const isCurrent = activeAsset?.id === item.id;
     const isRowPlaying = isCurrent && isPlayingPreview;
     const isOwned = ownedIds.includes(item.id);
@@ -5231,6 +5413,7 @@ export default function ProdPresetsMarketplace({
     return (
       <div
         key={item.id}
+        data-tour={options?.tourFirstRow ? "first-preset-row" : undefined}
         onClick={() => {
           void handleTogglePlay(item);
         }}
@@ -5343,6 +5526,7 @@ export default function ProdPresetsMarketplace({
 
           <button
             type="button"
+            data-tour={options?.tourFirstRow ? "first-preset-download" : undefined}
             onClick={(e) => {
               e.stopPropagation();
               void handleUnlockAsset(item);
@@ -5804,6 +5988,7 @@ export default function ProdPresetsMarketplace({
               {canUseSynthFolders && (
                 <button
                   type="button"
+                  data-tour="link-folders"
                   onClick={() => {
                     setFsSupported(isFileSystemAccessSupported());
                     setSynthFolderError(null);
@@ -5846,6 +6031,7 @@ export default function ProdPresetsMarketplace({
               {user ? (
                 <>
                   <button
+                    data-tour="credits-balance"
                     onClick={() => {
                       setPaymentModalNotice(null);
                       setPaymentModalOpen(true);
@@ -7109,7 +7295,9 @@ export default function ProdPresetsMarketplace({
                       <div className="px-3 pb-1 text-[11px] font-mono uppercase tracking-widest opacity-45">
                         Matching Presets ({searchResultPartition.directAssets.length})
                       </div>
-                      {searchResultPartition.directAssets.map((item) => renderAssetRow(item))}
+                      {searchResultPartition.directAssets.map((item, idx) =>
+                        renderAssetRow(item, { tourFirstRow: idx === 0 })
+                      )}
                     </>
                   )}
 
@@ -7124,12 +7312,19 @@ export default function ProdPresetsMarketplace({
                       <div className="px-3 pb-1.5 text-[11px] font-mono uppercase tracking-widest text-cyan-400/80">
                         Similar Presets ({searchResultPartition.similarAssets.length})
                       </div>
-                      {searchResultPartition.similarAssets.map((item) => renderAssetRow(item))}
+                      {searchResultPartition.similarAssets.map((item, idx) =>
+                        renderAssetRow(item, {
+                          tourFirstRow:
+                            searchResultPartition.directAssets.length === 0 && idx === 0,
+                        })
+                      )}
                     </div>
                   )}
                 </>
               ) : (
-                filteredAssets.map((item) => renderAssetRow(item))
+                filteredAssets.map((item, idx) =>
+                  renderAssetRow(item, { tourFirstRow: idx === 0 })
+                )
               )}
 
               {!loadingCatalog && filteredAssets.length === 0 && (
@@ -7328,7 +7523,10 @@ export default function ProdPresetsMarketplace({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                  <div
+                    data-tour="piano-roll-controls"
+                    className="flex items-center gap-2 shrink-0 flex-wrap justify-end"
+                  >
                     <button
                       onClick={() => handleTogglePlay(activeAsset)}
                       className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
@@ -8798,8 +8996,14 @@ export default function ProdPresetsMarketplace({
               </div>
             </div>
 
-            <div className="pt-4 border-t border-white/10 flex items-center justify-between text-xs">
-              <span className="opacity-60">100% Royalty-Free Licensing</span>
+            <div className="pt-4 border-t border-white/10 flex items-center justify-between gap-2 text-xs">
+              <button
+                type="button"
+                onClick={handleReplayTour}
+                className="text-zinc-400 hover:text-cyan-300 font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <span>Replay Tour</span>
+              </button>
               <button
                 onClick={handleSignOut}
                 className="px-3 py-1.5 rounded-lg border border-white/10 hover:border-rose-500 text-rose-400 font-semibold"
@@ -8810,6 +9014,12 @@ export default function ProdPresetsMarketplace({
           </div>
         </div>
       )}
+
+      <OnboardingTour
+        open={tourOpen}
+        steps={onboardingSteps}
+        onFinish={handleFinishTour}
+      />
     </div>
   );
 }
