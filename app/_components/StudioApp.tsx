@@ -6662,7 +6662,7 @@ export default function ProdPresetsMarketplace({
                 </h1>
 
                 <p className="text-[13.5px] sm:text-lg md:text-xl leading-relaxed text-zinc-400 max-w-[330px] sm:max-w-xl md:max-w-4xl mx-auto mt-4 md:mt-0">
-                  Don’t waste money on filler sounds in VSTs and packs.{" "}
+                  Only download the sounds you love.{" "}
                   <br className="hidden md:block" />
                   Audition{" "}
                   <span className="text-zinc-100 font-medium">
