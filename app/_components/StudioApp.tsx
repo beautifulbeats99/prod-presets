@@ -122,6 +122,32 @@ const PRODUCER_STREAM_IMAGES: ProducerImageItem[] = [
       "Credits: BigXthaPlug, E-40 & more",
     ],
   },
+  {
+    id: "prod-jordan-fox",
+    alt: "Jordan Fox — Sound designer",
+    image: "/producers/jordan-fox.jpg",
+    gradient: "from-cyan-500 via-blue-600 to-indigo-700",
+    name: "Jordan Fox",
+    verified: true,
+    credits: [
+      "Platinum / Billboard Charting Producer",
+      "Credits: Drake, Migos, NAV & more",
+      "500 Million+ Streams",
+    ],
+  },
+  {
+    id: "prod-beautiful-beats",
+    alt: "Beautiful Beats — Sound designer",
+    image: "/producers/beautiful-beats.jpg",
+    gradient: "from-blue-500 via-cyan-500 to-indigo-600",
+    name: "Beautiful Beats",
+    verified: true,
+    credits: [
+      "100 Million Streams",
+      "Credits: K-Camp, Maverick City Music & more",
+      "300k Followers Across All Platforms",
+    ],
+  },
 ];
 
 function UiIcon({
@@ -5245,7 +5271,7 @@ export default function ProdPresetsMarketplace({
           flex-direction: row;
           flex-wrap: nowrap;
           width: max-content;
-          animation: vpMarqueeStream 42s linear infinite;
+          animation: vpMarqueeStream 36s linear infinite;
           will-change: transform;
         }
       `}</style>
@@ -5316,7 +5342,7 @@ export default function ProdPresetsMarketplace({
         ))}
       </div>
 
-      {/* Desktop: continuous horizontal marquee (4x duplicated for seamless infinite loop on wide screens) */}
+      {/* Desktop: continuous horizontal marquee (duplicated seamlessly for infinite loop) */}
       <div className="hidden md:block relative w-full overflow-hidden">
         {!borderless && (
           <>
@@ -5326,12 +5352,7 @@ export default function ProdPresetsMarketplace({
         )}
 
         <div className="vp-stream-row flex flex-row flex-nowrap items-stretch gap-5 pr-5">
-          {[
-            ...PRODUCER_STREAM_IMAGES,
-            ...PRODUCER_STREAM_IMAGES,
-            ...PRODUCER_STREAM_IMAGES,
-            ...PRODUCER_STREAM_IMAGES,
-          ].map((item, index) => (
+          {[...PRODUCER_STREAM_IMAGES, ...PRODUCER_STREAM_IMAGES].map((item, index) => (
             <div
               key={`${item.id}-${index}`}
               className={`relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[355px] lg:h-[355px] shrink-0 rounded-2xl overflow-hidden border border-white/[0.08] bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-lg`}
