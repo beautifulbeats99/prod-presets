@@ -97,18 +97,6 @@ const PRODUCER_STREAM_IMAGES: ProducerImageItem[] = [
     ],
   },
   {
-    id: "prod-sikky-beats",
-    alt: "Sikky Beats — Sound designer",
-    image: "/producers/sikky-beats.jpg",
-    gradient: "from-cyan-500 via-blue-600 to-indigo-700",
-    name: "Sikky Beats",
-    verified: true,
-    credits: [
-      "Billboard Top 40 Producer",
-      "Credits: Tate McRae, Connor Price & more",
-    ],
-  },
-  {
     id: "prod-daniel-saint",
     alt: "Daniel Saint — Sound designer",
     image: "/producers/daniel-saint.jpg",
@@ -116,8 +104,9 @@ const PRODUCER_STREAM_IMAGES: ProducerImageItem[] = [
     name: "Daniel Saint",
     verified: true,
     credits: [
-      "25 Million Streams",
-      "Credits: Powfu, Phora & more",
+      "Credits: Ali Gatie, Powfu, Phora & more",
+      "85 Million Streams",
+      "1 Million Followers Across All Platforms",
     ],
   },
   {
@@ -5256,7 +5245,7 @@ export default function ProdPresetsMarketplace({
           flex-direction: row;
           flex-wrap: nowrap;
           width: max-content;
-          animation: vpMarqueeStream 56s linear infinite;
+          animation: vpMarqueeStream 42s linear infinite;
           will-change: transform;
         }
       `}</style>
